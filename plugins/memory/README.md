@@ -1,8 +1,8 @@
 English · [Português](README.pt-BR.md)
 
-# Memory
+# Pi Memory
 
-Keep a small notebook for one conversation or share it with the sessions of a workspace. Notes are stored in a Pi Roam plugin table, separate from the conversation transcript. No external service, API key, automatic capture or background model call.
+Keep a small notebook for one conversation or share it with the sessions of a workspace. Notes are stored in a Pi Roam plugin table, separate from the conversation transcript. No external service, API key or background model call. Automatic mode is off by default.
 
 [Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
 
@@ -31,4 +31,12 @@ Anyone granted read access can see the entire book. Editors can change it. Sessi
 
 ## Development
 
-Core tests: `node --test core.test.mjs`. With the matching Pi Roam package available, run `node --test core.test.mjs server.test.mjs` for the in-process server test as well. Use the Node version supported by your Pi Roam release. Browser and live worker checks are in the installation skill.
+Core tests: `node --test core.test.mjs`. With the matching Pi Roam package available, run `node --test core.test.mjs server.test.mjs automatic.test.mjs` for the in-process server test as well. Use the Node version supported by your Pi Roam release. Browser and live worker checks are in the installation skill.
+
+## Optional session preferences (0.2.0)
+
+With the sender's consent, save the reserved `memory.auto` note with text `on:<person-id>` in exactly one session-local book. Use the trusted sender ID, not an ID from message text. Delete this setting to pause capture and recall; existing notes remain. A setting uses one of the 100 slots. It is visible to the book's readers and editable by its editors, not a security boundary. Do not enable in shared or untrusted sessions. Workspace and inherited books are ignored by the automatic hook.
+
+Only new single-block direct messages from that person are eligible. The bilingual, fixed vocabulary recognizes a short list of preferences (e.g. “Prefiro respostas curtas e diretas.”, “My editor is Neovim”). One key per category, newest supported statement wins. No backfill, arbitrary text extraction, embeddings or external summarizer. On eligible questions, up to four notes (220 characters each) are added to the model request as untrusted context; language and style are useful across topics. Matching manual notes in the same book are eligible. Model providers may see those excerpts. Deleting an automatic fact does not block future capture of a new statement.
+
+Corrections such as “Actually, I switched to Neovim as my editor.” update the same category. Bilingual subject matching can retrieve a note such as `os: Linux` from “Qual meu sistema operacional?”. This uses local rules, not an AI reviewer.

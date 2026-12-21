@@ -1,6 +1,6 @@
 {
   "name": "forge.memory",
-  "version": "0.1.0",
-  "title": "Forge Memory",
-  "description": "Explicit notes for a session or workspace, with search and revision checks."
+  "version": "0.2.0",
+  "title": "Pi Memory",
+  "description": "Scoped notes with revision checks and optional automatic preferences in a session."
 }

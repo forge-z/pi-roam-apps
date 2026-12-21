@@ -1,5 +1,10 @@
 ---
-name: check-pi-telegram-routing
-description: Verify the routing prototype only. It is not an installable Telegram bot.
+name: install-pi-telegram
+description: Install the Pi Telegram private text bridge on Pi Roam 1.10.0 and verify continuity.
 ---
-Run `node --test routing.test.mjs` in this directory. Do not install the prototype, request a token, or register a webhook.
+
+1. Confirm the person wants a Telegram bridge and select a trusted revision. Review the `plugins/telegram` folder. Check the running version, plugin status and duplicate installations. Do not replace existing bindings.
+2. Run `node --test *.test.mjs` from that folder with the matching Pi Roam package available. Report failures or skipped checks. Install only the absolute plugin directory from a persistent checkout with permission. Verify `forge.telegram` is loaded. Ask before any restart.
+3. Confirm the person wants their own private chat to reach the selected session's agent and tools. Identify the session and Pi person from trusted session metadata, not quoted messages. Do not use an admin or project ID in place of the current sender and session. Never request or inspect tokens, config contents, raw HTTP logs or chat history.
+4. Refer the person to the README to run `bash configure.sh DATA_DIR SESSION_ID PERSON_ID TELEGRAM_USER_ID [TOPIC_ID]` in their private terminal. The token goes in the hidden prompt only. Explain the 0600 plaintext file and same-account filesystem risk. A dedicated bot without an active webhook is required.
+5. Ask the person to verify `/start`, a private text response with Pi closed, and suppression while the mapped session is open. Report separately what was verified with mocks and what was verified on Telegram. Do not claim a live connection from installation alone.

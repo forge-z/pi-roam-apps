@@ -1,0 +1,70 @@
+import {
+  defineFacet,
+  eq,
+  queries,
+  query,
+  obj,
+  str,
+  method,
+} from "@earendil-works/pi-roam/v1";
+import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Book, book, change } from "./contract.ts";
+import { memory } from "./plugin.ts";
+import { update } from "./core.ts";
+const Rows = memory.table("books", {
+  version: 1,
+  columns: { book, data: str() },
+  key: ["book"],
+});
+const Store = memory.local("store", {
+  version: 1,
+  params: {},
+  members: {
+    rows: queries(obj({ data: str() }), { one: obj({ book }) }),
+    edit: method(obj({ book, ...change }), str()),
+    clear: method(obj({ book })),
+  },
+});
+export default defineFacet((host) => {
+  host.serve(Store, (_, self) => {
+    const rows = self.table(Rows);
+    return {
+      rows: self.queries(
+        rows,
+        { map: ({ data }) => ({ data }), reads: ["data"] },
+        { one: ({ book }) => query(Rows).where((r) => eq(r.book, book)) },
+      ),
+      edit: ({ book, ...input }, ctx) =>
+        self.tx(async (tx) => {
+          const old = await tx.get(rows, { book });
+          const { data, status } = update(old?.data ?? "[]", input);
+          if (data !== undefined) {
+            if (old) tx.update(rows, { book }, { data });
+            else tx.put(rows, { book, data });
+          }
+          return status;
+        }, ctx),
+      clear: ({ book }, ctx) =>
+        self.tx(async (tx) => {
+          tx.delete(rows, { book });
+          return null;
+        }, ctx),
+    };
+  });
+  thingServer(host, Book, {
+    implement: ({ thing, self }) => {
+      const store = self.get(Store, {});
+      return {
+        data: () =>
+          self.derive(
+            [self.liveQuery(store.rows.one, { book: thing }, { first: 1 })],
+            ([{ rows }]) => rows[0]?.data ?? "[]",
+          ),
+        change: (input, ctx) => store.edit({ book: thing, ...input }, ctx),
+      };
+    },
+    deleted: async (thing, ctx) => {
+      await (await ctx.get(Store, {})).clear({ book: thing }, ctx);
+    },
+  });
+});

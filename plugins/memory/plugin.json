@@ -1,0 +1,6 @@
+{
+  "name": "forge.memory",
+  "version": "0.1.0",
+  "title": "Forge Memory",
+  "description": "Explicit notes for a session or workspace, with search and revision checks."
+}

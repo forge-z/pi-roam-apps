@@ -13,3 +13,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 Choose a plugin, review its code at a revision you trust and give your Pi Roam agent the installation skill at that same revision. Each plugin has its own manifest, test instructions and scope controls. The skills guide installation; they are not runtime dependencies.
 
 This repository contains source code, not your notes, credentials or Pi state. Plugins run inside your Pi: review them before installing. This is a community project, not an official Pi Roam distribution.
+
+## In development
+
+[Pi Telegram](plugins/telegram/) — routing prototype only, not installable yet.

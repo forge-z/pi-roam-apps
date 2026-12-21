@@ -11,3 +11,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 Revise o código em uma versão de confiança e envie o `SKILL.md` dessa mesma versão ao agente. Cada plugin tem seu próprio manifesto, testes e controle de escopo. O guia não é necessário para o funcionamento do plugin.
 
 Este repositório contém código, não suas notas, credenciais ou dados do Pi. Os plugins rodam no seu Pi. Este é um projeto da comunidade, não uma distribuição oficial.
+
+## Em desenvolvimento
+
+[Pi Telegram](plugins/telegram/README.pt-BR.md) — protótipo de roteamento, ainda não instalável.

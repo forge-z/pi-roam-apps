@@ -10,7 +10,7 @@ Keep a small notebook for one conversation or share it with the sessions of a wo
 
 > Create a memory book in this session. Remember that the project uses Brazilian Portuguese. Show the entry and its source.
 
-For project memory, create a book **in the project's workspace** and reuse that book in its sessions. A repository path alone does not define a scope. Books do not merge or inherit notes automatically. The read-only view shows the latest revision of each entry. Agent tools handle edits.
+For project memory, create a book **in the project's workspace** and reuse that book in its sessions. A repository path alone does not define a scope. Books do not merge or inherit notes automatically. The notebook page supports editing manual notes and viewing previous revisions.
 
 ## Agent tools
 
@@ -81,3 +81,9 @@ BM25 counts terms in keys and text, not how often you read a note. The last writ
 - `audit` now flags similar wording and possible opposing statements, plus manual notes untouched for 90 days. These are heuristics, not proof. Page through pairs and aged keys with the same offset (ten each; `total` and `staleTotal`). Review both notes before suggesting consolidation. Nothing is automatically deleted or merged.
 - On request, set `memory.review` to `weekly:<person-id>` in the local automatic book. After seven days, the next eligible ordinary message checks counts and, if nonzero, adds them to model context. This is not a scheduled notification or an additional model call. Forget this setting to stop.
 - **Privacy change:** edits retain up to five previous versions per manual key in the same book, accessible to all book readers, including future readers. Previous versions are excluded from normal recall. No backfill; reserved namespaces are excluded. `history` lists versions. After confirmation, `restore` takes `book`, `key`, `expected` (current revision) and `previous` (historical revision) and saves the selected text and source as a fresh revision when different. `forget` removes the entire chain from the live book. Merge preserves prior versions of the kept key but permanently drops the other key and its history. No undo for deletion. Backups and transcripts are separate.
+
+## Notebook page (1.0)
+
+Open the book in Pi Roam to search, inspect review candidates and history, or download the current manual keys and text as JSON. Editors can add and edit manual notes, restore revisions, delete notes, toggle local capture and weekly review, and paste JSON to import. Model selection still requires a direct chat command in the target session; the page shows the setting and command syntax. Re-enabling capture can resume previously configured AI and project links. Use only in a trusted session.
+
+Import format: `{"version":1,"notes":[{"key":"demo.note","text":"Example"}]}`. All keys must be new. One invalid entry rejects the batch. Limit: 100,000 characters and 100 notes including existing ones. Export is not a backup: it excludes reserved namespaces, sources and history. Files are plaintext. Only import trusted data; notes may reach a model. On a revision conflict reload the note and compare before saving.

@@ -42,6 +42,26 @@ test("independent books, persisted updates and read-only access", async (t) => {
     );
   });
   await k.holding(ann, k.pi, b, async (ref, ctx) => {
+    const json = JSON.stringify({
+      version: 1,
+      notes: [{ key: "test", text: "Hello" }],
+    });
+    assert.equal(await ref.loadNotes({ json }, ctx), "saved");
+    assert.equal(await ref.loadNotes({ json }, ctx), "conflict");
+    await until(
+      ref.data,
+      (v) => v.includes("JSON import"),
+      within("import", ctx),
+    );
+    await ref.change(
+      {
+        ...input,
+        text: "",
+        expected: JSON.parse(ref.data.value)[0].revision,
+        revision: "removed",
+      },
+      ctx,
+    );
     await ref.change(input, ctx);
     await ref.change({ ...input, key: "alt", revision: "two" }, ctx);
     assert.equal(
@@ -73,6 +93,7 @@ test("independent books, persisted updates and read-only access", async (t) => {
   await k.role(k.pi, a, { kind: "person", person: ann.person }, "viewer");
   await k.holding(ann, k.pi, a, async (ref) => {
     assert.equal(JSON.parse(ref.data.value)[0].text, "Hello");
+    assert.equal(ref.loadNotes, undefined);
     assert.equal(ref.change, undefined);
     assert.equal(ref.merge, undefined);
   });

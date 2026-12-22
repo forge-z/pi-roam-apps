@@ -48,6 +48,7 @@ export const Book = memory.thing("book", {
   input: obj({}),
   state: { data: str() },
   methods: {
+    loadNotes: method(obj({ json: str({ max: 100000 }) }), str()),
     merge: method(obj(merge), str()),
     change: method(obj(change), str()),
   },
@@ -57,7 +58,7 @@ export const Book = memory.thing("book", {
     write: {
       label: labels.message("write"),
       atLeast: editor,
-      gives: ["read", "change", "merge"],
+      gives: ["read", "change", "merge", "loadNotes"],
     },
   },
 });

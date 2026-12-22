@@ -1,3 +1,4 @@
+import { importNotes } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
   defineFacet,
@@ -22,6 +23,7 @@ const Store = memory.local("store", {
   params: {},
   members: {
     rows: queries(obj({ data: str() }), { one: obj({ book }) }),
+    loadNotes: method(obj({ book, json: str({ max: 100000 }) }), str()),
     merge: method(obj({ book, ...merge }), str()),
     edit: method(obj({ book, ...change }), str()),
     clear: method(obj({ book })),
@@ -36,6 +38,16 @@ export default defineFacet((host) => {
         { map: ({ data }) => ({ data }), reads: ["data"] },
         { one: ({ book }) => query(Rows).where((r) => eq(r.book, book)) },
       ),
+      loadNotes: ({ book, json }, ctx) =>
+        self.tx(async (tx) => {
+          const old = await tx.get(rows, { book });
+          const r = importNotes(old?.data ?? "[]", json);
+          if (r.data) {
+            if (old) tx.update(rows, { book }, { data: r.data });
+            else tx.put(rows, { book, data: r.data });
+          }
+          return r.status;
+        }, ctx),
       merge: ({ book, ...input }, ctx) =>
         self.tx(async (tx) => {
           const old = await tx.get(rows, { book });
@@ -70,6 +82,8 @@ export default defineFacet((host) => {
             [self.liveQuery(store.rows.one, { book: thing }, { first: 1 })],
             ([{ rows }]) => rows[0]?.data ?? "[]",
           ),
+        loadNotes: (input, ctx) =>
+          store.loadNotes({ book: thing, ...input }, ctx),
         merge: (input, ctx) => store.merge({ book: thing, ...input }, ctx),
         change: (input, ctx) => store.edit({ book: thing, ...input }, ctx),
       };

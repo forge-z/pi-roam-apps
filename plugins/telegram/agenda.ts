@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
 import { quiet } from "./options.ts";
@@ -70,6 +71,43 @@ export async function reminders(
       return ask(c, { op: "manage", input }) ?? "Scheduler unavailable.";
     };
   };
+  const alerts = channel("forge.exa.telegram.v1");
+  const target = createHash("sha256")
+    .update(
+      JSON.stringify([
+        c.session,
+        c.person,
+        c.token.split(":")[0],
+        c.user,
+        c.topic ?? 0,
+      ]),
+    )
+    .digest("hex");
+  const offer = (q: any) => {
+    if (
+      signal.aborted ||
+      q?.person !== c.person ||
+      q.session !== c.session ||
+      !Array.isArray(q.offers)
+    )
+      return;
+    q.offers.push({
+      target,
+      send: async (count: number, failed: boolean) => {
+        await pi.main();
+        const state = await read();
+        if (signal.aborted) return;
+        const message = failed
+          ? "Exa · Monitor run failed."
+          : "Exa · " + count + " new result" + (count === 1 ? "" : "s") + ".";
+        await api.send(
+          message + " Open Exa → Monitors.",
+          !!state.muted || quiet(c, Date.now()),
+        );
+      },
+    });
+  };
+  alerts.subscribe(offer);
   bindings.subscribe(bind);
   try {
     while (!signal.aborted) {
@@ -81,6 +119,7 @@ export async function reminders(
       await sleep(5000, undefined, { signal }).catch(() => {});
     }
   } finally {
+    alerts.unsubscribe(offer);
     bindings.unsubscribe(bind);
   }
 }

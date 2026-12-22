@@ -13,3 +13,5 @@ description: Install the Pi Telegram private text bridge on Pi Roam 1.10.0 and v
 10. If Pi Scheduler is installed, verify `/menu` → Tools → Crons and History. Ask before creating a real reminder.
 11. Verify Model and Thinking on a test session with Configure access. Selection applies to the main session, not only Telegram. Do not change a live model just to test.
 12. With explicit consent and the memory flag on, have the person send `Pi Memory: Telegram on` directly in the paired Pi Roam web session. No IDs are needed. Do not paste it on their behalf. Verify with a synthetic fact after confirmation.
+
+Version 0.10.1 can deliver optional count-only and failure alerts for Pi Exa 0.2.0. Enable only on request, in Exa, for the same verified private pairing. No Exa installation is required for normal Telegram operation.

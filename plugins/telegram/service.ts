@@ -1,0 +1,173 @@
+import { constants } from "node:fs";
+import { open, rename, writeFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { type BridgeConfig, type Pi, type Checkpoint, step } from "./bridge.ts";
+import { transport, ApiError } from "./transport.ts";
+
+export function validate(input: unknown): BridgeConfig[] {
+  if (!Array.isArray(input) || input.length > 32)
+    throw Error("Expected an array");
+  const bots = new Set(),
+    sessions = new Set();
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  for (const c of input) {
+    if (
+      !c ||
+      typeof c.token !== "string" ||
+      !/^\d{4,16}:[A-Za-z0-9_-]{24,128}$/.test(c.token) ||
+      typeof c.user !== "string" ||
+      !/^\d{1,16}$/.test(c.user) ||
+      typeof c.person !== "string" ||
+      !uuid.test(c.person) ||
+      typeof c.session !== "string" ||
+      !uuid.test(c.session) ||
+      (c.topic !== undefined && (!Number.isSafeInteger(c.topic) || c.topic < 1))
+    )
+      throw Error("Invalid Telegram binding");
+    const bot = c.token.split(":")[0];
+    if (bots.has(bot) || sessions.has(c.session))
+      throw Error("Duplicate binding");
+    bots.add(bot);
+    sessions.add(c.session);
+  }
+  return input;
+}
+async function config(file: string) {
+  const handle = await open(
+    file,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const st = await handle.stat();
+    if (
+      !st.isFile() ||
+      (st.mode & 0o077) !== 0 ||
+      st.size > 65536 ||
+      st.uid !== process.getuid?.()
+    )
+      throw Error("Unsafe config");
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === "ENOENT";
+export async function journal(dir: string, c: BridgeConfig) {
+  const path = join(dir, `${c.token.split(":")[0]}.state.json`);
+  const binding = [c.session, c.person, c.user, c.topic ?? 0].join(":");
+  const save = async (s: Checkpoint) => {
+    const tmp = path + "." + crypto.randomUUID();
+    await writeFile(tmp, JSON.stringify({ ...s, binding }), {
+      mode: 0o600,
+      flag: "wx",
+      flush: true,
+    });
+    await rename(tmp, path);
+  };
+  async function read(): Promise<Checkpoint> {
+    let state;
+    try {
+      state = JSON.parse(await readFile(path, "utf8"));
+    } catch (e) {
+      if (!missing(e)) throw e;
+    }
+    if (!state || state.binding !== binding) {
+      const fresh = { offset: 0, since: Math.floor(Date.now() / 1000) + 1 };
+      await save(fresh);
+      return fresh;
+    }
+    if (
+      !Number.isSafeInteger(state.offset) ||
+      !Number.isSafeInteger(state.since)
+    )
+      throw Error("Invalid state");
+    return state;
+  }
+  return { save, read };
+}
+async function listen(
+  dir: string,
+  cfg: BridgeConfig,
+  signal: AbortSignal,
+  pi: Pi,
+  http: typeof fetch,
+) {
+  const api = transport(cfg, signal, http);
+  const store = await journal(dir, cfg);
+  let ready = false,
+    failures = 0;
+  while (!signal.aborted) {
+    try {
+      if (!ready) {
+        await api.verify();
+        ready = true;
+        console.info("Pi Telegram: bot verified, polling");
+      }
+      const pending = await step(cfg, await store.read(), store.save, api, pi);
+      while (pending && !signal.aborted && !(await pending.poll()))
+        await sleep(1200, undefined, { signal });
+      failures = 0;
+    } catch (e) {
+      if (signal.aborted) return;
+      const code = e instanceof ApiError ? e.code : "session or state";
+      console.warn("Pi Telegram: retrying", code);
+      failures = Math.min(6, failures + 1);
+      if (code === 401 || code === 409) ready = false;
+      await sleep(
+        1000 * Math.max(2 ** failures, e instanceof ApiError ? e.delay : 0),
+        undefined,
+        { signal },
+      ).catch(() => {});
+    }
+  }
+}
+// A fixed, private, server-side config. Absence disables the bridge. Reloading
+// first stops and joins old long polls so a bot never has two local consumers.
+export async function run(
+  dir: string,
+  signal: AbortSignal,
+  make: (c: BridgeConfig, s: AbortSignal) => Pi,
+  http: typeof fetch = fetch,
+) {
+  let active: string | undefined;
+  let controller = new AbortController();
+  let tasks: Promise<void>[] = [];
+  const stop = async () => {
+    controller.abort();
+    await Promise.allSettled(tasks);
+    tasks = [];
+    active = undefined;
+  };
+  try {
+    while (!signal.aborted) {
+      try {
+        const raw = await config(join(dir, "bots.json"));
+        if (raw !== active) {
+          await stop();
+          const bindings = validate(JSON.parse(raw));
+          controller = new AbortController();
+          const combined = AbortSignal.any([controller.signal, signal]);
+          active = raw;
+          tasks = bindings.map((c) =>
+            listen(dir, c, combined, make(c, combined), http).catch(() => {
+              if (!combined.aborted) {
+                active = undefined;
+                console.warn("Pi Telegram: listener stopped");
+              }
+            }),
+          );
+        }
+      } catch (e) {
+        await stop();
+        if (!missing(e))
+          console.warn(
+            "Pi Telegram: check bots.json format, ownership and permissions",
+          );
+      }
+      await sleep(5000, undefined, { signal }).catch(() => {});
+    }
+  } finally {
+    await stop();
+  }
+}

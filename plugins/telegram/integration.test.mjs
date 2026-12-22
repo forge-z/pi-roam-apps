@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
+import {
+  testServer,
+  testModelProvider,
+  ids,
+  TEST_MODEL_PROVIDER,
+  owner,
+} from "@earendil-works/pi-roam/v1/testing";
+import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
+import {
+  SessionWorkspace,
+  SessionPresence,
+} from "@earendil-works/pi-roam/v1/sessions";
+import { adapter } from "./pi.ts";
+import { step } from "./bridge.ts";
+import { transport } from "./transport.ts";
+const ROOT = fileURLToPath(new URL("./", import.meta.url));
+test(
+  "Pi Roam session: Telegram text → agent → matching final answer",
+  { timeout: 45000 },
+  async (t) => {
+    const server = await testServer(
+      { plugins: [ROOT, TEST_MODEL_PROVIDER] },
+      ctx,
+    );
+    t.after(() => server.close(ctx));
+    const principal = await owner(server, ctx);
+    const workspace = await server.host.root(
+      async (root) => (await root.get(Things, {})).pi({}, root),
+      ctx,
+    );
+    const provider = await testModelProvider(
+      server,
+      { workspace, by: principal, script: ["Hello from Pi", "Stay in Roam"] },
+      ctx,
+    );
+    const h = await server.host.root(
+      async (root) =>
+        makeWorkspace(
+          await root.get(Things, {}),
+          SessionWorkspace,
+          {
+            workspace,
+            name: "Test",
+            input: {
+              model: { provider, model: ids.model("faux-1"), thinking: "off" },
+            },
+            by: { kind: "person", person: principal.person },
+          },
+          root,
+        ),
+      ctx,
+    );
+    const c = {
+      session: h.workspace,
+      person: principal.person,
+      user: "42",
+      token: "123456:synthetic",
+    };
+    const pi = adapter(server.host, c, ctx);
+    const sent = [];
+    let number = 11;
+    const http = async (url, opts) => {
+      const method = url.split("/").at(-1);
+      const body = JSON.parse(opts.body);
+      let result;
+      if (method === "getUpdates")
+        result = [
+          {
+            update_id: number,
+            message: {
+              chat: { id: 42, type: "private" },
+              from: { id: 42, is_bot: false },
+              date: 100,
+              text: "Hello from Telegram",
+            },
+          },
+        ];
+      else if (method === "sendMessage") {
+        sent.push(body);
+        result = { message_id: 200 };
+      } else throw Error("unexpected API method");
+      return Response.json({ ok: true, result });
+    };
+    const api = transport(c, new AbortController().signal, http);
+    let state = { since: 1, offset: 0 };
+    const pending = await step(
+      c,
+      state,
+      async (next) => {
+        state = next;
+      },
+      api,
+      pi,
+    );
+    for (let i = 0; i < 50; i++) {
+      if (await pending.poll()) break;
+      await delay(100);
+    }
+    assert.equal(state.offset, 12);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "Hello from Pi");
+    assert.equal(sent[0].chat_id, "42");
+    // Keep a real presence reference as the paired person during the second turn.
+    await server.host.root(
+      async (root) => {
+        const presence = await root.get(SessionPresence, {
+          session: h.workspace,
+        });
+        await until(presence.count, (n) => n === 1, root);
+        number = 12;
+        const next = await step(
+          c,
+          state,
+          async (value) => {
+            state = value;
+          },
+          api,
+          pi,
+        );
+        for (let i = 0; i < 50; i++) {
+          if (await next.poll()) break;
+          await delay(100);
+        }
+        assert.equal(state.offset, 13);
+        assert.equal(sent.length, 1);
+      },
+      ctx,
+      { principal },
+    );
+  },
+);

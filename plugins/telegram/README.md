@@ -1,7 +1,30 @@
-# Pi Telegram — routing prototype
+English · [Português](README.pt-BR.md)
 
-Not installable yet. No network calls, credentials or message forwarding. Run `node --test routing.test.mjs` on Node 24+.
+# Pi Telegram 0.1.0
 
-One authorized private Telegram chat (optionally a topic) binds to one Pi Roam conversation. Use the same conversation, not a second history. `receive` accepts ordered, authenticated input events. `settle` makes a delivery decision for a final answer. Suppress Telegram while the recipient has the conversation open, if presence is unknown, or when a later web message supersedes the Telegram input. No catch-up notifications. Resume on a fresh Telegram input when away.
+Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text only, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-The adapter must authenticate the bot and sender, scope bindings to the authorized session, resolve the precise input entry from Durable, verify recipient presence, and persist ordered state and an outbox before dispatch. Never assume the latest answer belongs to a particular request. `SessionControl.answer` alone does not carry the originating entry ID.
+## Setup (Linux, Pi Roam 1.10.0)
+
+1. Install the absolute `plugins/telegram` directory from a trusted checkout through Pi Roam's plugin controls. Confirm `forge.telegram` is loaded. It stays idle until configured. Use a trusted session with a working model and minimal tool permissions.
+2. Create a bot in @BotFather and confirm your own numeric Telegram user ID independently. Identify the target Pi session ID and your own Pi person ID, not a workspace, conversation number or display name. An agent can identify the current session and signed-in sender for you. Never give it the token.
+3. From this folder, in a private terminal as the Pi service user, run:
+
+```bash
+bash configure.sh /absolute/path/to/pi-data SESSION_ID PERSON_ID TELEGRAM_USER_ID
+```
+
+Use the current Pi instance data folder (the folder containing `server/` and `workers/`, typically `$HOME/.local/share/pi/pis/default`). Replace placeholders. **Do not append the token.** Enter it at the hidden prompt. For a bot with topics enabled, append the numeric topic ID as the fifth argument; when omitted, only unthreaded messages are accepted. No topic is created automatically. Repeat for other distinct bot/session pairs, up to 32. The script verifies the token and webhook status and refuses duplicates. Use `PI_NODE` to select the Node executable if needed.
+
+4. Wait 10 seconds and send `/start` from the authorized chat. This confirms the Telegram link, not the session. Close that session's web tabs, send a short test question and verify a reply. Open the same session in Pi Roam to check the conversation. With it open, send another question on Telegram: the answer should appear in Pi Roam only. A new web question must not ping Telegram. No backlog of suppressed replies is sent later.
+
+## Security and operation
+
+- This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
+- `DATA_DIR/server/forge-telegram/bots.json` is a **plaintext** array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
+- Only original private text from the configured chat, sender and topic is accepted. No groups, forwarded messages, attachments, inline approvals, or commands other than `/start`. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam. Presence means the mapped person has the session open, including an idle tab.
+- One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending response expires after 15 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
+
+## Verification
+
+Run `node --test *.test.mjs` with the matching Pi Roam package resolvable. Tests use synthetic data, Pi Roam’s test server and scripted model, a mocked Bot API, presence changes, access filters, restart checkpoints and routing. No Telegram credentials are needed. Live verification requires step 4.

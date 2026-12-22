@@ -62,6 +62,34 @@ test(
       token: "123456:synthetic",
     };
     const pi = adapter(server.host, c, ctx);
+    const catalog = await pi.models();
+    assert.equal(catalog.current.model, "faux-1");
+    assert.deepEqual(catalog.levels, ["off"]);
+    const choice = {
+      expected: catalog.version,
+      provider,
+      model: "faux-thinking",
+    };
+    const changed = await pi.models(choice);
+    assert.equal(changed.current.model, "faux-thinking");
+    assert.ok(changed.levels.includes("high"));
+    assert.match(await pi.models(choice), /changed/);
+    assert.match(
+      await pi.models({ ...choice, expected: changed.version, effort: "max" }),
+      /Unsupported/,
+    );
+    const adjusted = await pi.models({
+      ...choice,
+      expected: changed.version,
+      effort: "high",
+    });
+    assert.equal((await pi.models()).current.thinking, "high");
+    const restored = await pi.models({
+      provider,
+      model: "faux-1",
+      expected: adjusted.version,
+    });
+    assert.equal(restored.current.thinking, "off");
     const sent = [];
     let number = 11;
     const http = async (url, opts) => {

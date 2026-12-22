@@ -1,3 +1,4 @@
+import type { Catalog, Selection } from "./models.ts";
 import { agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
 import { quiet, type Options } from "./options.ts";
@@ -18,6 +19,7 @@ export type Request = {
   started: number;
 };
 export type Pi = {
+  models?(pick?: Selection): Promise<Catalog | string>;
   main(): Promise<string>;
   send(req: Request & { text: string }): Promise<void>;
   inspect(
@@ -182,6 +184,8 @@ export async function step(
   if (
     [
       "/menu",
+      "/model",
+      "/thinking",
       "/start",
       "/help",
       "/crons",

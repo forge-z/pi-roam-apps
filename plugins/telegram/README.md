@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.9.0 — Optional Pi Scheduler 0.2.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.10.0 — Optional Pi Scheduler 0.2.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -55,3 +55,5 @@ In a private binding object, optionally add:
 - Instead of `token`, set `"secret":"pi_telegram_main"` and mount the plain token read-only at `/run/secrets/pi_telegram_main`. Only `pi_telegram_` plus letters, digits, underscores and hyphens allowed. This keeps it out of the persistent config, not out of reach of processes with the same file access. No automatic migration. The setup helper still creates inline bindings. A missing secret or invalid config pauses all listeners.
 
 The paired private chat shows only `/menu` by default. Optional `"menu":"complete"` lists shortcuts too. English buttons update one message; only the latest panel works and expires after 15 minutes of inactivity or a reload. Tools → Crons (with Pi Scheduler) manages reminders; ask the model in chat to create or change them. Tools → Notifications toggles sound. Close removes the menu, not the conversation.
+
+**Model and Thinking** are at the top of `/menu`. Select a provider (if more than one), then a model. Thinking lists the supported effort levels. A tap changes the paired main conversation and session default, including on the web; changing provider may change billing. Requires Configure as well as Read and Send. If the main conversation or choice changed, reopen the picker. Typed `/model` and `/thinking` also work. The bot never receives provider credentials in a button.

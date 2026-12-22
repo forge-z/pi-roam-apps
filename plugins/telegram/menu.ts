@@ -1,3 +1,4 @@
+import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
 import { ask } from "./agenda.ts";
 import { quiet } from "./options.ts";
@@ -60,7 +61,9 @@ export async function panel(
   const [page, value] = route.split(":");
   const id = Number(value);
   const available = () => ask(c, { op: "due" }) !== undefined;
-  if (page === "tools") {
+  if (/^(model|thinking|select)(\||$)/.test(route)) {
+    text = await modelPage(pi, route, row);
+  } else if (page === "tools") {
     text += " · Tools";
     if (available()) row(["Crons", "crons"]);
     row(["Notifications", "notifications"]);
@@ -167,6 +170,7 @@ export async function panel(
       row(["← Crons", "crons"]);
     }
   } else {
+    if (pi.models) row(["Model", "model"], ["Thinking", "thinking"]);
     row(["Tools", "tools"]);
     row(["Status", "status"], ["Help", "help"]);
   }

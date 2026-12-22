@@ -11,3 +11,4 @@ description: Install the Pi Telegram private text bridge on Pi Roam 1.10.0 and v
 8. Verify unquoted replies and inline code with synthetic messages. Grouping only applies to short texts returned together by Telegram. Never restart an active bot without approval.
 9. Test /help and /status in the paired chat. Keep media, progress and memory disabled unless requested. For optional secret mounts and direct Pi Memory pairing follow README.md. Never print bindings, tokens or sign-in links. Do not claim transcription or live streaming.
 10. If Pi Scheduler is installed, verify `/menu` → Tools → Crons and History. Ask before creating a real reminder.
+11. Verify Model and Thinking on a test session with Configure access. Selection applies to the main session, not only Telegram. Do not change a live model just to test.

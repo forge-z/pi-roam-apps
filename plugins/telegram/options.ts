@@ -62,6 +62,8 @@ export async function resolveBindings(
 }
 export const commands = [
   { command: "menu", description: "Open Pi Roam" },
+  { command: "model", description: "Select a session model" },
+  { command: "thinking", description: "Set reasoning effort" },
   { command: "crons", description: "View reminders" },
   { command: "status", description: "Connection status" },
   { command: "quiet", description: "Mute notifications" },

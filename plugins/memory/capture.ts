@@ -1,3 +1,6 @@
+import { journal, procedure } from "./journal.ts";
+import { AI, review } from "./intelligence.ts";
+import { parse } from "./core.ts";
 import { withTicks } from "@earendil-works/pi-roam/v1";
 import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -16,6 +19,14 @@ export function capture(
   if (!local.length) return [];
   return [
     hook(GenerationTask, {
+      async afterRun(run, api, ctx) {
+        try {
+          await review(local, run, api, ctx);
+        } catch {
+          /* Fail closed: the main turn has already answered. */
+        }
+        return undefined;
+      },
       async beforeRequest({ messages }, api, ctx) {
         try {
           const last = messages.at(-1);
@@ -57,7 +68,47 @@ export function capture(
           const ref = matches[0];
           if (!ref || matches.length !== 1) return;
           const data = ref.data.value;
-          const next = candidate(data, author.person, input, Number(record.id));
+          const command =
+            /^pi memory: (?:ia|ai) (on|off)(?: ([\w.-]{1,100}) ([\w./:-]{1,180}))?$/i.exec(
+              input.trim(),
+            );
+          if (command) {
+            const owner = local.find((t) => withTicks(t.ref, "write") === ref);
+            if (!owner) return;
+            const old = parse(data).find((n) => n.key === AI);
+            const source = "opt-in:" + author.person + ":" + owner.workspace;
+            if (old && old.source !== source) return;
+            const off = command[1].toLowerCase() === "off";
+            if (off && !old) return;
+            const model = off
+              ? undefined
+              : command[2]
+                ? { provider: command[2], modelId: command[3] }
+                : (await api.agent(ctx)).model;
+            if (
+              !off &&
+              (!model || !api.models.getModel(model.provider, model.modelId))
+            )
+              return;
+            await ref.change(
+              {
+                key: AI,
+                source,
+                text: model
+                  ? "model " + model.provider + " " + model.modelId
+                  : "",
+                expected: old?.revision ?? "",
+                revision: crypto.randomUUID(),
+                date: new Date().toISOString(),
+              },
+              ctx,
+            );
+            return;
+          }
+          const next =
+            journal(input, author.person, Number(record.id), data) ??
+            procedure(input, author.person, Number(record.id), data) ??
+            candidate(data, author.person, input, Number(record.id));
           if (next) {
             await ref.change(
               {

@@ -6,7 +6,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
-| [Pi Memory](plugins/memory/README.pt-BR.md) | Salvar, buscar, corrigir e apagar notas explícitas por sessão ou workspace. | 0.2.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/memory/SKILL.md) |
+| [Pi Memory](plugins/memory/README.pt-BR.md) | Notas, episódios, revisão, busca por conceitos e procedimentos reutilizáveis. | 0.7.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.1.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
 
 Revise o código em uma versão de confiança e envie o `SKILL.md` dessa mesma versão ao agente. Cada plugin tem seu próprio manifesto, testes e controle de escopo. O guia não é necessário para o funcionamento do plugin.

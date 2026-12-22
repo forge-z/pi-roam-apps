@@ -1,0 +1,146 @@
+.root {
+  overflow: auto;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  --edge: color-mix(in srgb, currentColor 16%, transparent);
+  --surface: color-mix(in srgb, currentColor 4%, transparent);
+}
+.root * {
+  box-sizing: border-box;
+}
+.shell {
+  max-width: 860px;
+  padding: clamp(12px, 3vw, 32px);
+  margin: auto;
+}
+.root header,
+.root nav,
+.row,
+.root form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.root header {
+  margin-bottom: 22px;
+}
+.root strong {
+  font-size: 24px;
+  letter-spacing: -1px;
+}
+.logo {
+  color: #6286ff;
+}
+.root nav {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+}
+.root fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.root input,
+.root select,
+.root textarea,
+.root button {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 8px 11px;
+  max-width: 100%;
+  min-width: 0;
+}
+.root button,
+.root summary {
+  cursor: pointer;
+}
+.root nav button {
+  border-color: transparent;
+  background: none;
+}
+.root button:hover,
+.root button[aria-pressed="true"] {
+  background: var(--edge);
+}
+.root .go {
+  background: #315de1;
+  color: white;
+  font-weight: 600;
+}
+.root .go:hover {
+  background: #2549b9;
+}
+.root button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.root input:not([type="date"], [type="number"]) {
+  flex: 1 1 180px;
+}
+.root input[type="number"] {
+  width: 74px;
+}
+.root textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 16px;
+}
+.root textarea[spellcheck="false"],
+.root pre {
+  font: 13px/1.55 monospace;
+  white-space: pre-wrap;
+}
+.root .stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 14px;
+  gap: 12px;
+}
+.box,
+.root article {
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  background: var(--surface);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.root article {
+  white-space: pre-wrap;
+}
+.root small,
+.root footer,
+.root summary {
+  font-size: 13px;
+  opacity: 0.78;
+}
+.root h3 {
+  font-size: 16px;
+  margin: 6px 0;
+}
+.root footer,
+.root summary {
+  padding: 10px 0;
+}
+.root a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #6484ed;
+  text-underline-offset: 3px;
+}
+.root [role="status"] {
+  margin: 12px 0;
+}
+.root select option {
+  color: CanvasText;
+  background: Canvas;
+}

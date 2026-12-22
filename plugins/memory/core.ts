@@ -1,4 +1,4 @@
-import { concepts, similarity } from "./concepts.ts";
+import { search } from "./ranking.ts";
 export type Note = {
   key: string;
   text: string;
@@ -53,21 +53,17 @@ export function recall(
   semantic = false,
 ) {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const vector = concepts(query);
   const matches = parse(data).filter((n) => {
     const line = fold([n.key, n.text, n.source].join(" "));
     return words.every((w) => line.includes(w));
   });
-  if (semantic && vector.size) {
-    const related = parse(data)
-      .filter(
-        (n) =>
-          !n.key.startsWith("memory.") && !matches.some((m) => m.key === n.key),
-      )
-      .map((n) => ({ n, score: similarity(vector, n.key + " " + n.text) }))
-      .filter((r) => r.score > 0)
-      .sort((a, b) => b.score - a.score);
-    matches.push(...related.map((r) => r.n));
+  if (semantic && query.trim()) {
+    const exact = new Set(matches.map((n) => n.key));
+    const ranked = search(
+      parse(data).filter((n) => !n.key.startsWith("memory.")),
+      query,
+    );
+    matches.push(...ranked.filter((n) => !exact.has(n.key)));
   }
   return { total: matches.length, notes: matches.slice(offset, offset + 10) };
 }

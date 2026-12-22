@@ -16,6 +16,14 @@ const groups = [
   "rollback reverter reversao desfazer revert",
   "authentication autenticacao login autenticar",
   "build builds compilation compilacao compilar",
+  "security seguranca safety protecao protection",
+  "monitoring monitoramento metrics metricas observability observabilidade",
+  "permissions permission permissoes permissao acesso access grants",
+  "storage armazenamento persistencia persistence",
+  "cache caching invalidation invalidacao",
+  "search busca pesquisa retrieval recuperacao",
+  "errors erros failures falhas exceptions excecoes",
+  "queue queues fila filas enfileiramento",
 ];
 const vocabulary = new Map(
   groups.flatMap((group, i) => group.split(" ").map((w) => [w, i] as const)),

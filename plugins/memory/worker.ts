@@ -99,7 +99,7 @@ export default defineFacet((_, self) => {
       defineTool({
         name: "recall",
         description:
-          "Find notes by words or key. Set related to 1 to append local concept matches in English and Portuguese. Empty query lists newest first, ten per page. Source is a human-readable label, not verified evidence.",
+          "Find notes by words or key. Set related to 1 to append local BM25, spelling and concept matches in English and Portuguese. Empty query lists newest first, ten per page. Source is a human-readable label, not verified evidence.",
         parameters: obj({
           book,
           query: str({ max: 200 }),

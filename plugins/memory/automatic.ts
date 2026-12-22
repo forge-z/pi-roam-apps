@@ -1,4 +1,4 @@
-import { concepts, similarity } from "./concepts.ts";
+import { search } from "./ranking.ts";
 import { parse, type Note } from "./core.ts";
 
 // A local, finite vocabulary: never copy arbitrary message text into automatic notes.
@@ -137,35 +137,6 @@ export function candidate(
     expected: old?.revision ?? "",
   };
 }
-const words = (s: string) =>
-  new Set(
-    (fold(s).match(/[a-z0-9]{3,}/g) ?? []).filter(
-      (w) =>
-        ![
-          "que",
-          "para",
-          "com",
-          "por",
-          "uma",
-          "dos",
-          "das",
-          "como",
-          "meu",
-          "minha",
-          "qual",
-          "what",
-          "the",
-          "for",
-          "and",
-          "this",
-          "you",
-          "are",
-          "your",
-          "can",
-          "use",
-        ].includes(w),
-    ),
-  );
 const subjects: Record<string, readonly string[]> = {
   "auto.os": ["sistema", "operacional", "operating", "platform", "plataforma"],
   "auto.programming": ["linguagem", "programacao", "programming"],
@@ -179,36 +150,20 @@ export function relevant(data: string, person: string, input: string) {
   return rank(parse(data), person, input);
 }
 export function rank(notes: Note[], person: string, input: string) {
-  const query = words(input.slice(0, 1800));
-  const vector = concepts(input.slice(0, 1800));
-  function score(n: Note) {
-    if (
-      n.key === AUTO ||
-      ((n.key.startsWith("episode.") || n.key.startsWith("procedure.")) &&
-        !n.source.startsWith(`entry:${person}:`)) ||
-      n.key.startsWith("memory.") ||
-      (n.key.startsWith("auto.") && !n.source.startsWith(`auto:${person}:`))
-    )
-      return 0;
-    const tokens = words(`${n.key} ${n.text}`);
-    let points = ["auto.style", "auto.language"].includes(n.key) ? 1 : 0;
-    const synonyms = Object.hasOwn(subjects, n.key) ? subjects[n.key] : [];
-    for (const word of query) {
-      if (tokens.has(word) || synonyms.includes(word)) points += 2;
-      else if (
-        word.length >= 5 &&
-        [...tokens].some(
-          (t) => t.length >= 5 && (t === word + "s" || word === t + "s"),
-        )
-      )
-        points++;
-    }
-    return points + similarity(vector, n.key + " " + n.text);
-  }
-  return notes
-    .map((n) => ({ n, points: score(n) }))
-    .filter((r) => r.points > 0)
-    .sort((a, b) => b.points - a.points)
+  const visible = notes.filter(
+    (n) =>
+      !n.key.startsWith("memory.") &&
+      (!(n.key.startsWith("episode.") || n.key.startsWith("procedure.")) ||
+        n.source.startsWith(`entry:${person}:`)) &&
+      (!n.key.startsWith("auto.") || n.source.startsWith(`auto:${person}:`)),
+  );
+  return search(visible, input.slice(0, 1800), (key, query) => {
+    const aliases = Object.hasOwn(subjects, key) ? subjects[key] : [];
+    return (
+      (["auto.style", "auto.language"].includes(key) ? 0.5 : 0) +
+      (query.some((q) => aliases.includes(q)) ? 2 : 0)
+    );
+  })
     .slice(0, 4)
-    .map(({ n }) => ({ key: n.key, text: n.text.slice(0, 220) }));
+    .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
 }

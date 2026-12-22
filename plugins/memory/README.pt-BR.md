@@ -49,3 +49,9 @@ Um editor autorizado precisa criar um caderno no projeto imediatamente acima da 
 - `Pi Memory: project ID_CADERNO` vincula o caderno herdado à sessão em `memory.project`. Repita por sessão. Trechos de notas manuais do projeto podem chegar ao modelo. Chaves locais prevalecem e os resultados locais vêm primeiro, dentro do limite total de quatro. A captura automática continua local.
 - `Pi Memory: promote CHAVE REVISÃO ID_CADERNO` copia uma nota manual para o caderno vinculado se houver acesso de escrita e a chave estiver livre. Confira o texto e o destino. A cópia é independente e visível a todos os leitores. O original permanece local.
 - `Pi Memory: project off` remove o vínculo, não as cópias nem permissões. Pausar a captura local pausa a consulta automática. Verifique com `recall`: comandos inválidos ou sem acesso podem ser ignorados.
+
+## Ranking local (0.9)
+
+`recall` mantém os resultados literais primeiro, dos mais recentes aos mais antigos. Com `related: 1`, acrescenta sugestões ordenadas por BM25, semelhança de grafia e conceitos bilíngues. Por exemplo, `arquitetrua` encontra `arquitetura` e `monitoring` encontra `monitoramento`. A recuperação automática usa o mesmo cálculo, priorizando preferências e notas locais. O BM25 e a correção usam até 32 termos distintos. Palavras de 5 a 32 letras aceitam uma edição ou troca de letras vizinhas. Confira os resultados: termos parecidos podem ter sentidos diferentes.
+
+A frequência é a de termos na chave e no texto, não a de acesso. A data da última gravação dá até 8% de bônus aos resultados relevantes, reduzido à metade após 30 dias. A busca não exige histórico de uso, embeddings, chamadas externas nem migração. O contexto automático inclui até quatro notas de 220 caracteres cada. O JSON escapado tem limite de 1.200 unidades UTF-16, não tokens. A lista termina antes da primeira nota que não cabe.

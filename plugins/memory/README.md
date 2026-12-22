@@ -69,3 +69,9 @@ An authorized editor must first create a dedicated book in the immediate parent 
 - `Pi Memory: project BOOK_ID` pins one inherited readable book in the local `memory.project` note. Repeat per session. Manual parent notes can now reach the session model as untrusted excerpts; local keys shadow parent keys and local matches come first within the same four-item budget. No automatic writes to the parent.
 - `Pi Memory: promote KEY REVISION BOOK_ID` copies one manual note to the pinned writable book without overwriting an existing key. Check the exact revision and audience first. The original stays local; the copy is independent and visible to all destination readers. Reserved notes are excluded.
 - `Pi Memory: project off` removes the link, not copies or native permissions. Disabling local capture pauses linked recall. Verify changes with `recall`; invalid commands or insufficient grants can silently skip changes.
+
+## Local ranking (0.9)
+
+`recall` keeps literal matches first, newest first. Set `related: 1` to append ranked results. For example, `arquitetrua` can find `arquitetura`, and `monitoring` can find `monitoramento`. Automatic recall uses the same local scorer, with preference boosts and session precedence. It considers the first 32 distinct searchable words for BM25 and spelling, alongside bilingual concept overlap. One edit or adjacent character swap is allowed for alphabetic terms of 5–32 characters. Check results before acting: similar words can refer to different things.
+
+BM25 counts terms in keys and text, not how often you read a note. The last write date boosts matching notes by up to 8%, halving after 30 days. No access history, embeddings, external requests or schema changes are needed for search. Automatic excerpts share a limit of four notes, 220 characters per text and 1,200 UTF-16 units for the escaped JSON payload (not a token count). Lower-ranked entries that do not fit and subsequent entries are omitted.

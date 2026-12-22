@@ -67,7 +67,6 @@ export async function panel(
     text += " · Tools";
     if (available()) row(["Crons", "crons"]);
     row(["Notifications", "notifications"]);
-    row(["Last reply as TXT", "file"]);
     row([back, "menu"]);
   } else if (page === "notifications" || page === "quiet" || page === "sound") {
     text += ` · Notifications\n\nSound: ${muted ? "Off" : "On"}${quiet(c, now) ? " · Quiet hours" : ""}`;
@@ -82,8 +81,7 @@ export async function panel(
     row(["Refresh", "status"]);
     row([back, "menu"]);
   } else if (page === "help") {
-    text +=
-      " · Help\n\nSend a message to chat. Open Tools for notifications and files.";
+    text += " · Help\n\nSend a message to chat. Manage notifications in Tools.";
     if (available())
       text +=
         "\n\nAsk in your own language: “Remind me in 15 minutes to take a break.” Manage reminders in Tools → Crons.";

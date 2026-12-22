@@ -79,6 +79,12 @@ test("commands and authenticated buttons do not use the model; mute persists", a
   };
   await click("← Menu");
   await click("Tools");
+  assert.ok(
+    !h.sent
+      .at(-1)[1]
+      .flat()
+      .some((b) => b.text === "Last reply as TXT"),
+  );
   await click("Notifications");
   await click("Mute", { ...msg.from, id: 11 });
   assert.ok(!h.state().muted);

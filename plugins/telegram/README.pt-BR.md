@@ -1,8 +1,8 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.2.0
+# Pi Telegram 0.7.0
 
-Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Apenas texto em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
+Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -22,7 +22,7 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 
 - Quem controla a conta Telegram vinculada pode interagir com as ferramentas da sessão. A mensagem é identificada como entrada do plugin. O Pi verifica se a pessoa configurada pode ler e enviar. Não há login adicional pelo Telegram. Bots não usam criptografia de ponta a ponta.
 - O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
-- Até 32 pares distintos. Não aceita grupos, encaminhamentos, mídia ou aprovações. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
+- Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovações. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
 
 ## Digitando e reações
@@ -36,3 +36,14 @@ Quando a API do Telegram entregar eventos de reação, um emoji novo da pessoa a
 As respostas citam a mensagem de origem quando possível. Se ela foi excluída, o Telegram pode entregar sem citação. Respostas curtas usam negrito, código em linha e blocos de código nativos. Acima de 4.000 unidades UTF-16 o texto é dividido sem formatação. Se o Telegram rejeitar a formatação (400), o bot tenta novamente em texto simples.
 
 Até quatro textos autorizados consecutivos de até 512 caracteres, enviados em dois segundos e recebidos na mesma consulta, podem virar uma única entrada. Não há espera artificial. Comandos, respostas, reações e mudanças de usuário ou tópico interrompem o lote. A resposta cita a última mensagem. O checkpoint guarda o limite do lote, sem o conteúdo. Só respostas finais vinculadas são enviadas. Sem interrupção da sessão ou transmissão parcial.
+
+## Controles e opções da versão 0.7
+
+`/start` ou `/help` abre os botões. `/status` verifica a sessão e a última entrega. `/quiet` silencia até `/sound`. `/file` envia em TXT a última resposta textual entregue nesta conversa (até 100 mil caracteres em memória por dez minutos, perdidos ao recarregar). Os comandos aguardam a tarefa atual e não aprovam permissões. O aviso de tempo esgotado não interrompe a sessão.
+
+Campos opcionais em cada vínculo privado:
+
+- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` define silêncio das 22h até antes das 7h. `"progress":true` envia um aviso silencioso após um minuto.
+- `"media":true` recebe fotos, JPEG, PNG, PDF, TXT, CSV, Markdown, JSON e OGG de até 5 MiB. O agente recebe caminho local e legenda, não um anexo nativo do modelo. A leitura depende das ferramentas na máquina. Sem transcrição embutida nem execução automática. Trate arquivos como não confiáveis. Até 20 arquivos por bot em `server/forge-telegram/inbox-BOTID`, com nomes aleatórios, removidos após uma hora enquanto o recebimento estiver ativo. Limpe sobras ao desativar. Legendas, caminhos e dados lidos podem ficar no histórico.
+- `"memory":true` inclui os IDs vinculados nos metadados do remetente de textos individuais. Com Pi Memory 1.1 e captura local ativa, envie `Pi Memory: Telegram on ID_BOT ID_USUARIO` diretamente no Pi Roam. Permite captura por regras locais e consulta de notas locais, inclusive manuais. O mecanismo automático ignora projeto, revisão por IA, reações, lotes, arquivos e comandos de configuração vindos do Telegram. Desvincule com `Pi Memory: Telegram off` no Pi Roam. Isso não restringe as ferramentas normais do agente.
+- No lugar de `token`, use `"secret":"pi_telegram_main"` e monte o token em `/run/secrets/pi_telegram_main` somente para leitura. O nome começa com `pi_telegram_` e aceita letras, dígitos, hífen e sublinhado. O token fica fora da configuração persistente, mas processos com o mesmo acesso podem lê-lo. Sem migração automática. O assistente de configuração ainda cria vínculos com token no arquivo. Configuração inválida ou segredo ausente pausa todos os bots.

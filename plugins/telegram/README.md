@@ -1,8 +1,8 @@
 English · [Português](README.pt-BR.md)
 
-# Pi Telegram 0.2.0
+# Pi Telegram 0.7.0
 
-Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text only, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
+Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -22,7 +22,7 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 
 - This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
 - `DATA_DIR/server/forge-telegram/bots.json` is a **plaintext** array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
-- Only original private text from the configured chat, sender and topic is accepted. No groups, forwarded messages, attachments, inline approvals, or commands other than `/start`. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam. Presence means the mapped person has the session open, including an idle tab.
+- Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or inline approvals. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam. Presence means the mapped person has the session open, including an idle tab.
 - One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending response expires after 15 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
 
 ## Verification
@@ -42,3 +42,14 @@ Where the Bot API delivers `message_reaction` updates, an added emoji from the p
 Replies reference the incoming message when possible. If the message is gone, Telegram can deliver without the quote. Short answers use native bold, inline code and fenced code entities, not arbitrary HTML. Responses over 4,000 UTF-16 units stay literal and split safely. Telegram formatting rejection (400) falls back to literal text.
 
 One polling response can combine up to four adjacent authorized texts (512 characters each, within two seconds of the first). No artificial wait: separately polled messages remain separate. Commands, replies, reactions and mismatched senders or topics break a batch. The reply references the last message. Checkpoints pin the batch boundary without storing text. Only final correlated answers are sent. No session-wide stop or live drafts.
+
+## 0.7 controls and optional binding fields
+
+`/start` or `/help` opens buttons. `/status` checks session access and last delivery. `/quiet` silences alerts until `/sound`. `/file` returns the most recent successfully sent text in this conversation as TXT (up to 100,000 characters cached in memory for ten minutes, reset on reload). Controls wait behind active work and never grant permissions. A timeout warns the user but does not stop the shared session.
+
+In a private binding object, optionally add:
+
+- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` (local hours, exclusive end). `"progress":true` adds one silent notice after a minute.
+- `"media":true` allows JPEG/PNG photos, PDF, TXT, CSV, Markdown, JSON and OGG messages, 5 MiB each. A random local path and caption go to the agent, not a model attachment. Tools on that machine must be able to access the file. No built-in transcription, execution or forwarding to another service. Treat all bytes as untrusted. Up to 20 files per bot under `server/forge-telegram/inbox-BOTID`, private mode, cleaned after an hour while media polling runs. Purge leftovers manually after disabling. The transcript can retain captions, paths and extracted data.
+- `"memory":true` includes mapped IDs in plugin sender metadata for single text messages. With Pi Memory 1.1, enable local capture first, then type `Pi Memory: Telegram on BOT_ID USER_ID` in Pi Roam itself. Only the pinned binding can use the automatic hook for local rule preferences and local recall, including manual notes. No automatic project recall, AI review, reactions, batches, files or configuration commands through this hook. Disconnect with `Pi Memory: Telegram off` in Pi Roam. This does not restrict normal agent tools.
+- Instead of `token`, set `"secret":"pi_telegram_main"` and mount the plain token read-only at `/run/secrets/pi_telegram_main`. Only `pi_telegram_` plus letters, digits, underscores and hyphens allowed. This keeps it out of the persistent config, not out of reach of processes with the same file access. No automatic migration. The setup helper still creates inline bindings. A missing secret or invalid config pauses all listeners.

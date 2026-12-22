@@ -17,3 +17,4 @@ description: Install and verify the Memory plugin from forge-z/pi-roam-apps on P
 10. For 0.9 verify a synthetic note containing arquitetura matches arquitetrua with related: 1, but not in literal mode. Search needs no credentials or model.
 11. Explain manual revision retention before installing 0.9.5. On synthetic notes test history and restore with current and previous revisions, then forget the key. Leave weekly review off without explicit consent.
 12. On 1.0 verify the notebook view as reader and editor. Use synthetic data for JSON checks. Export is plaintext, manual keys and current text only. Keep model selection in direct session chat.
+13. Optional Telegram integration needs the matching bridge flag and direct Pi Roam consent. Never set memory.telegram manually.

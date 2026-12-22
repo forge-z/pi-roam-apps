@@ -1,0 +1,197 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, stat, readdir, utimes, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { step } from "./bridge.ts";
+import { transport } from "./transport.ts";
+import { quiet, resolveBindings } from "./options.ts";
+import { validate } from "./service.ts";
+import { select, cleanup, download } from "./media.ts";
+const cfg = {
+  user: "42",
+  token: "123456:" + "a".repeat(35),
+  person: "12345678-1234-1234-1234-123456789012",
+  session: "12345678-1234-1234-1234-123456789013",
+};
+const msg = {
+  chat: { type: "private", id: 42 },
+  from: { is_bot: false, id: 42 },
+  message_id: 3,
+  date: 5,
+};
+function setup(config = {}) {
+  const sent = [],
+    inputs = [];
+  let state = { since: 1, offset: 0 },
+    update,
+    time = 1,
+    result = { kind: "reply", text: "Result", present: false };
+  const api = {
+    next: async () => update,
+    send: async (...args) => sent.push(args),
+    controls: async (text) => sent.push([text]),
+    acknowledge: async () => {},
+    attachment: async () => "attachment",
+  };
+  const pi = {
+    main: async () => "main",
+    inspect: async () => result,
+    send: async (r) => inputs.push(r),
+  };
+  return {
+    api,
+    inputs,
+    sent,
+    state: () => state,
+    advance: (t) => (time += t),
+    wait: () => (result = { kind: "wait" }),
+    async send(text, extra = {}) {
+      update = {
+        update_id: state.offset + 1,
+        message: { ...msg, text },
+        ...extra,
+      };
+      return step(
+        { ...cfg, ...config },
+        state,
+        async (s) => (state = s),
+        api,
+        pi,
+        () => time,
+      );
+    },
+  };
+}
+test("commands and authenticated buttons do not use the model; mute persists", async () => {
+  const h = setup();
+  await h.send("/status");
+  assert.match(h.sent[0][0], /conectado/);
+  const callback = { id: "abc", message: msg, from: msg.from, data: "/quiet" };
+  await h.send("", {
+    callback_query: { ...callback, from: { ...msg.from, id: 11 } },
+  });
+  assert.ok(!h.state().muted);
+  await h.send("", { callback_query: callback });
+  assert.equal(h.inputs.length, 0);
+  assert.ok(h.state().muted);
+  await (await h.send("hello")).poll();
+  assert.equal(h.sent.at(-1)[1], true);
+  await h.send("/sound");
+  assert.equal(h.state().muted, false);
+});
+test("quiet hours observe local time, wrap midnight and reject invalid config", () => {
+  const c = { quiet: { zone: "America/Sao_Paulo", start: 22, end: 7 } };
+  assert.ok(quiet(c, Date.parse("2026-01-01T02:00Z")));
+  assert.ok(!quiet(c, Date.parse("2026-01-01T10:00Z")));
+  assert.throws(() => validate([{ ...cfg, media: "true" }]));
+  assert.throws(() =>
+    validate([{ ...cfg, quiet: { ...c.quiet, zone: "invalid" } }]),
+  );
+});
+test("Docker secret only from allowed names; no mixing tokens", async () => {
+  const read = async (name) => {
+    assert.equal(name, "pi_telegram_bot");
+    return cfg.token + "\n";
+  };
+  const c = { ...cfg, token: undefined, secret: "pi_telegram_bot" };
+  assert.deepEqual(validate(await resolveBindings(JSON.stringify([c]), read)), [
+    cfg,
+  ]);
+  for (const bad of [
+    { ...c, secret: "../x" },
+    { ...c, token: cfg.token },
+  ])
+    await assert.rejects(resolveBindings(JSON.stringify([bad]), read));
+});
+test("one progress update per turn, timeout silent, memory metadata opt-in", async () => {
+  const h = setup({ memory: true, progress: true });
+  h.wait();
+  const pending = await h.send("hello");
+  assert.match(h.inputs[0].tag, /@.*:42$/);
+  h.advance(61000);
+  await pending.poll();
+  await pending.poll();
+  assert.equal(h.sent.length, 1);
+  assert.ok(h.state().pending.notified);
+  h.advance(900000);
+  assert.ok(await pending.poll());
+  assert.equal(h.state().delivery, "timeout");
+  assert.ok(h.sent.every((s) => s[1]));
+});
+test("attachments are gated before download; no memory tag for files", async () => {
+  const doc = { file_name: "notes.txt", file_size: 5, file_id: "id" };
+  const h = setup({ media: true, memory: true });
+  let called = 0;
+  h.api.attachment = async () => {
+    called++;
+    return "data";
+  };
+  await h.send("", { message: { ...msg, document: doc, forward_origin: {} } });
+  await h.send("", {
+    message: { ...msg, document: { ...doc, file_size: 6000000 } },
+  });
+  assert.equal(called, 0);
+  await h.send("", { message: { ...msg, document: doc } });
+  assert.equal(called, 1);
+  assert.ok(!h.inputs[0].tag.includes("@"));
+  assert.equal(
+    select({ document: { ...doc, file_name: "exec.sh" } }),
+    undefined,
+  );
+});
+test("download is bounded and local filenames never trust the sender; expired files removed", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "tg-media-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const signal = new AbortController().signal;
+  const api = transport(
+    { ...cfg, media: true },
+    signal,
+    async (url) =>
+      url.endsWith("getFile")
+        ? Response.json({
+            ok: true,
+            result: { file_path: "documents/file_1.txt" },
+          })
+        : new Response("hello"),
+    dir,
+  );
+  await api.attachment({
+    document: { file_id: "id", file_size: 5, file_name: "../unsafe.txt" },
+  });
+  const [name] = await readdir(dir);
+  assert.match(name, /^[\da-f-]{36}\.txt$/);
+  const path = join(dir, name);
+  assert.equal((await stat(path)).mode & 0o777, 0o600);
+  assert.equal(await readFile(path, "utf8"), "hello");
+  await utimes(path, 1, 1);
+  assert.equal(await cleanup(dir), 0);
+  await assert.rejects(
+    download(cfg.token, "../secret", signal, async () => {
+      throw Error("unexpected");
+    }),
+  );
+  await assert.rejects(
+    download(
+      cfg.token,
+      "photos/file.jpg",
+      signal,
+      async () => new Response(new Uint8Array(6000000)),
+    ),
+  );
+});
+test("file export only for the current conversation and only bot reply text", async () => {
+  let form;
+  const api = transport(
+    cfg,
+    new AbortController().signal,
+    async (url, opts) => {
+      if (url.endsWith("sendDocument")) form = opts.body;
+      return Response.json({ ok: true, result: { message_id: 2 } });
+    },
+  );
+  await api.send("hello", false, "main");
+  assert.equal(await api.file("other"), false);
+  assert.equal(await api.file("main"), true);
+  assert.equal(await form.get("document").text(), "hello");
+});

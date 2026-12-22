@@ -1,3 +1,5 @@
+import { checkOptions, resolveBindings } from "./options.ts";
+import { cleanup } from "./media.ts";
 import { startTyping } from "./feedback.ts";
 import { constants } from "node:fs";
 import { open, rename, writeFile, readFile } from "node:fs/promises";
@@ -26,6 +28,7 @@ export function validate(input: unknown): BridgeConfig[] {
       (c.topic !== undefined && (!Number.isSafeInteger(c.topic) || c.topic < 1))
     )
       throw Error("Invalid Telegram binding");
+    checkOptions(c);
     const bot = c.token.split(":")[0];
     if (bots.has(bot) || sessions.has(c.session))
       throw Error("Duplicate binding");
@@ -94,12 +97,18 @@ async function listen(
   pi: Pi,
   http: typeof fetch,
 ) {
-  const api = transport(cfg, signal, http);
+  const inbox = join(dir, "inbox-" + cfg.token.split(":")[0]);
+  const api = transport(cfg, signal, http, inbox);
+  let cleaned = 0;
   const store = await journal(dir, cfg);
   let ready = false,
     failures = 0;
   while (!signal.aborted) {
     try {
+      if (cfg.media && Date.now() - cleaned > 60000) {
+        await cleanup(inbox);
+        cleaned = Date.now();
+      }
       if (!ready) {
         await api.verify();
         ready = true;
@@ -160,7 +169,11 @@ export async function run(
   try {
     while (!signal.aborted) {
       try {
-        const raw = await config(join(dir, "bots.json"));
+        const raw = JSON.stringify(
+          await resolveBindings(await config(join(dir, "bots.json")), (name) =>
+            readFile(join("/run/secrets", name), "utf8"),
+          ),
+        );
         if (raw !== active) {
           await stop();
           const bindings = validate(JSON.parse(raw));

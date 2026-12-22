@@ -141,3 +141,61 @@ test("Portuguese questions recover OS and programming preferences, not unrelated
   );
   assert.deepEqual(relevant(notes, "tester", "Qual é meu editor?"), []);
 });
+test("Telegram requires a direct local pin and exact trusted binding, no AI or project commands", async () => {
+  const person = "12345678-1234-1234-1234-123456789012";
+  const who = { ...author, person };
+  const bot = {
+    kind: "plugin",
+    plugin: "forge.telegram",
+    name: `Telegram 123456/8 @${person}:42`,
+  };
+  const ref = {
+    granted: new Set(["write"]),
+    data: { value: data.replace("on:tester", "on:" + person) },
+    async change(input) {
+      const out = update(this.data.value, input);
+      if (out.data) this.data.value = out.data;
+      return out.status;
+    },
+  };
+  const hook = capture([
+    { workspace: "here", ref, granted: ref.granted, depth: 0 },
+  ])[0].handlers.beforeRequest;
+  let id = 0;
+  async function send(sender, text) {
+    const d = inputDraft(sender, text, []);
+    const messages = [{ role: "user", content: d.content }];
+    return hook(
+      { messages },
+      {
+        conversationId: "main",
+        entries: async () => ({
+          items: [
+            { ...d.entry, id: ++id, conversationId: "main", model: messages },
+          ],
+        }),
+      },
+      {},
+    );
+  }
+  const pin = "Pi Memory: Telegram on 123456 42";
+  await send(bot, pin);
+  await send(bot, "Prefiro inglês");
+  assert.doesNotMatch(ref.data.value, /English|memory.telegram/);
+  await send(who, pin);
+  assert.match(ref.data.value, /memory.telegram/);
+  for (const bad of [
+    { ...bot, plugin: "example.fake" },
+    { ...bot, name: bot.name + "1" },
+    { ...bot, name: bot.name.replace("123456/", "777777/") },
+  ])
+    await send(bad, "Prefiro inglês");
+  assert.doesNotMatch(ref.data.value, /English/);
+  await send(bot, "Prefiro inglês");
+  assert.match(ref.data.value, /English/);
+  assert.ok(await send(bot, "Oi"));
+  await send(bot, "Pi Memory: Telegram off");
+  assert.match(ref.data.value, /memory.telegram/);
+  await send(who, "Pi Memory: Telegram off");
+  assert.equal(await send(bot, "Oi"), undefined);
+});

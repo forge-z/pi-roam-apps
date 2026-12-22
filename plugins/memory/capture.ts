@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { Book } from "./contract.ts";
-import { candidate, enabled } from "./automatic.ts";
+import { candidate, enabled, relevant } from "./automatic.ts";
 
 export function capture(
   things: readonly HeldThing<typeof Book>[],
@@ -41,11 +41,19 @@ export function capture(
             ctx,
           );
           const record = records.items.find((r) => r.model?.length);
-          const author = inputAuthor(record);
+          const sender = inputAuthor(record);
+          // Only the official bridge's server-authored metadata can opt into this path.
+          const peer =
+            sender?.kind === "plugin" && sender.plugin === "forge.telegram"
+              ? /^Telegram (\d{4,16})\/\d+ @([a-f0-9-]{36}):(\d{1,16})$/i.exec(
+                  sender.name,
+                )
+              : null;
+          const person = sender?.kind === "person" ? sender.person : peer?.[2];
           if (
             !record ||
             record.conversationId !== api.conversationId ||
-            author?.kind !== "person"
+            !person
           )
             return;
           const msg = record.model?.at(-1);
@@ -67,7 +75,7 @@ export function capture(
             return;
           const matches = local
             .map((t) => withTicks(t.ref, "write"))
-            .filter((r) => r && enabled(r.data.value, author.person));
+            .filter((r) => r && enabled(r.data.value, person));
           const ref = matches[0];
           if (!ref || matches.length !== 1) return;
           const data = ref.data.value;
@@ -75,11 +83,41 @@ export function capture(
             (t) => withTicks(t.ref, "write") === ref,
           );
           if (!ownerBook) return;
+          const pin = parse(data).find((n) => n.key === "memory.telegram");
+          const pinSource = "bridge:" + person + ":" + ownerBook.workspace;
+          if (peer) {
+            if (
+              pin?.source !== pinSource ||
+              pin.text !== peer[1] + ":" + peer[3] ||
+              /^pi memory:/i.test(input.trim())
+            )
+              return;
+          } else {
+            const link =
+              /^pi memory: telegram (?:on (\d{4,16}) (\d{1,16})|off)$/i.exec(
+                input.trim(),
+              );
+            if (link) {
+              if (!link[1] && !pin) return;
+              await ref.change(
+                {
+                  key: "memory.telegram",
+                  expected: pin?.revision ?? "",
+                  source: pinSource,
+                  text: link[1] ? link[1] + ":" + link[2] : "",
+                  date: new Date().toISOString(),
+                  revision: crypto.randomUUID(),
+                },
+                ctx,
+              );
+              return;
+            }
+          }
           const project = projectContext(
             things,
             ownerBook,
             data,
-            author.person,
+            person,
             input,
           );
           if (/^pi memory: (project|promote) /i.test(input.trim())) {
@@ -94,7 +132,7 @@ export function capture(
             const owner = local.find((t) => withTicks(t.ref, "write") === ref);
             if (!owner) return;
             const old = parse(data).find((n) => n.key === AI);
-            const source = "opt-in:" + author.person + ":" + owner.workspace;
+            const source = "opt-in:" + person + ":" + owner.workspace;
             if (old && old.source !== source) return;
             const off = command[1].toLowerCase() === "off";
             if (off && !old) return;
@@ -124,9 +162,9 @@ export function capture(
             return;
           }
           const next =
-            journal(input, author.person, Number(record.id), data) ??
-            procedure(input, author.person, Number(record.id), data) ??
-            candidate(data, author.person, input, Number(record.id));
+            journal(input, person, Number(record.id), data) ??
+            procedure(input, person, Number(record.id), data) ??
+            candidate(data, person, input, Number(record.id));
           if (next) {
             await ref.change(
               {
@@ -138,8 +176,15 @@ export function capture(
             );
             return;
           }
-          const payload = contextPayload(project.hits());
-          const reviewDue = weekly(data, author.person);
+          const payload = contextPayload(
+            peer
+              ? relevant(data, person, input).map((n) => ({
+                  ...n,
+                  scope: "session",
+                }))
+              : project.hits(),
+          );
+          const reviewDue = !peer && weekly(data, person);
           let summary = "";
           if (
             reviewDue &&

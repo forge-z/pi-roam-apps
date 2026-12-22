@@ -1,3 +1,4 @@
+import { resolveBindings } from "./options.ts";
 // Run as the Pi server account. Read a token from stdin, never from argv or git.
 import { join } from "node:path";
 import { mkdir, writeFile, rename, readFile } from "node:fs/promises";
@@ -25,11 +26,16 @@ await mkdir(folder, { recursive: true, mode: 0o700 });
 const file = join(folder, "bots.json");
 let entries = [];
 try {
-  entries = validate(JSON.parse(await readFile(file, "utf8")));
+  entries = JSON.parse(await readFile(file, "utf8"));
 } catch (e) {
   if (e.code !== "ENOENT") throw Error("Cannot safely read existing bindings");
 }
-const next = validate([...entries, c]);
+const next = [...entries, c];
+validate(
+  await resolveBindings(JSON.stringify(next), (name) =>
+    readFile(join("/run/secrets", name), "utf8"),
+  ),
+);
 const tmp = join(folder, crypto.randomUUID() + ".tmp");
 await writeFile(tmp, JSON.stringify(next), {
   mode: 0o600,

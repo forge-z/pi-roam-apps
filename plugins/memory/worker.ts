@@ -243,6 +243,8 @@ export default defineFacet((_, self) => {
             if (
               name === "remember" &&
               (key === "memory.project" ||
+                key === "memory.telegram" ||
+                source?.startsWith("bridge:") ||
                 source?.startsWith("project:") ||
                 key === "memory.ai" ||
                 source?.startsWith("opt-in:"))

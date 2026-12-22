@@ -1,3 +1,4 @@
+import { select, download, storeMedia } from "./media.ts";
 import { format } from "./format.ts";
 import type { BridgeConfig, Transport, Update } from "./bridge.ts";
 import { Targets } from "./feedback.ts";
@@ -27,8 +28,19 @@ export function transport(
   c: BridgeConfig,
   signal: AbortSignal,
   http = fetch,
+  inbox?: string,
 ): Transport & { verify(): Promise<void> } {
   const targets = new Targets();
+  let recent: { conversation: string; text: string; at: number } | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearTimeout(expiry);
+      recent = undefined;
+    },
+    { once: true },
+  );
   async function call<T>(
     method: string,
     body: object,
@@ -41,8 +53,11 @@ export function transport(
         `https://api.telegram.org/bot${c.token}/${method}`,
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
+          headers:
+            body instanceof FormData
+              ? undefined
+              : { "content-type": "application/json" },
+          body: body instanceof FormData ? body : JSON.stringify(body),
           signal: AbortSignal.any([
             signal,
             AbortSignal.timeout(timeout),
@@ -80,13 +95,66 @@ export function transport(
         offset,
         limit: 4,
         timeout: 25,
-        allowed_updates: ["message", "message_reaction"],
+        allowed_updates: ["message", "message_reaction", "callback_query"],
       });
       return updates.length
         ? { ...updates[0], following: updates.slice(1) }
         : undefined;
     },
     targets,
+    async acknowledge(id) {
+      await call("answerCallbackQuery", { callback_query_id: id }, 5000);
+    },
+    async controls(text) {
+      await call("sendMessage", {
+        chat_id: c.user,
+        message_thread_id: c.topic,
+        text,
+        disable_notification: true,
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: "Status", callback_data: "/status" },
+              { text: "Ajuda", callback_data: "/help" },
+            ],
+            [
+              { text: "Silenciar", callback_data: "/quiet" },
+              { text: "Som", callback_data: "/sound" },
+              { text: "TXT", callback_data: "/file" },
+            ],
+          ],
+        },
+      });
+    },
+    async file(conversation) {
+      if (
+        !recent ||
+        recent.conversation !== conversation ||
+        Date.now() - recent.at > 600000
+      )
+        return false;
+      const form = new FormData();
+      form.set("chat_id", c.user);
+      if (c.topic) form.set("message_thread_id", String(c.topic));
+      form.set("disable_notification", "true");
+      form.set(
+        "document",
+        new Blob([recent.text], { type: "text/plain" }),
+        "resposta.txt",
+      );
+      await call("sendDocument", form);
+      return true;
+    },
+    async attachment(m) {
+      const selected = select(m);
+      if (!inbox || !c.media || !selected) throw Error("Unsupported");
+      const info = await call<{ file_path: string }>("getFile", {
+        file_id: selected.ref.file_id,
+      });
+      const bytes = await download(c.token, info.file_path, signal, http);
+      if (bytes.length !== selected.ref.file_size) throw Error("Invalid size");
+      return storeMedia(inbox, selected.ext, bytes, m.caption);
+    },
     async typing(abort) {
       await call(
         "sendChatAction",
@@ -109,6 +177,7 @@ export function transport(
       );
     },
     async send(text, silent = false, conversation, replyTo) {
+      if (conversation) recent = undefined;
       for (const part of split(text)) {
         const formatted =
           text.length <= 4000 ? format(part) : { text: part, entities: [] };
@@ -162,6 +231,14 @@ export function transport(
             });
           }
         }
+      }
+      if (!signal.aborted && conversation && text.length <= 100000) {
+        recent = { conversation, text, at: Date.now() };
+        clearTimeout(expiry);
+        expiry = setTimeout(() => {
+          recent = undefined;
+        }, 600000);
+        expiry.unref();
       }
     },
   };

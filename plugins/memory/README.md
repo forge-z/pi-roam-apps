@@ -87,3 +87,7 @@ BM25 counts terms in keys and text, not how often you read a note. The last writ
 Open the book in Pi Roam to search, inspect review candidates and history, or download the current manual keys and text as JSON. Editors can add and edit manual notes, restore revisions, delete notes, toggle local capture and weekly review, and paste JSON to import. Model selection still requires a direct chat command in the target session; the page shows the setting and command syntax. Re-enabling capture can resume previously configured AI and project links. Use only in a trusted session.
 
 Import format: `{"version":1,"notes":[{"key":"demo.note","text":"Example"}]}`. All keys must be new. One invalid entry rejects the batch. Limit: 100,000 characters and 100 notes including existing ones. Export is not a backup: it excludes reserved namespaces, sources and history. Files are plaintext. Only import trusted data; notes may reach a model. On a revision conflict reload the note and compare before saving.
+
+## Optional Telegram link (1.1)
+
+See [Pi Telegram 0.7](../telegram/README.md#07-controls-and-optional-binding-fields). Both the bridge flag and a direct Pi Roam opt-in are required. Only single original messages can trigger local preference rules and local recall. Model-based review and project recall remain disabled for plugin input. Anyone with the paired account can interact with the agent.

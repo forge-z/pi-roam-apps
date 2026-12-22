@@ -1,0 +1,61 @@
+import type { BridgeConfig } from "./bridge.ts";
+export type Options = {
+  media?: boolean;
+  progress?: boolean;
+  quiet?: { start: number; end: number; zone: string };
+  memory?: boolean;
+};
+export function checkOptions(c: Options) {
+  for (const flag of [c.media, c.progress, c.memory])
+    if (flag !== undefined && typeof flag !== "boolean")
+      throw Error("Invalid option");
+  if (c.quiet !== undefined) {
+    const { start, end, zone } = c.quiet;
+    if (
+      ![start, end].every((x) => Number.isInteger(x) && x >= 0 && x < 24) ||
+      start === end ||
+      typeof zone !== "string" ||
+      zone.length > 80
+    )
+      throw Error("Invalid quiet hours");
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+  }
+}
+export function quiet(c: Options, now: number) {
+  if (!c.quiet) return false;
+  const { zone, start, end } = c.quiet;
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      hourCycle: "h23",
+      timeZone: zone,
+    }).format(now),
+  );
+  return start < end
+    ? hour >= start && hour < end
+    : hour >= start || hour < end;
+}
+// Docker secrets stay outside Pi's data volume. Never accept arbitrary file paths.
+export async function resolveBindings(
+  raw: string,
+  read: (name: string) => Promise<string>,
+) {
+  const entries = JSON.parse(raw);
+  if (!Array.isArray(entries) || entries.length > 32)
+    throw Error("Invalid configuration");
+  for (const c of entries) {
+    if (c.secret !== undefined) {
+      if (
+        c.token !== undefined ||
+        typeof c.secret !== "string" ||
+        !/^pi_telegram_[a-zA-Z0-9_-]{1,64}$/.test(c.secret)
+      )
+        throw Error("Invalid secret reference");
+      c.token = (await read(c.secret)).trim();
+      delete c.secret;
+    }
+  }
+  return entries as BridgeConfig[];
+}
+export const menu =
+  "Pi Telegram · /status conexão e entrega · /quiet silenciar · /sound reativar · /file última resposta em TXT · /help ajuda";

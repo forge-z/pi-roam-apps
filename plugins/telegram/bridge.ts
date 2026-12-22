@@ -1,6 +1,8 @@
+import { menu, quiet, type Options } from "./options.ts";
+import { select, type Media } from "./media.ts";
 import { receive, settle, type Binding } from "./routing.ts";
 import { feedback, type Reaction, type Targets } from "./feedback.ts";
-export type BridgeConfig = {
+export type BridgeConfig = Options & {
   session: string;
   person: string;
   user: string;
@@ -27,7 +29,18 @@ export type Update = {
   following?: Update[];
   update_id: number;
   message_reaction?: Reaction;
-  message?: {
+  callback_query?: {
+    id: string;
+    data?: string;
+    from: { id: number; is_bot: boolean };
+    message?: {
+      message_id: number;
+      chat: { type: string; id: number };
+      message_thread_id?: number;
+      date: number;
+    };
+  };
+  message?: Media & {
     message_id?: number;
     from?: { id: number; is_bot: boolean };
     chat: { id: number; type: string };
@@ -41,6 +54,7 @@ export type Update = {
 export type Checkpoint = {
   offset: number;
   delivery?: string;
+  muted?: boolean;
   since: number;
   pending?: {
     update: number;
@@ -49,6 +63,7 @@ export type Checkpoint = {
     tag: string;
     started: number;
     sent?: boolean;
+    notified?: boolean;
   };
 };
 export type Transport = {
@@ -59,6 +74,10 @@ export type Transport = {
     conversation?: string,
     replyTo?: number,
   ): Promise<void>;
+  acknowledge?(id: string): Promise<void>;
+  attachment?(m: Media): Promise<string>;
+  file?(conversation: string): Promise<boolean>;
+  controls?(text: string): Promise<void>;
   typing(signal: AbortSignal): Promise<void>;
   targets: Targets;
   react(id: number, emoji: string): Promise<boolean>;
@@ -82,11 +101,23 @@ export async function step(
   const n = update.update_id;
   if (!Number.isSafeInteger(n) || n <= 0 || n < current.offset)
     throw Error("Invalid update sequence");
-  let last = n;
+  let last = n,
+    muted = current.muted === true;
   const done = (delivery = "ignored") =>
-    save({ offset: last + 1, since: current.since, delivery });
+    save({ offset: last + 1, since: current.since, delivery, muted });
   let m = update.message;
   let original: string | undefined;
+  const callback = update.callback_query;
+  if (callback) {
+    const origin = callback.message;
+    if (
+      !origin ||
+      !callback.data ||
+      !["/help", "/status", "/quiet", "/sound", "/file"].includes(callback.data)
+    )
+      return done();
+    m = { ...origin, from: callback.from, text: callback.data };
+  }
   const reaction = update.message_reaction;
   if (reaction) {
     const hit = api.targets.find(reaction, cfg.user);
@@ -110,15 +141,61 @@ export async function step(
     m.message_thread_id !== cfg.topic ||
     m.forward_origin ||
     !Number.isSafeInteger(m.date) ||
-    m.date < current.since ||
+    m.date < current.since
+  )
+    return done();
+  if (callback) await api.acknowledge?.(callback.id).catch(() => {});
+  const media = !!(m.photo || m.voice || m.document);
+  if (media) {
+    if (!cfg.media || !api.attachment || !select(m)) {
+      await done("unsupported");
+      await api.send(
+        "Anexo indisponível. Ative media; máximo 5 MiB por arquivo.",
+        true,
+      );
+      return;
+    }
+    m = { ...m, from: m.from, text: "[attachment]" };
+  }
+  if (
+    !m.from ||
     typeof m.text !== "string" ||
     !m.text.trim() ||
     m.text.length > 4096
   )
     return done();
-  if (m.text === "/start") {
-    await done();
-    await api.send("Pi Telegram: conectado. Envie uma mensagem de texto.");
+  if (
+    ["/start", "/help", "/status", "/quiet", "/sound", "/file"].includes(m.text)
+  ) {
+    const cmd = m.text;
+    if (cmd === "/quiet" || cmd === "/sound") muted = cmd === "/quiet";
+    await done(current.delivery);
+    let text = menu;
+    if (cmd === "/file" || cmd === "/status") {
+      let main;
+      try {
+        main = await pi.main();
+      } catch {}
+      if (cmd === "/file") {
+        if (main && (await api.file?.(main))) return;
+        text = "Nenhuma resposta recente disponível.";
+      } else
+        text =
+          "Pi Telegram · " +
+          (main ? "conectado" : "sessão indisponível") +
+          " · entrega: " +
+          (current.delivery ?? "—") +
+          " · som: " +
+          (muted || quiet(cfg, now()) ? "silencioso" : "normal") +
+          " · anexos: " +
+          (cfg.media ? "sim" : "não");
+    }
+    if (cmd === "/quiet")
+      text = "Notificações silenciosas. /sound para reativar.";
+    if (cmd === "/sound")
+      text = "Modo normal. Presença e horários silenciosos continuam valendo.";
+    if (api.controls) await api.controls(text);
+    else await api.send(text, true);
     return;
   }
   if (m.text.startsWith("/")) return done();
@@ -126,7 +203,7 @@ export async function step(
   let input = m.text;
   let replyTo = m.message_id;
   const retry = pending?.update === n ? (pending.last ?? n) : undefined;
-  if (!reaction && !m.reply_to_message && input.length <= 512) {
+  if (!media && !reaction && !m.reply_to_message && input.length <= 512) {
     for (const next of (update.following ?? []).slice(0, 3)) {
       const x = next.message;
       if (
@@ -165,7 +242,11 @@ export async function step(
       conversation,
       update: n,
       last,
-      tag: `Telegram ${bot}/${n}`,
+      tag:
+        `Telegram ${bot}/${n}` +
+        (cfg.memory && !media && !reaction && last === n
+          ? ` @${cfg.person}:${cfg.user}`
+          : ""),
       started: now(),
     };
     await save({ ...current, pending });
@@ -200,17 +281,47 @@ export async function step(
   // SessionControl deduplicates retries by plugin, conversation and requestId.
   indicate(true);
   if (!pending.sent) {
+    if (media) {
+      if ((await pi.main()) !== conversation) return done();
+      try {
+        input = await api.attachment!(m);
+      } catch {
+        await done("attachment-failed");
+        await api.send(
+          "Não foi possível receber o anexo. Reenvie em formato aceito.",
+          true,
+        );
+        return;
+      }
+    }
     await pi.send({ ...request, text: input });
     await save({ ...current, pending: { ...pending, sent: true } });
   }
+  let notified = !!pending.notified;
+  const notify = async (text: string) => {
+    await api.send(text, true).catch(() => {});
+  };
   return {
     async poll() {
       if (now() - started >= maximumWait) {
-        await done();
+        await done("timeout");
+        await notify("A espera terminou. Confira o andamento no Pi Roam.");
         return true;
       }
       const result = await pi.inspect(request);
-      if (result.kind === "wait") return false;
+      if (result.kind === "wait") {
+        if (cfg.progress && !notified && now() - started >= 60000) {
+          notified = true;
+          await save({
+            ...current,
+            pending: { ...pending!, sent: true, notified: true },
+          });
+          await notify(
+            "Ainda trabalhando. Aviso quando a resposta estiver pronta.",
+          );
+        }
+        return false;
+      }
       indicate(false);
       // Reserve before dispatch: a crash may drop a notification but cannot cause
       // the bridge to automatically resend an ambiguous network write.
@@ -245,7 +356,7 @@ export async function step(
         }
         await api.send(
           text,
-          decision.silent,
+          decision.silent || muted || quiet(cfg, now()),
           conversation,
           id && Number.isSafeInteger(id) && id > 0 ? id : undefined,
         );
@@ -253,7 +364,9 @@ export async function step(
         await done("send-failed");
         throw error;
       }
-      await done(decision.silent ? "sent-silent" : "sent");
+      await done(
+        decision.silent || muted || quiet(cfg, now()) ? "sent-silent" : "sent",
+      );
       return true;
     },
   };

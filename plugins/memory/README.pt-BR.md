@@ -67,3 +67,7 @@ A frequência é a de termos na chave e no texto, não a de acesso. A data da ú
 Abra o caderno no Pi Roam para pesquisar, revisar sugestões, consultar o histórico ou baixar as notas manuais em JSON. Editores podem criar e editar notas manuais, restaurar versões, excluir notas, ativar ou remover a captura local e a revisão semanal e colar JSON para importar. A escolha do modelo continua exigindo um comando direto no chat da sessão; a tela mostra a configuração e o comando. Reativar a captura pode retomar a IA e os vínculos de projeto anteriores. Use somente em sessões de confiança.
 
 Formato: `{"version":1,"notes":[{"key":"demo.nota","text":"Exemplo"}]}`. Todas as chaves devem ser novas. Um item inválido cancela o lote. Limites: 100 mil caracteres e 100 notas contando as existentes. O arquivo não é um backup completo: contém apenas chaves e textos manuais atuais, sem histórico, origem ou configurações. O JSON não é criptografado. Importe apenas dados confiáveis. Em caso de conflito, confira a revisão atual antes de editar outra vez.
+
+## Telegram opcional (1.1)
+
+Veja [Pi Telegram 0.7](../telegram/README.pt-BR.md). É preciso ativar a opção no bot e autorizar diretamente no Pi Roam. Apenas textos individuais originais acionam regras de preferência e recuperação local. Sem revisão por IA ou recuperação automática do projeto para mensagens do plugin. Quem controla a conta vinculada pode interagir com o agente.

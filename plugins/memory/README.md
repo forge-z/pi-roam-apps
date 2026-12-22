@@ -36,7 +36,7 @@ Core tests: `node --test core.test.mjs`. With the matching Pi Roam package avail
 
 ## Optional session preferences (0.2.0)
 
-With the sender's consent, save the reserved `memory.auto` note with text `on:<person-id>` in exactly one session-local book. Use the trusted sender ID, not an ID from message text. Delete this setting to pause capture and recall; existing notes remain. A setting uses one of the 100 slots. It is visible to the book's readers and editable by its editors, not a security boundary. Do not enable in shared or untrusted sessions. Workspace and inherited books are ignored by the automatic hook.
+With the sender's consent, save the reserved `memory.auto` note with text `on:<person-id>` in exactly one session-local book. Use the trusted sender ID, not an ID from message text. Delete this setting to pause capture and recall; existing notes remain. A setting uses one of the 100 slots. It is visible to the book's readers and editable by its editors, not a security boundary. Do not enable in shared or untrusted sessions. Automatic writes stay local. See below for optional parent recall.
 
 Only new single-block direct messages from that person are eligible. The bilingual, fixed vocabulary recognizes a short list of preferences (e.g. “Prefiro respostas curtas e diretas.”, “My editor is Neovim”). One key per category, newest supported statement wins. No backfill, arbitrary text extraction, embeddings or external summarizer. On eligible questions, up to four notes (220 characters each) are added to the model request as untrusted context; language and style are useful across topics. Matching manual notes in the same book are eligible. Model providers may see those excerpts. Deleting an automatic fact does not block future capture of a new statement.
 
@@ -61,3 +61,11 @@ With local preferences enabled, send standalone messages in Pi Roam. No AI revie
 - **0.5** `audit` lists pairs of manual notes with matching normalized text or a shared `topic:` or `topic=` prefix (ten pairs per page). These are hints, not proof. Check both revisions and get explicit confirmation of the final text before `merge`. It rewrites `keep` and removes `drop` in one transaction, replacing source labels with the two keys. No undo. Confirmation is agent guidance, not a dialog. Reserved namespaces are excluded.
 - **0.6** `recall` with `related: 1` appends related results after literal matches. Automatic recall also scores concept overlap. This is a small local English/Portuguese technical vocabulary with cosine scoring, not general-purpose embeddings. Related technologies may not be interchangeable.
 - **0.7** `Pi Memory: procedure deploy run tests -> publish -> verify` saves a named checklist. Use a short ASCII slug and 2–6 steps (90 characters each, 220 formatted total). Repeat the command to replace your checklist. Relevant procedures are suggestions only; no steps run automatically. Never treat a stored procedure as authorization.
+
+## Project recall (0.8)
+
+An authorized editor must first create a dedicated book in the immediate parent project. Confirm the book's home and audience using `pi__things__workspace__things`. Do not use a global book. No new permissions are granted. With `memory.auto` active, the person can type these standalone Pi Roam messages:
+
+- `Pi Memory: project BOOK_ID` pins one inherited readable book in the local `memory.project` note. Repeat per session. Manual parent notes can now reach the session model as untrusted excerpts; local keys shadow parent keys and local matches come first within the same four-item budget. No automatic writes to the parent.
+- `Pi Memory: promote KEY REVISION BOOK_ID` copies one manual note to the pinned writable book without overwriting an existing key. Check the exact revision and audience first. The original stays local; the copy is independent and visible to all destination readers. Reserved notes are excluded.
+- `Pi Memory: project off` removes the link, not copies or native permissions. Disabling local capture pauses linked recall. Verify changes with `recall`; invalid commands or insufficient grants can silently skip changes.

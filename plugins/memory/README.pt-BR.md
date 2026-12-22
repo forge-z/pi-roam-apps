@@ -16,7 +16,7 @@ Todos os leitores do caderno veem todas as notas. Editores podem alterá-las. Um
 
 ## Preferências automáticas (0.2.0)
 
-Ative apenas com consentimento em um caderno local de uma sessão privada. A nota de controle `memory.auto` contém `on:<id da pessoa>` e ocupa uma vaga. Leitores veem a configuração e editores podem alterá-la. Apague a nota para pausar captura e recuperação sem perder os fatos anteriores. Cadernos herdados de projetos não participam desse modo.
+Ative apenas com consentimento em um caderno local de uma sessão privada. A nota de controle `memory.auto` contém `on:<id da pessoa>` e ocupa uma vaga. Leitores veem a configuração e editores podem alterá-la. Apague a nota para pausar captura e recuperação sem perder os fatos anteriores. Gravações automáticas permanecem locais. Veja abaixo como consultar o projeto.
 
 Só novas mensagens diretas simples da pessoa configurada são analisadas. O vocabulário é limitado: por exemplo, “Prefiro respostas curtas e diretas.” ou “Meu editor é Neovim”. Uma nova preferência reconhecida corrige a anterior da mesma categoria. Até quatro trechos relevantes de 220 caracteres podem ser enviados ao modelo, inclusive de notas manuais. Não há leitura retroativa nem resumo externo.
 
@@ -41,3 +41,11 @@ Envie os comandos em mensagens isoladas no Pi Roam com `memory.auto` ativo. Não
 - **0.5** `audit` sugere pares de notas manuais repetidas ou com o mesmo prefixo `tema:` ou `tema=`. Confira as revisões e confirme as duas chaves e o texto antes de usar `merge`. A operação reescreve `keep` e apaga `drop` na mesma transação. As chaves substituem as origens anteriores. Não há desfazer. A confirmação é uma orientação ao agente, não um diálogo obrigatório.
 - **0.6** `recall` com `related: 1` acrescenta resultados relacionados após os literais. A recuperação automática também usa similaridade de cosseno em um vocabulário técnico local português/inglês. Não usa embeddings nem entende qualquer assunto.
 - **0.7** `Pi Memory: procedimento deploy rodar testes -> publicar -> verificar` registra um roteiro. Use um nome curto sem acentos e de 2 a 6 passos (90 caracteres por passo, 220 no total formatado). Repita para atualizar. Roteiros são lembretes, não permissões para executar ações.
+
+## Memória de projeto (0.8)
+
+Um editor autorizado precisa criar um caderno no projeto imediatamente acima da sessão. Confira a origem e quem pode ler antes de vinculá-lo. Não use um caderno global. O plugin não concede permissões. Com `memory.auto` ativo, envie no Pi Roam:
+
+- `Pi Memory: project ID_CADERNO` vincula o caderno herdado à sessão em `memory.project`. Repita por sessão. Trechos de notas manuais do projeto podem chegar ao modelo. Chaves locais prevalecem e os resultados locais vêm primeiro, dentro do limite total de quatro. A captura automática continua local.
+- `Pi Memory: promote CHAVE REVISÃO ID_CADERNO` copia uma nota manual para o caderno vinculado se houver acesso de escrita e a chave estiver livre. Confira o texto e o destino. A cópia é independente e visível a todos os leitores. O original permanece local.
+- `Pi Memory: project off` remove o vínculo, não as cópias nem permissões. Pausar a captura local pausa a consulta automática. Verifique com `recall`: comandos inválidos ou sem acesso podem ser ignorados.

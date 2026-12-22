@@ -176,6 +176,9 @@ const subjects: Record<string, readonly string[]> = {
 };
 export function relevant(data: string, person: string, input: string) {
   if (!enabled(data, person)) return [];
+  return rank(parse(data), person, input);
+}
+export function rank(notes: Note[], person: string, input: string) {
   const query = words(input.slice(0, 1800));
   const vector = concepts(input.slice(0, 1800));
   function score(n: Note) {
@@ -183,7 +186,7 @@ export function relevant(data: string, person: string, input: string) {
       n.key === AUTO ||
       ((n.key.startsWith("episode.") || n.key.startsWith("procedure.")) &&
         !n.source.startsWith(`entry:${person}:`)) ||
-      n.key === "memory.ai" ||
+      n.key.startsWith("memory.") ||
       (n.key.startsWith("auto.") && !n.source.startsWith(`auto:${person}:`))
     )
       return 0;
@@ -202,7 +205,7 @@ export function relevant(data: string, person: string, input: string) {
     }
     return points + similarity(vector, n.key + " " + n.text);
   }
-  return parse(data)
+  return notes
     .map((n) => ({ n, points: score(n) }))
     .filter((r) => r.points > 0)
     .sort((a, b) => b.points - a.points)

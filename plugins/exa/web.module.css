@@ -35,8 +35,8 @@
   letter-spacing: -1px;
 }
 .logo {
-  color: #1919e6;
-  color: light-dark(#1919e6, #9696ff);
+  color: #1818eb;
+  color: light-dark(#1818eb, #9696ff);
   vertical-align: -0.12em;
   flex-shrink: 0;
 }

@@ -23,14 +23,14 @@ function ExaLogo() {
       className={styles.logo}
       width="1em"
       height="1em"
-      viewBox="15 13 288 288"
+      viewBox="0 0 400 400"
       aria-hidden="true"
       focusable="false"
     >
       <path
         fill="currentColor"
         fillRule="evenodd"
-        d="M140 20H178L303 217 292 250 167 294H151L26 250 15 217Z M139 70 146 72V177L62 205 58 200Z M179 70 260 200 256 205 172 177V72Z M156 200H162L247 230V237L159 268 71 237V230Z"
+        d="M173 10H227L400 284 384 330 214 390H186L16 330 0 284Z M172 80 182 83V228L65 268 59 260Z M228 80 341 260 335 268 218 228V83Z M194 262H206L321 303V313L205 354H195L78 313V303Z"
       />
     </svg>
   );

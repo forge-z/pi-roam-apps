@@ -1,4 +1,5 @@
 import { receive, settle, type Binding } from "./routing.ts";
+import { feedback, type Reaction, type Targets } from "./feedback.ts";
 export type BridgeConfig = {
   session: string;
   person: string;
@@ -24,7 +25,9 @@ export type Pi = {
 };
 export type Update = {
   update_id: number;
+  message_reaction?: Reaction;
   message?: {
+    message_id?: number;
     from?: { id: number; is_bot: boolean };
     chat: { id: number; type: string };
     message_thread_id?: number;
@@ -35,6 +38,7 @@ export type Update = {
 };
 export type Checkpoint = {
   offset: number;
+  delivery?: string;
   since: number;
   pending?: {
     update: number;
@@ -46,7 +50,10 @@ export type Checkpoint = {
 };
 export type Transport = {
   next(offset: number): Promise<Update | undefined>;
-  send(text: string): Promise<void>;
+  send(text: string, silent?: boolean, conversation?: string): Promise<void>;
+  typing(signal: AbortSignal): Promise<void>;
+  targets: Targets;
+  react(id: number, emoji: string): Promise<boolean>;
 };
 export type Save = (checkpoint: Checkpoint) => Promise<void>;
 const maximumWait = 15 * 60_000;
@@ -59,6 +66,7 @@ export async function step(
   api: Transport,
   pi: Pi,
   now = Date.now,
+  indicate: (on: boolean) => void = () => {},
 ) {
   const bot = cfg.token.split(":")[0];
   const update = await api.next(current.offset);
@@ -66,8 +74,23 @@ export async function step(
   const n = update.update_id;
   if (!Number.isSafeInteger(n) || n <= 0 || n < current.offset)
     throw Error("Invalid update sequence");
-  const done = () => save({ offset: n + 1, since: current.since });
-  const m = update.message;
+  const done = (delivery = "ignored") =>
+    save({ offset: n + 1, since: current.since, delivery });
+  let m = update.message;
+  let original: string | undefined;
+  const reaction = update.message_reaction;
+  if (reaction) {
+    const hit = api.targets.find(reaction, cfg.user);
+    if (!hit) return done();
+    original = hit.conversation;
+    m = {
+      chat: reaction.chat,
+      from: reaction.user,
+      message_thread_id: cfg.topic,
+      date: reaction.date,
+      text: hit.text,
+    };
+  }
   if (
     !m ||
     m.chat?.type !== "private" ||
@@ -93,6 +116,7 @@ export async function step(
   let pending = current.pending;
   if (!pending || pending.update !== n) {
     const conversation = await pi.main();
+    if (original && original !== conversation) return done();
     pending = {
       conversation,
       update: n,
@@ -129,6 +153,7 @@ export async function step(
   if (!state.latest) return done();
   const request = { conversation, tag, started, id: `telegram:${bot}:${n}` };
   // SessionControl deduplicates retries by plugin, conversation and requestId.
+  indicate(true);
   if (!pending.sent) {
     await pi.send({ ...request, text: m.text });
     await save({ ...current, pending: { ...pending, sent: true } });
@@ -141,10 +166,11 @@ export async function step(
       }
       const result = await pi.inspect(request);
       if (result.kind === "wait") return false;
+      indicate(false);
       // Reserve before dispatch: a crash may drop a notification but cannot cause
       // the bridge to automatically resend an ambiguous network write.
       if (result.kind !== "reply") {
-        await done();
+        await done("superseded");
         return true;
       }
       const decision = settle(
@@ -153,9 +179,31 @@ export async function step(
         { session: cfg.session, conversation, input: n, final: true },
         result.present ? "here" : "away",
       );
-      await done();
-      if (decision.action === "telegram" && result.text.trim())
-        await api.send(result.text);
+      if (decision.action !== "telegram" || !result.text.trim()) {
+        await done("suppressed");
+        return true;
+      }
+      await done("dispatching");
+      try {
+        const id = m.message_id;
+        const choice =
+          !reaction && id && Number.isSafeInteger(id) && id > 0
+            ? feedback(result.text, m.text!)
+            : undefined;
+        let text = result.text;
+        if (choice && (await api.react(id!, choice.emoji).catch(() => false))) {
+          text = choice.rest;
+          if (!text) {
+            await done("reacted");
+            return true;
+          }
+        }
+        await api.send(text, decision.silent, conversation);
+      } catch (error) {
+        await done("send-failed");
+        throw error;
+      }
+      await done(decision.silent ? "sent-silent" : "sent");
       return true;
     },
   };

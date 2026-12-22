@@ -192,6 +192,7 @@ test(
       "getMe",
       "getWebhookInfo",
       "getUpdates",
+      "sendChatAction",
       "sendMessage",
     ]);
     assert.equal(seen[0].text, "hello");

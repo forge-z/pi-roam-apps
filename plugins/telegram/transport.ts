@@ -1,4 +1,5 @@
 import type { BridgeConfig, Transport, Update } from "./bridge.ts";
+import { Targets } from "./feedback.ts";
 export class ApiError extends Error {
   readonly code: number;
   readonly delay: number;
@@ -26,7 +27,13 @@ export function transport(
   signal: AbortSignal,
   http = fetch,
 ): Transport & { verify(): Promise<void> } {
-  async function call<T>(method: string, body: object): Promise<T> {
+  const targets = new Targets();
+  async function call<T>(
+    method: string,
+    body: object,
+    timeout = 40000,
+    extra?: AbortSignal,
+  ): Promise<T> {
     let result;
     try {
       const res = await http(
@@ -35,7 +42,11 @@ export function transport(
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
-          signal: AbortSignal.any([signal, AbortSignal.timeout(40000)]),
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(timeout),
+            ...(extra ? [extra] : []),
+          ]),
           redirect: "error",
         },
       );
@@ -69,20 +80,44 @@ export function transport(
           offset,
           limit: 1,
           timeout: 25,
-          allowed_updates: ["message"],
+          allowed_updates: ["message", "message_reaction"],
         })
       )[0];
     },
-    async send(text) {
+    targets,
+    async typing(abort) {
+      await call(
+        "sendChatAction",
+        { chat_id: c.user, message_thread_id: c.topic, action: "typing" },
+        3000,
+        abort,
+      );
+    },
+    async react(id, emoji) {
+      return (
+        (await call<boolean>(
+          "setMessageReaction",
+          {
+            chat_id: c.user,
+            message_id: id,
+            reaction: [{ type: "emoji", emoji }],
+          },
+          5000,
+        )) === true
+      );
+    },
+    async send(text, silent = false, conversation) {
       for (const part of split(text)) {
         for (let attempt = 0; ; attempt++) {
           try {
-            await call("sendMessage", {
+            const sent = await call<{ message_id: number }>("sendMessage", {
               chat_id: c.user,
+              disable_notification: silent,
               message_thread_id: c.topic,
               text: part,
               link_preview_options: { is_disabled: true },
             });
+            if (conversation) targets.add(sent.message_id, conversation, part);
             break;
           } catch (error) {
             if (

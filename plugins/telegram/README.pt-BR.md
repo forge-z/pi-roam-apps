@@ -16,7 +16,7 @@ bash configure.sh "$HOME/.local/share/pi/pis/default" ID_SESSAO ID_PESSOA ID_TEL
 
 Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para usar um tópico já existente, informe seu ID numérico como quinto argumento. Sem ele, o bot aceita apenas mensagens sem tópico. Se necessário, indique o executável Node pela variável `PI_NODE`.
 
-4. Aguarde dez segundos e envie `/start` ao bot. Isso confirma o Telegram, não o acesso à sessão. Feche as abas dessa conversa e envie uma pergunta pelo Telegram. Confirme que a resposta chegou. Abra a sessão no Pi Roam e repita o teste: a resposta deve aparecer apenas aqui. Mensagens iniciadas no navegador não são espelhadas. Uma aba aberta, mesmo em segundo plano, conta como presença.
+4. Aguarde dez segundos e envie `/start` ao bot. Isso confirma o Telegram, não o acesso à sessão. Feche as abas dessa conversa e envie uma pergunta pelo Telegram. Confirme que a resposta chegou. Abra a sessão no Pi Roam e repita o teste: a resposta deve chegar também ao Telegram, sem som. Mensagens iniciadas no navegador não são espelhadas. Uma aba aberta, mesmo em segundo plano, conta como presença.
 
 ## Cuidados e limites
 
@@ -24,3 +24,9 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 - O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
 - Até 32 pares distintos. Não aceita grupos, encaminhamentos, mídia ou aprovações. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
+
+## Digitando e reações
+
+O indicador de digitação é renovado a cada quatro segundos enquanto o agente trabalha. Respostas curtas como `ok`, `entendi`, `beleza` e emojis isolados podem virar uma reação nativa. Um emoji sozinho na primeira linha também pode acompanhar texto. Perguntas e pedidos explícitos comuns de resposta literal mantêm o texto. Se a reação falhar, a mensagem original é enviada.
+
+Quando a API do Telegram entregar eventos de reação, um emoji novo da pessoa autorizada em uma resposta recente pode iniciar um turno. O plugin guarda em memória até 512 referências por bot, com trechos de até 160 caracteres, até o reinício. Ignora remoções, outras pessoas e mensagens desconhecidas. O recebimento de reações em chats privados depende do Telegram.

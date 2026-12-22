@@ -1,3 +1,4 @@
+import { startTyping } from "./feedback.ts";
 import { constants } from "node:fs";
 import { open, rename, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -104,9 +105,26 @@ async function listen(
         ready = true;
         console.info("Pi Telegram: bot verified, polling");
       }
-      const pending = await step(cfg, await store.read(), store.save, api, pi);
-      while (pending && !signal.aborted && !(await pending.poll()))
-        await sleep(1200, undefined, { signal });
+      let stop: (() => void) | undefined;
+      const indicate = (on: boolean) => {
+        stop?.();
+        stop = on ? startTyping((signal) => api.typing(signal)) : undefined;
+      };
+      try {
+        const pending = await step(
+          cfg,
+          await store.read(),
+          store.save,
+          api,
+          pi,
+          Date.now,
+          indicate,
+        );
+        while (pending && !signal.aborted && !(await pending.poll()))
+          await sleep(1200, undefined, { signal });
+      } finally {
+        indicate(false);
+      }
       failures = 0;
     } catch (e) {
       if (signal.aborted) return;

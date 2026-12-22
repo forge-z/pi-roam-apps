@@ -48,10 +48,11 @@ test("web conversation never mirrored, including delayed answers", () => {
   );
   assert.equal(receive(b, web, turn), web);
 });
-test("active or uncertain web presence suppresses notification with no later replay", () => {
+test("active or uncertain web presence sends silently with no later replay", () => {
   for (const p of ["here", "unknown"]) {
     const result = settle(b, pending, answer, p);
-    assert.equal(result.action, "roam-only");
+    assert.equal(result.action, "telegram");
+    assert.equal(result.silent, true);
     assert.equal(settle(b, result.state, answer, "away").action, "ignore");
   }
 });

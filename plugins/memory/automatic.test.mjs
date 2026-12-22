@@ -69,7 +69,7 @@ test("generation hook saves, corrects, recalls without modifying history, respec
     data: { value: data },
     async change(input) {
       const out = update(ref.data.value, input);
-      ref.data.value = out.data;
+      if (out.data) ref.data.value = out.data;
       return out.status;
     },
   };
@@ -102,6 +102,30 @@ test("generation hook saves, corrects, recalls without modifying history, respec
   await send("Prefiro português", 3);
   assert.doesNotMatch(ref.data.value, /English/);
   assert.match(await send("Oi", 4), /Português/);
+  assert.match(
+    await send("Guarde na memória: O painel usa um chat único", 6),
+    /result: saved/,
+  );
+  assert.match(
+    await send("Remember that O painel usa um chat único", 7),
+    /already saved/,
+  );
+  assert.match(await send("Onde paramos?", 8), /um chat único/);
+  assert.match(await send("Guarde que minha senha é exemplo", 9), /blocked/);
+  assert.doesNotMatch(ref.data.value, /minha senha/);
+  const records = JSON.parse(ref.data.value);
+  while (records.length < 100)
+    records.push({
+      key: "fixture." + records.length,
+      text: "synthetic",
+      source: "test",
+    });
+  ref.data.value = JSON.stringify(records);
+  assert.match(
+    await send("Guarde que os testes usam dados fictícios", 10),
+    /result: full/,
+  );
+  assert.doesNotMatch(ref.data.value, /dados fictícios/);
   ref.granted.clear();
   assert.equal(await send("Oi", 5), undefined);
 });
@@ -182,6 +206,9 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
   await send(bot, pin);
   await send(bot, "Prefiro inglês");
   assert.doesNotMatch(ref.data.value, /English|memory.telegram/);
+  const decision = "Guarde que o painel usa botões compactos";
+  await send(bot, decision);
+  assert.doesNotMatch(ref.data.value, /compactos/);
   await send(who, pin);
   assert.match(ref.data.value, /memory.telegram/);
   for (const bad of [
@@ -194,8 +221,43 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
   await send(bot, "Prefiro inglês");
   assert.match(ref.data.value, /English/);
   assert.ok(await send(bot, "Oi"));
+  const result = await send(bot, decision);
+  assert.match(result.messages[0].content.at(-1).text, /result: saved/);
+  const resume = await send(who, "Onde paramos?");
+  assert.match(resume.messages[0].content.at(-1).text, /compactos/);
+  await send(who, "Remember that testing uses synthetic fixtures");
+  assert.match(
+    (await send(bot, "Where did we leave off?")).messages[0].content.at(-1)
+      .text,
+    /synthetic fixtures/,
+  );
+  await send(bot, "Pi Memory: episode forbidden");
+  assert.doesNotMatch(ref.data.value, /forbidden/);
   await send(bot, "Pi Memory: Telegram off");
   assert.match(ref.data.value, /memory.telegram/);
   await send(who, "Pi Memory: Telegram off");
   assert.equal(await send(bot, "Oi"), undefined);
+  assert.equal(await send(bot, decision), undefined);
+});
+
+test("resume keeps only the latest three personal episodes, never other senders or control notes", () => {
+  const notes = JSON.stringify([
+    ...JSON.parse(data),
+    ...[5, 4, 3, 2, 1].map((id) => ({
+      key: `episode.${id}`,
+      text: `decision ${id}`,
+      source: `entry:${id === 4 ? "other" : "tester"}:${id}`,
+    })),
+  ]);
+  for (const prompt of [
+    "Onde paramos?",
+    "O que decidimos?",
+    "Where did we leave off?",
+  ])
+    assert.deepEqual(
+      relevant(notes, "tester", prompt).map((n) => n.key),
+      ["episode.5", "episode.3", "episode.2"],
+    );
+  assert.deepEqual(relevant(notes, "other", "Onde paramos?"), []);
+  assert.deepEqual(relevant(notes, "tester", "How does a compiler work?"), []);
 });

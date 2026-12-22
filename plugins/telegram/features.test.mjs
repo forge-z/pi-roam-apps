@@ -325,3 +325,20 @@ test("effort respects provider exclusions and explicit extended levels", async (
     ["low", "medium", "high", "xhigh"],
   );
 });
+
+test("/memory only gives private setup instructions when enabled; no token, model or automatic linking", async () => {
+  const off = setup();
+  await off.send("/memory");
+  assert.match(off.sent[0][0], /disabled/);
+  assert.doesNotMatch(off.sent[0][0], /123456/);
+  const h = setup({ memory: true });
+  await h.send("/memory", {
+    message: { ...msg, from: { id: 77, is_bot: false }, text: "/memory" },
+  });
+  assert.equal(h.sent.length, 0);
+  await h.send("/memory");
+  assert.match(h.sent[0][0], /Pi Memory: Telegram on 123456 42/);
+  assert.ok(!h.sent[0][0].includes(cfg.token));
+  assert.ok(!h.sent[0][0].includes(cfg.person));
+  assert.equal(h.inputs.length, 0);
+});

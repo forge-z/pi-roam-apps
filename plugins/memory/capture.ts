@@ -1,8 +1,8 @@
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
 import { projectContext } from "./project.ts";
-import { journal, procedure } from "./journal.ts";
-import { AI, review } from "./intelligence.ts";
+import { episode, journal, procedure } from "./journal.ts";
+import { AI, review, safeStatement, saveRequest } from "./intelligence.ts";
 import { parse } from "./core.ts";
 import { withTicks } from "@earendil-works/pi-roam/v1";
 import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
@@ -161,12 +161,43 @@ export function capture(
             );
             return;
           }
-          const next =
-            journal(input, person, Number(record.id), data) ??
-            procedure(input, person, Number(record.id), data) ??
-            candidate(data, person, input, Number(record.id));
+          const content = last.content;
+          const append = (block: string) => {
+            return {
+              messages: [
+                ...messages.slice(0, -1),
+                {
+                  ...last,
+                  content: [...content, { type: "text" as const, text: block }],
+                },
+              ],
+            };
+          };
+          const id = Number(record.id);
+          const requested = saveRequest(input);
+          const receipt = (status: string) =>
+            append(
+              `[Pi Memory: session save result: ${status}. Do not repeat this write.]`,
+            );
+          if (requested) {
+            if (!safeStatement(requested)) return receipt("blocked");
+            if (
+              parse(data).some(
+                (n) =>
+                  n.key.startsWith("episode.") &&
+                  n.source.startsWith("entry:" + person + ":") &&
+                  n.text === requested,
+              )
+            )
+              return receipt("already saved");
+          }
+          const next = requested
+            ? episode(requested, person, id, data)
+            : (journal(input, person, id, data) ??
+              procedure(input, person, id, data) ??
+              candidate(data, person, input, id));
           if (next) {
-            await ref.change(
+            const result = await ref.change(
               {
                 ...next,
                 revision: crypto.randomUUID(),
@@ -174,8 +205,9 @@ export function capture(
               },
               ctx,
             );
-            return;
+            return requested ? receipt(result) : undefined;
           }
+          if (requested) return receipt("not saved");
           const payload = contextPayload(
             peer
               ? relevant(data, person, input).map((n) => ({
@@ -197,18 +229,7 @@ export function capture(
             (payload ?? "[]") +
             (summary ? "\n" + summary : "") +
             "\n[End notes]";
-          return {
-            messages: [
-              ...messages.slice(0, -1),
-              {
-                ...last,
-                content: [
-                  ...last.content,
-                  { type: "text" as const, text: block },
-                ],
-              },
-            ],
-          };
+          return append(block);
         } catch {
           // A missing or withdrawn grant must never block the user's turn.
           return undefined;

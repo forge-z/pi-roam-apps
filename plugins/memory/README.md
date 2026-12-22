@@ -91,3 +91,11 @@ Import format: `{"version":1,"notes":[{"key":"demo.note","text":"Example"}]}`. A
 ## Optional Telegram link (1.1)
 
 See [Pi Telegram 0.7](../telegram/README.md#07-controls-and-optional-binding-fields). Both the bridge flag and a direct Pi Roam opt-in are required. Only single original messages can trigger local preference rules and local recall. Model-based review and project recall remain disabled for plugin input. Anyone with the paired account can interact with the agent.
+
+## Resume a single chat
+
+With local mode on, send a standalone message: **Remember that the dashboard uses a single chat.** or **Guarde na memória: o painel usa um único chat.** The hook saves the statement as a session episode, not an instruction. It reports the write result to the assistant and skips exact repeats by the same person. A full book does not evict older notes. This path accepts one short statement (15–220 characters after the prefix) with conservative filters; never include secrets. It does not trigger AI review, infer decisions from ordinary conversation or scan older turns.
+
+Ask **Where did we leave off?** or **Onde paramos?** to bring up to three of your latest saved episodes into the request, newest first, within the usual context budget. Ask a specific question for ranked search. Episodes are separate from the transcript and are not a complete record of work.
+
+The same local rules work for individual texts from the explicitly linked Telegram account. Type `/memory` privately on the configured bot for the line to send in the Pi Roam web chat. The bot cannot grant itself access. Unlinking stops automatic recall from Telegram; it does not erase the book.

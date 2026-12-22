@@ -181,6 +181,16 @@ export async function step(
   )
     return done();
   const cmd = m.text.trim();
+  if (!media && !reaction && cmd === "/memory") {
+    await done(current.delivery);
+    await api.send(
+      cfg.memory
+        ? `Memory setup · Pi Roam\n\nTo link this account, send the following line directly in the corresponding Pi Roam web chat with local memory enabled:\n\nPi Memory: Telegram on ${bot} ${cfg.user}\n\nTo disconnect there: Pi Memory: Telegram off`
+        : "Memory sharing is disabled for this bot.",
+      true,
+    );
+    return;
+  }
   if (
     [
       "/menu",

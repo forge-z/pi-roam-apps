@@ -62,5 +62,19 @@ test(
     h.respond([reply("Stopped.")]);
     await h.ask("Pi Memory: IA off", ctx);
     assert.ok(!held.ref.data.value.includes("memory.ai"));
+    for (const prompt of [
+      "Guarde que o painel usa um chat único",
+      "Remember that o painel usa um chat único",
+    ]) {
+      h.respond([reply("OK.")]);
+      await h.ask(prompt, ctx);
+    }
+    const episodes = JSON.parse(held.ref.data.value).filter((n) =>
+      n.key.startsWith("episode."),
+    );
+    assert.deepEqual(
+      episodes.map((n) => n.text),
+      ["o painel usa um chat único"],
+    );
   },
 );

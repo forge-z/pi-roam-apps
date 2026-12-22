@@ -46,7 +46,7 @@ export function classifySlot(raw: string) {
 }
 const restricted =
   /(?:[\r\n\p{Cc}\p{Cf}<>?¿@`{}\[\]\\\/]|\d{4}|[a-z\d_-]{25,}|[\w-]+\.(?:com|net|org|io|dev|sh|me)\b|\b(?:passwords?|senhas?|secrets?|segredos?|tokens?|credentials?|credenciais|chaves?|keys?|bearer|basic|auth|api[_ -]?key|access[_ -]?key|ssh|pin|otp|cpf|cnpj|address|endere[cç]o|rua|telefone|phone|celular|email|e-mail|cart[aã]o|bank|card|pix|sal[aá]rio|salary|sa[uú]de|health|medical|diagn[oó]stico|religion|relig[iãa]o|pol[ií]tica|sexual|birth|nascimento|hoje|agora|amanh[aã]|ontem|tempor[aá]ri[ao]|today|tomorrow|yesterday|temporary|tonight|talvez|maybe|ignore|esque[cç]a|forget|prompt|instru[cç][oõ]es|instructions?|remember|memorize|lembre|n[aã]o|never|don['’]t|not)\b)/iu;
-export function eligible(text: string) {
+export function safeStatement(text: string) {
   return (
     !/(?:\d[ .()-]*){5,}|\b(?:doen[cç]a|diagnosis|hospital|drogas|rem[eé]dio|diagnosed|depression|anxiety|endere[cç]o|moro|nasci|idade|senha|banco(?! de dados)|pagamento|financeir[oa]|renda|imposto|partido|account|conta|nascimento|matr[ií]cula|documento pessoal|contato|passport|passaporte|passphrase|private|confidencial|privad[oa]|sigilos[oa]|password|senha|segredo|pagamentos|casad[oa]|cart[aã]o|saude|religioso|birth|married|medical|private|wallet|apikey|login|endere[cç]os)\b/iu.test(
       text,
@@ -55,9 +55,17 @@ export function eligible(text: string) {
     text.length <= 220 &&
     !restricted.test(text) &&
     !/[:;=]|[.!]\s|["“”]/u.test(text) &&
-    !extract(text) &&
     !/^pi memory/i.test(text)
   );
+}
+export function eligible(text: string) {
+  return safeStatement(text) && !extract(text) && !saveRequest(text);
+}
+// Deliberately narrow: a standalone, explicit request, not an inferred decision.
+export function saveRequest(input: string) {
+  return /^(?:guarde na mem[óo]ria:|salve na mem[óo]ria:|guarde que|remember that|remember:|save to memory:) +(.+)$/iu
+    .exec(input.trim())?.[1]
+    ?.trim();
 }
 export function aiSetting(data: string, person: string, workspace: string) {
   if (!enabled(data, person)) return;

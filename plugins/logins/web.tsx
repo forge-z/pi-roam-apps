@@ -43,6 +43,9 @@ export default defineFacet((_, self) => {
 });
 function Shortcut({ model }: { model: RailModel }) {
   const me = useMe();
+  // The global rail already lists every item with a view in Content and All.
+  if (model.root === model.rootPath[0] && model.thingsShown !== "none")
+    return null;
   return me?.kind === "person" && me.owner ? <OwnerLink model={model} /> : null;
 }
 function OwnerLink({ model }: { model: RailModel }) {

@@ -1,0 +1,10 @@
+# Logins
+
+Gerencie logins pela barra lateral do Coding ou pelo menu no celular. Cada proprietário do Pi tem uma lista própria. Sem ferramentas para agentes, preenchimento automático, chamadas aos sites ou alterações na tela nativa do Vault.
+
+[English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.10.0
+
+- **New login**: digite nome, URL HTTPS, usuário e senha diretamente no painel, por uma conexão segura. Nunca envie credenciais pelo chat. Nome e URL são metadados pesquisáveis locais, **não criptografados pelo Vault**. Evite caminhos confidenciais. URLs com parâmetros, fragmentos ou credenciais são recusadas.
+- **Edit**: para renomear, deixe usuário e senha em branco. Para trocar as credenciais ou a URL, informe ambos. **Delete** exclui após confirmação. Use Refresh para ver mudanças feitas em outra aba. Uma edição antiga não sobrescreve outra mais recente.
+- O serviço só admite proprietários, sem rastreamento das chamadas. Usuário e senha são armazenados juntos no cofre nativo, vinculados ao item fixo Logins. O painel não permite revelar os valores gravados. Mantenha uma cópia de recuperação. O administrador do servidor e os plugins instalados precisam ser confiáveis.
+- Verifique a persistência dos dados e da chave separada do cofre ao recriar o container. Siga a orientação de recuperação do Vault: o backup sozinho não inclui a chave. Remover o plugin não apaga os dados. Para descartá-los, exclua os registros primeiro.

@@ -199,3 +199,74 @@ test(
     assert.equal(outputs[0].text, "ok");
   },
 );
+import { format } from "./format.ts";
+test("native entities use UTF-16, leave markup inside code and HTML alone", () => {
+  const out = format("🦊 **ok** `a<b`\n```ts\n**raw**\n```");
+  assert.equal(out.text, "🦊 ok a<b\n**raw**\n");
+  assert.deepEqual(
+    out.entities.map((e) => [e.type, e.offset, e.length]),
+    [
+      ["bold", 3, 2],
+      ["code", 6, 3],
+      ["pre", 10, 8],
+    ],
+  );
+});
+test("Telegram rejection retries as plain text without losing reply binding", async () => {
+  const calls = [];
+  const api = transport(cfg, new AbortController().signal, async (_, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json(
+      calls.length === 1
+        ? { ok: false, error_code: 400 }
+        : { ok: true, result: { message_id: 20 } },
+    );
+  });
+  await api.send("**ok**", true, "main", 12);
+  assert.equal(calls[0].entities[0].type, "bold");
+  assert.equal(calls[1].text, "**ok**");
+  assert.equal(calls[1].reply_parameters.message_id, 12);
+  assert.ok(calls[1].disable_notification);
+});
+test("batch only adjacent authorized short messages and pin the batch across retries", async () => {
+  for (const delta of [
+    { date: 104 },
+    { text: "/start" },
+    { forward_origin: {} },
+    { from: { id: 9, is_bot: false } },
+    { message_thread_id: 1 },
+    { reply_to_message: {} },
+    { text: "a".repeat(513) },
+  ]) {
+    let state = { since: 99, offset: 0 };
+    const sent = [],
+      inputs = [];
+    const following = [
+      {
+        update_id: 102,
+        message: { ...message, message_id: 12, text: "again" },
+      },
+      { update_id: 103, message: { ...message, ...delta } },
+    ];
+    const api = {
+      next: async () => ({ ...update, following }),
+      send: async (...args) => sent.push(args),
+    };
+    const pi = {
+      main: async () => "main",
+      send: async (r) => inputs.push(r.text),
+      inspect: async () => ({ kind: "reply", text: "answer", present: false }),
+    };
+    const save = async (s) => {
+      state = s;
+    };
+    await step(cfg, state, save, api, pi);
+    assert.equal(state.pending.last, 102);
+    following[1].message = message;
+    const run = await step(cfg, state, save, api, pi);
+    await run.poll();
+    assert.deepEqual(inputs, ["hello\nagain"]);
+    assert.equal(sent[0][3], 12);
+    assert.equal(state.offset, 103);
+  }
+});

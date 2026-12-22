@@ -1,3 +1,4 @@
+import { format } from "./format.ts";
 import type { BridgeConfig, Transport, Update } from "./bridge.ts";
 import { Targets } from "./feedback.ts";
 export class ApiError extends Error {
@@ -75,14 +76,15 @@ export function transport(
       if (webhook.url) throw new ApiError(409);
     },
     async next(offset) {
-      return (
-        await call<Update[]>("getUpdates", {
-          offset,
-          limit: 1,
-          timeout: 25,
-          allowed_updates: ["message", "message_reaction"],
-        })
-      )[0];
+      const updates = await call<Update[]>("getUpdates", {
+        offset,
+        limit: 4,
+        timeout: 25,
+        allowed_updates: ["message", "message_reaction"],
+      });
+      return updates.length
+        ? { ...updates[0], following: updates.slice(1) }
+        : undefined;
     },
     targets,
     async typing(abort) {
@@ -106,24 +108,41 @@ export function transport(
         )) === true
       );
     },
-    async send(text, silent = false, conversation) {
+    async send(text, silent = false, conversation, replyTo) {
       for (const part of split(text)) {
-        for (let attempt = 0; ; attempt++) {
+        const formatted =
+          text.length <= 4000 ? format(part) : { text: part, entities: [] };
+        let rich = formatted.entities.length > 0;
+        let retries = 0;
+        for (;;) {
           try {
             const sent = await call<{ message_id: number }>("sendMessage", {
               chat_id: c.user,
               disable_notification: silent,
               message_thread_id: c.topic,
-              text: part,
+              text: rich ? formatted.text : part,
+              entities: rich ? formatted.entities : undefined,
+              reply_parameters: replyTo
+                ? { message_id: replyTo, allow_sending_without_reply: true }
+                : undefined,
               link_preview_options: { is_disabled: true },
             });
-            if (conversation) targets.add(sent.message_id, conversation, part);
+            if (conversation)
+              targets.add(
+                sent.message_id,
+                conversation,
+                rich ? formatted.text : part,
+              );
             break;
           } catch (error) {
+            if (rich && error instanceof ApiError && error.code === 400) {
+              rich = false;
+              continue;
+            }
             if (
               !(error instanceof ApiError) ||
               error.code !== 429 ||
-              attempt >= 2
+              retries++ >= 2
             )
               throw error;
             await new Promise<void>((resolve, reject) => {

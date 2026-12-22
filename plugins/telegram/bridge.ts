@@ -24,6 +24,7 @@ export type Pi = {
   >;
 };
 export type Update = {
+  following?: Update[];
   update_id: number;
   message_reaction?: Reaction;
   message?: {
@@ -34,6 +35,7 @@ export type Update = {
     date: number;
     text?: string;
     forward_origin?: unknown;
+    reply_to_message?: unknown;
   };
 };
 export type Checkpoint = {
@@ -42,6 +44,7 @@ export type Checkpoint = {
   since: number;
   pending?: {
     update: number;
+    last?: number;
     conversation: string;
     tag: string;
     started: number;
@@ -50,7 +53,12 @@ export type Checkpoint = {
 };
 export type Transport = {
   next(offset: number): Promise<Update | undefined>;
-  send(text: string, silent?: boolean, conversation?: string): Promise<void>;
+  send(
+    text: string,
+    silent?: boolean,
+    conversation?: string,
+    replyTo?: number,
+  ): Promise<void>;
   typing(signal: AbortSignal): Promise<void>;
   targets: Targets;
   react(id: number, emoji: string): Promise<boolean>;
@@ -74,8 +82,9 @@ export async function step(
   const n = update.update_id;
   if (!Number.isSafeInteger(n) || n <= 0 || n < current.offset)
     throw Error("Invalid update sequence");
+  let last = n;
   const done = (delivery = "ignored") =>
-    save({ offset: n + 1, since: current.since, delivery });
+    save({ offset: last + 1, since: current.since, delivery });
   let m = update.message;
   let original: string | undefined;
   const reaction = update.message_reaction;
@@ -114,12 +123,48 @@ export async function step(
   }
   if (m.text.startsWith("/")) return done();
   let pending = current.pending;
+  let input = m.text;
+  let replyTo = m.message_id;
+  const retry = pending?.update === n ? (pending.last ?? n) : undefined;
+  if (!reaction && !m.reply_to_message && input.length <= 512) {
+    for (const next of (update.following ?? []).slice(0, 3)) {
+      const x = next.message;
+      if (
+        !x ||
+        next.message_reaction ||
+        !Number.isSafeInteger(next.update_id) ||
+        next.update_id <= last ||
+        (retry !== undefined && next.update_id > retry) ||
+        x.chat?.type !== "private" ||
+        x.chat.id !== m.chat.id ||
+        x.from?.id !== m.from.id ||
+        x.from?.is_bot !== false ||
+        x.message_thread_id !== cfg.topic ||
+        x.forward_origin ||
+        x.reply_to_message ||
+        !Number.isSafeInteger(x.date) ||
+        x.date < m.date ||
+        x.date - m.date > 2 ||
+        typeof x.text !== "string" ||
+        !x.text.trim() ||
+        x.text.startsWith("/") ||
+        x.text.length > 512
+      )
+        break;
+      input += "\n" + x.text;
+      last = next.update_id;
+      replyTo = x.message_id;
+    }
+  }
+  if (retry !== undefined && last !== retry)
+    throw Error("Incomplete Telegram batch");
   if (!pending || pending.update !== n) {
     const conversation = await pi.main();
     if (original && original !== conversation) return done();
     pending = {
       conversation,
       update: n,
+      last,
       tag: `Telegram ${bot}/${n}`,
       started: now(),
     };
@@ -155,7 +200,7 @@ export async function step(
   // SessionControl deduplicates retries by plugin, conversation and requestId.
   indicate(true);
   if (!pending.sent) {
-    await pi.send({ ...request, text: m.text });
+    await pi.send({ ...request, text: input });
     await save({ ...current, pending: { ...pending, sent: true } });
   }
   return {
@@ -185,10 +230,10 @@ export async function step(
       }
       await done("dispatching");
       try {
-        const id = m.message_id;
+        const id = replyTo;
         const choice =
           !reaction && id && Number.isSafeInteger(id) && id > 0
-            ? feedback(result.text, m.text!)
+            ? feedback(result.text, input)
             : undefined;
         let text = result.text;
         if (choice && (await api.react(id!, choice.emoji).catch(() => false))) {
@@ -198,7 +243,12 @@ export async function step(
             return true;
           }
         }
-        await api.send(text, decision.silent, conversation);
+        await api.send(
+          text,
+          decision.silent,
+          conversation,
+          id && Number.isSafeInteger(id) && id > 0 ? id : undefined,
+        );
       } catch (error) {
         await done("send-failed");
         throw error;

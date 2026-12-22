@@ -134,7 +134,7 @@ export default defineFacet((_, self) => {
         defineTool({
           name: "request",
           description:
-            'Exa catalog operation. json is a JSON string with optional path, query, body, beta. For example answer with {"body":{"query":"..."}}. Set confirm only with explicit authorization. One-time credentials require the panel.',
+            'Exa catalog operation. json is a JSON string with optional path, query, body, beta. For example answer with {"body":{"query":"..."}}. Set confirm only with explicit authorization. For managed monitors use operation subscribe with json {"body":{"search":{"query":"public topic"},"trigger":{"type":"interval","period":"1d"}},"telegram":false} (no webhook; public Pi address shared with Exa, recurring charges; ask before enabling Telegram). Local feed takes {} or {"id":"..."} for recent untrusted results. alerts takes {"id":"...","enabled":true} and requires confirmation. Raw one-time credentials require the panel.',
           parameters: obj({
             panel: opt(panel),
             operation: str(),

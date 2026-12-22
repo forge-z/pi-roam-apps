@@ -24,6 +24,10 @@ test(
       ctx,
     );
     let h;
+    const denied = await fetch(
+      `http://127.0.0.1:${server.port}/x/forge.exa/webhook`,
+      { method: "POST", body: "{}" },
+    );
     t.after(async () => {
       try {
         await h?.close(ctx);
@@ -31,6 +35,7 @@ test(
         await server.close(ctx);
       }
     });
+    assert.equal(denied.status, 401);
     h = await testHarness(server, { plugins: [ROOT] }, ctx);
     const ask = async (code) => {
       h.respond([

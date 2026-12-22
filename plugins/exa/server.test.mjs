@@ -1,8 +1,20 @@
+import { createHmac } from "node:crypto";
+import { contribute, plugin } from "@earendil-works/pi-roam/v1";
+import { PublicAddresses, Http } from "@earendil-works/pi-roam/v1/server";
+import { hookPath } from "./monitor.ts";
+let router;
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 // kindServer omits the built-in vault. Exercise its interface with synthetic bytes only.
 const vault = defineFacet((host) => {
   const items = new Map();
+  contribute(host, plugin("pi.secrets").id("fixture"), (self) => {
+    router = self.registry(Http);
+    self.contribute(PublicAddresses, {
+      kind: "host",
+      origin: "https://fixture.example",
+    });
+  });
   host.serve(Secrets, () => ({
     put: async ({ value }) => {
       const token = crypto.randomUUID();
@@ -49,6 +61,89 @@ test("vault connection stays scoped and is removable", async (t) => {
       "ok",
     );
     await until(ref.connected, (v) => v, within("connected", ctx));
+    const call = (operation, data = {}, confirm = false) =>
+      ref.call({ operation, json: JSON.stringify(data), confirm }, ctx);
+    const fixture = () => ({
+      id: "monitor-test",
+      status: "active",
+      name: "Synthetic",
+      webhookSecret: "synthetic-signature-material",
+    });
+    const endpoint = router.value.route("POST", hookPath);
+    assert.ok(endpoint?.crossSite);
+    const original = globalThis.fetch;
+    try {
+      let request;
+      globalThis.fetch = async (_, init) => {
+        request = JSON.parse(init.body);
+        return Response.json(fixture());
+      };
+      const data = {
+        body: {
+          search: { query: "public research" },
+          trigger: { type: "interval", period: "1d" },
+        },
+      };
+      assert.notEqual((await call("subscribe", data)).status, "ok");
+      assert.equal(request, undefined);
+      const created = await call("subscribe", data, true);
+      assert.equal(created.status, "ok");
+      assert.equal(request.webhook.url, "https://fixture.example" + hookPath);
+      assert.ok(!created.json.includes("synthetic-signature-material"));
+      globalThis.fetch = async () =>
+        Response.json({ costDollars: { total: 0.01 } });
+      assert.equal(
+        (await call("search", { body: { query: "public" } })).status,
+        "ok",
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+    const event = {
+      object: "event",
+      type: "monitor.run.completed",
+      id: "delivery-test",
+      createdAt: new Date().toISOString(),
+      data: {
+        id: "run-test",
+        monitorId: fixture().id,
+        status: "completed",
+        output: { results: [{ title: "News", url: "https://news.example/" }] },
+      },
+    };
+    const raw = Buffer.from(JSON.stringify(event, null, 2));
+    const post = async (bytes, key, offset = 0) => {
+      const time = Math.floor(Date.now() / 1000) + offset;
+      const mac = createHmac("sha256", key)
+        .update(time + ".")
+        .update(raw)
+        .digest("hex");
+      const req = {
+        headers: new Headers({
+          "Exa-Signature": `t=${time},v1=${mac}`,
+          "Exa-Webhook-Format": "monitor-event.v1",
+        }),
+        body: async function* (cap) {
+          assert.equal(cap, 1048576);
+          yield bytes;
+        },
+      };
+      return k.host.root((root) => endpoint.handler(req, root), context);
+    };
+    const signing = fixture().webhookSecret;
+    assert.equal((await post(raw, "wrong")).status, 401);
+    assert.equal((await post(raw, signing, -500)).status, 401);
+    assert.equal(
+      (await post(Buffer.concat([raw, Buffer.from(" ")]), signing)).status,
+      401,
+    );
+    for (let i = 0; i < 2; i++)
+      assert.equal((await post(raw, signing)).kind, "json");
+    const history = JSON.parse((await call("feed", { id: fixture().id })).json);
+    assert.equal(history.monitors[0].runs.length, 1);
+    assert.equal(history.monitors[0].runs[0].items[0].title, "News");
+    assert.equal(history.usage.usd, 0.01);
+    assert.ok(!JSON.stringify(history).includes(signing));
     assert.equal(
       (await ref.call({ operation: "invalid" }, ctx)).status,
       "Unknown operation",
@@ -62,6 +157,15 @@ test("vault connection stays scoped and is removable", async (t) => {
     assert.notEqual(await ref.connect({ key: "" }, ctx), "ok");
   });
   await k.holding(first, k.pi, id, async (ref, ctx) => {
+    assert.equal(await ref.connect({ key: "" }, ctx), "ok");
+    assert.equal(
+      await ref.connect({ key: "synthetic-next-credential" }, ctx),
+      "ok",
+    );
+    assert.deepEqual(
+      JSON.parse((await ref.call({ operation: "feed" }, ctx)).json).monitors,
+      [],
+    );
     assert.equal(await ref.connect({ key: "" }, ctx), "ok");
     await until(ref.connected, (v) => !v, within("removed", ctx));
   });

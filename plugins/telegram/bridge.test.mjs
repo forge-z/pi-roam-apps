@@ -191,6 +191,7 @@ test(
     assert.deepEqual(calls, [
       "getMe",
       "getWebhookInfo",
+      "setMyCommands",
       "getUpdates",
       "sendChatAction",
       "sendMessage",
@@ -212,7 +213,7 @@ test("native entities use UTF-16, leave markup inside code and HTML alone", () =
     ],
   );
 });
-test("Telegram rejection retries as plain text without losing reply binding", async () => {
+test("Telegram rejection retries as plain text without quoting the message", async () => {
   const calls = [];
   const api = transport(cfg, new AbortController().signal, async (_, init) => {
     calls.push(JSON.parse(init.body));
@@ -225,7 +226,7 @@ test("Telegram rejection retries as plain text without losing reply binding", as
   await api.send("**ok**", true, "main", 12);
   assert.equal(calls[0].entities[0].type, "bold");
   assert.equal(calls[1].text, "**ok**");
-  assert.equal(calls[1].reply_parameters.message_id, 12);
+  assert.equal(calls[1].reply_parameters, undefined);
   assert.ok(calls[1].disable_notification);
 });
 test("batch only adjacent authorized short messages and pin the batch across retries", async () => {
@@ -266,7 +267,7 @@ test("batch only adjacent authorized short messages and pin the batch across ret
     const run = await step(cfg, state, save, api, pi);
     await run.poll();
     assert.deepEqual(inputs, ["hello\nagain"]);
-    assert.equal(sent[0][3], 12);
+    assert.equal(sent[0].length, 3);
     assert.equal(state.offset, 103);
   }
 });

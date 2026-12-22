@@ -1,8 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.7.0
+# Pi Telegram 0.9.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
+
+Com Pi Scheduler 0.2.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -33,13 +35,13 @@ Quando a API do Telegram entregar eventos de reação, um emoji novo da pessoa a
 
 ## Conversa (0.2)
 
-As respostas citam a mensagem de origem quando possível. Se ela foi excluída, o Telegram pode entregar sem citação. Respostas curtas usam negrito, código em linha e blocos de código nativos. Acima de 4.000 unidades UTF-16 o texto é dividido sem formatação. Se o Telegram rejeitar a formatação (400), o bot tenta novamente em texto simples.
+As respostas são enviadas sem citar a mensagem de origem. Respostas curtas usam negrito, código em linha e blocos de código nativos. Acima de 4.000 unidades UTF-16 o texto é dividido sem formatação. Se o Telegram rejeitar a formatação (400), o bot tenta novamente em texto simples.
 
-Até quatro textos autorizados consecutivos de até 512 caracteres, enviados em dois segundos e recebidos na mesma consulta, podem virar uma única entrada. Não há espera artificial. Comandos, respostas, reações e mudanças de usuário ou tópico interrompem o lote. A resposta cita a última mensagem. O checkpoint guarda o limite do lote, sem o conteúdo. Só respostas finais vinculadas são enviadas. Sem interrupção da sessão ou transmissão parcial.
+Até quatro textos autorizados consecutivos de até 512 caracteres, enviados em dois segundos e recebidos na mesma consulta, podem virar uma única entrada. Não há espera artificial. Comandos, respostas, reações e mudanças de usuário ou tópico interrompem o lote. O checkpoint guarda o limite do lote, sem o conteúdo. Só respostas finais vinculadas são enviadas. Sem interrupção da sessão ou transmissão parcial.
 
-## Controles e opções da versão 0.7
+## Controles e opções da versão 0.9
 
-`/start` ou `/help` abre os botões. `/status` verifica a sessão e a última entrega. `/quiet` silencia até `/sound`. `/file` envia em TXT a última resposta textual entregue nesta conversa (até 100 mil caracteres em memória por dez minutos, perdidos ao recarregar). Os comandos aguardam a tarefa atual e não aprovam permissões. O aviso de tempo esgotado não interrompe a sessão.
+`/menu`, `/start` ou `/help` abre os botões. `/status` verifica a sessão e a última entrega. `/quiet` silencia até `/sound`. `/file` envia em TXT a última resposta textual entregue nesta conversa (até 100 mil caracteres em memória por dez minutos, perdidos ao recarregar). Os comandos aguardam a tarefa atual e não aprovam permissões. O aviso de tempo esgotado não interrompe a sessão.
 
 Campos opcionais em cada vínculo privado:
 
@@ -47,3 +49,5 @@ Campos opcionais em cada vínculo privado:
 - `"media":true` recebe fotos, JPEG, PNG, PDF, TXT, CSV, Markdown, JSON e OGG de até 5 MiB. O agente recebe caminho local e legenda, não um anexo nativo do modelo. A leitura depende das ferramentas na máquina. Sem transcrição embutida nem execução automática. Trate arquivos como não confiáveis. Até 20 arquivos por bot em `server/forge-telegram/inbox-BOTID`, com nomes aleatórios, removidos após uma hora enquanto o recebimento estiver ativo. Limpe sobras ao desativar. Legendas, caminhos e dados lidos podem ficar no histórico.
 - `"memory":true` inclui os IDs vinculados nos metadados do remetente de textos individuais. Com Pi Memory 1.1 e captura local ativa, envie `Pi Memory: Telegram on ID_BOT ID_USUARIO` diretamente no Pi Roam. Permite captura por regras locais e consulta de notas locais, inclusive manuais. O mecanismo automático ignora projeto, revisão por IA, reações, lotes, arquivos e comandos de configuração vindos do Telegram. Desvincule com `Pi Memory: Telegram off` no Pi Roam. Isso não restringe as ferramentas normais do agente.
 - No lugar de `token`, use `"secret":"pi_telegram_main"` e monte o token em `/run/secrets/pi_telegram_main` somente para leitura. O nome começa com `pi_telegram_` e aceita letras, dígitos, hífen e sublinhado. O token fica fora da configuração persistente, mas processos com o mesmo acesso podem lê-lo. Sem migração automática. O assistente de configuração ainda cria vínculos com token no arquivo. Configuração inválida ou segredo ausente pausa todos os bots.
+
+Por padrão, só `/menu` aparece no chat privado vinculado. A opção `"menu":"complete"` exibe os atalhos. Os botões em inglês atualizam a mesma mensagem. Apenas o último painel funciona e expira após 15 minutos de inatividade ou recarga. Tools → Crons (com Pi Scheduler) gerencia lembretes; peça ao modelo para criar ou editar em conversa. Tools → Notifications controla o som. Close remove o menu, não a conversa.

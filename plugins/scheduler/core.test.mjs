@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { openAgenda, next } from "./core.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const now = Date.parse("2026-12-18T13:00Z");
+test("weekend, gap and fold", () => {
+  assert.equal(
+    next(now, "uteis", "09:00", "America/Sao_Paulo"),
+    Date.parse("2026-12-21T12:00Z"),
+  );
+  assert.equal(
+    next(
+      Date.parse("2026-03-08T06:00Z"),
+      "diario",
+      "02:30",
+      "America/New_York",
+    ),
+    Date.parse("2026-03-08T07:30Z"),
+  );
+  assert.equal(
+    next(
+      Date.parse("2026-11-01T05:31Z"),
+      "diario",
+      "01:30",
+      "America/New_York",
+    ),
+    Date.parse("2026-11-02T06:30Z"),
+  );
+});
+test("restart, duplicate command, isolation, claim once", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agenda-")),
+    path = join(dir, "db");
+  let a = openAgenda(path);
+  t.after(() => {
+    a.close();
+    rmSync(dir, { recursive: true });
+  });
+  const cmd = {
+    scope: "A",
+    op: "command",
+    request: 10,
+    text: "/agenda em 5m Teste",
+  };
+  const reply = a.handle(cmd, now);
+  a.close();
+  a = openAgenda(path);
+  assert.equal(a.handle(cmd, now + 100), reply);
+  const claim = { scope: "A", op: "claim" };
+  assert.equal(a.handle(claim, now + 299999), null);
+  assert.equal(a.handle({ ...claim, scope: "B" }, now + 300000), null);
+  assert.match(a.handle(claim, now + 300000).text, /Teste/);
+  assert.equal(a.handle(claim, now + 300001), null);
+});
+test("pause resume catch-up cancel and validation", (t) => {
+  const a = openAgenda(":memory:");
+  t.after(() => a.close());
+  let request = 0;
+  const cmd = (text) =>
+    a.handle(
+      {
+        op: "command",
+        scope: "A",
+        request: ++request,
+        text: "/agenda " + text,
+      },
+      now,
+    );
+  assert.match(cmd("diario 09:30 @Bad/Zone test"), /Invalid/);
+  assert.match(cmd("em 0h test"), /Invalid/);
+  assert.match(cmd("diario 09:30 test"), /Created/);
+  const claim = () => a.handle({ op: "claim", scope: "A" }, now + 864000000);
+  cmd("pausar 1");
+  assert.equal(claim(), null);
+  cmd("retomar 1");
+  assert.ok(claim());
+  assert.equal(claim(), null);
+  cmd("cancelar 1");
+  assert.match(cmd("listar"), /No reminders/);
+});
+test("agent-native updates preserve ids, local times and scope", (t) => {
+  const a = openAgenda(":memory:");
+  t.after(() => a.close());
+  const run = (input, scope = "A") =>
+    a.handle({ scope, op: "manage", input }, now);
+  assert.match(
+    run({ action: "create", when: "mon 08:00", text: "Revisar" }),
+    /Created #1/,
+  );
+  assert.equal(
+    a.handle({ op: "rows", scope: "A" })[0].due,
+    Date.parse("2026-12-21T11:00Z"),
+  );
+  assert.match(run({ action: "delete", id: 1 }, "B"), /not found/);
+  assert.match(
+    run({ action: "update", id: 1, when: "2026-12-23T12:30" }),
+    /Updated #1/,
+  );
+  assert.match(run({ action: "get", id: 1 }), /Revisar/);
+  assert.match(run({ action: "update", id: 1, when: "bad" }), /Invalid/);
+  assert.match(run({ action: "delete", id: 1 }), /Deleted/);
+});

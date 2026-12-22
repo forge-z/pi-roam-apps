@@ -1,0 +1,54 @@
+import { allow, constant, deny } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { channel } from "node:diagnostics_channel";
+import { Agenda, Tools, names } from "./contract.ts";
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { mkdir, lstat } from "node:fs/promises";
+import { join } from "node:path";
+import { scheduler } from "./plugin.ts";
+import { openAgenda } from "./core.ts";
+const switches = scheduler.thingValue(Tools, "switches", switchesValue(names));
+export default defineFacet((host) => {
+  serveToolSwitches(host, Tools, names, switches);
+  host.serve(
+    Agenda,
+    (_, __, { session }) => ({
+      manage: async (input) => {
+        const q = {
+          session,
+          call: undefined as undefined | ((data: object) => Promise<string>),
+        };
+        channel("forge.telegram.scheduler.v1").publish(q);
+        return {
+          status: q.call
+            ? await q.call(input)
+            : "No active Telegram pairing for this session.",
+        };
+      },
+    }),
+    {
+      admit: (_, p) =>
+        constant(
+          p.kind === "worker"
+            ? allow({ session: p.session })
+            : deny("Workers only"),
+        ),
+    },
+  );
+  contribute(host, scheduler.id("agenda"), (self) => {
+    const runtime = self.registry(ServerRuntime);
+    self.open(
+      async () => {
+        const dir = join(runtime.value.dataDir, "server", "forge-scheduler");
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        const s = await lstat(dir);
+        if (!s.isDirectory() || s.uid !== process.getuid?.() || s.mode & 0o077)
+          throw Error("Unsafe schedule storage");
+        return openAgenda(join(dir, "agenda.sqlite"));
+      },
+      async (agenda) => agenda.close(),
+    );
+  });
+});

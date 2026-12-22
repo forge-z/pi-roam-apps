@@ -1,3 +1,4 @@
+import { commands } from "./options.ts";
 import { select, download, storeMedia } from "./media.ts";
 import { format } from "./format.ts";
 import type { BridgeConfig, Transport, Update } from "./bridge.ts";
@@ -29,7 +30,7 @@ export function transport(
   signal: AbortSignal,
   http = fetch,
   inbox?: string,
-): Transport & { verify(): Promise<void> } {
+): Transport & { verify(): Promise<void>; registerCommands(): Promise<void> } {
   const targets = new Targets();
   let recent: { conversation: string; text: string; at: number } | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -90,6 +91,16 @@ export function transport(
       const webhook = await call<{ url: string }>("getWebhookInfo", {});
       if (webhook.url) throw new ApiError(409);
     },
+    async registerCommands() {
+      await call(
+        "setMyCommands",
+        {
+          scope: { type: "chat", chat_id: Number(c.user) },
+          commands: c.menu === "complete" ? commands : commands.slice(0, 1),
+        },
+        5000,
+      );
+    },
     async next(offset) {
       const updates = await call<Update[]>("getUpdates", {
         offset,
@@ -105,26 +116,29 @@ export function transport(
     async acknowledge(id) {
       await call("answerCallbackQuery", { callback_query_id: id }, 5000);
     },
-    async controls(text) {
-      await call("sendMessage", {
+    async controls(text, rows, messageId) {
+      const payload = {
         chat_id: c.user,
-        message_thread_id: c.topic,
         text,
+        reply_markup: { inline_keyboard: rows },
+      };
+      if (messageId) {
+        try {
+          await call("editMessageText", { ...payload, message_id: messageId });
+          return messageId;
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.code !== 400) throw e;
+        }
+      }
+      const sent = await call<{ message_id: number }>("sendMessage", {
+        ...payload,
+        message_thread_id: c.topic,
         disable_notification: true,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: "Status", callback_data: "/status" },
-              { text: "Ajuda", callback_data: "/help" },
-            ],
-            [
-              { text: "Silenciar", callback_data: "/quiet" },
-              { text: "Som", callback_data: "/sound" },
-              { text: "TXT", callback_data: "/file" },
-            ],
-          ],
-        },
       });
+      return sent.message_id;
+    },
+    async closeMenu(id) {
+      await call("deleteMessage", { chat_id: c.user, message_id: id });
     },
     async file(conversation) {
       if (
@@ -176,7 +190,7 @@ export function transport(
         )) === true
       );
     },
-    async send(text, silent = false, conversation, replyTo) {
+    async send(text, silent = false, conversation) {
       if (conversation) recent = undefined;
       for (const part of split(text)) {
         const formatted =
@@ -191,9 +205,6 @@ export function transport(
               message_thread_id: c.topic,
               text: rich ? formatted.text : part,
               entities: rich ? formatted.entities : undefined,
-              reply_parameters: replyTo
-                ? { message_id: replyTo, allow_sending_without_reply: true }
-                : undefined,
               link_preview_options: { is_disabled: true },
             });
             if (conversation)

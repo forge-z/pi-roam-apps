@@ -1,8 +1,8 @@
-English · [Português](README.pt-BR.md)
-
-# Pi Telegram 0.7.0
+# Pi Telegram
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
+
+[Português](README.pt-BR.md) · 0.9.0 — Optional Pi Scheduler 0.2.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -39,13 +39,13 @@ Where the Bot API delivers `message_reaction` updates, an added emoji from the p
 
 ## Conversation delivery (0.2)
 
-Replies reference the incoming message when possible. If the message is gone, Telegram can deliver without the quote. Short answers use native bold, inline code and fenced code entities, not arbitrary HTML. Responses over 4,000 UTF-16 units stay literal and split safely. Telegram formatting rejection (400) falls back to literal text.
+Replies are sent without quoting the incoming message. Short answers use native bold, inline code and fenced code entities, not arbitrary HTML. Responses over 4,000 UTF-16 units stay literal and split safely. Telegram formatting rejection (400) falls back to literal text.
 
-One polling response can combine up to four adjacent authorized texts (512 characters each, within two seconds of the first). No artificial wait: separately polled messages remain separate. Commands, replies, reactions and mismatched senders or topics break a batch. The reply references the last message. Checkpoints pin the batch boundary without storing text. Only final correlated answers are sent. No session-wide stop or live drafts.
+One polling response can combine up to four adjacent authorized texts (512 characters each, within two seconds of the first). No artificial wait: separately polled messages remain separate. Commands, replies, reactions and mismatched senders or topics break a batch. The checkpoint pins the batch boundary without storing text. Only final correlated answers are sent. No session-wide stop or live drafts.
 
-## 0.7 controls and optional binding fields
+## 0.9 controls and optional binding fields
 
-`/start` or `/help` opens buttons. `/status` checks session access and last delivery. `/quiet` silences alerts until `/sound`. `/file` returns the most recent successfully sent text in this conversation as TXT (up to 100,000 characters cached in memory for ten minutes, reset on reload). Controls wait behind active work and never grant permissions. A timeout warns the user but does not stop the shared session.
+`/menu`, `/start` or `/help` opens buttons. `/status` checks session access and last delivery. `/quiet` silences alerts until `/sound`. `/file` returns the most recent successfully sent text in this conversation as TXT (up to 100,000 characters cached in memory for ten minutes, reset on reload). Controls wait behind active work and never grant permissions. A timeout warns the user but does not stop the shared session.
 
 In a private binding object, optionally add:
 
@@ -53,3 +53,5 @@ In a private binding object, optionally add:
 - `"media":true` allows JPEG/PNG photos, PDF, TXT, CSV, Markdown, JSON and OGG messages, 5 MiB each. A random local path and caption go to the agent, not a model attachment. Tools on that machine must be able to access the file. No built-in transcription, execution or forwarding to another service. Treat all bytes as untrusted. Up to 20 files per bot under `server/forge-telegram/inbox-BOTID`, private mode, cleaned after an hour while media polling runs. Purge leftovers manually after disabling. The transcript can retain captions, paths and extracted data.
 - `"memory":true` includes mapped IDs in plugin sender metadata for single text messages. With Pi Memory 1.1, enable local capture first, then type `Pi Memory: Telegram on BOT_ID USER_ID` in Pi Roam itself. Only the pinned binding can use the automatic hook for local rule preferences and local recall, including manual notes. No automatic project recall, AI review, reactions, batches, files or configuration commands through this hook. Disconnect with `Pi Memory: Telegram off` in Pi Roam. This does not restrict normal agent tools.
 - Instead of `token`, set `"secret":"pi_telegram_main"` and mount the plain token read-only at `/run/secrets/pi_telegram_main`. Only `pi_telegram_` plus letters, digits, underscores and hyphens allowed. This keeps it out of the persistent config, not out of reach of processes with the same file access. No automatic migration. The setup helper still creates inline bindings. A missing secret or invalid config pauses all listeners.
+
+The paired private chat shows only `/menu` by default. Optional `"menu":"complete"` lists shortcuts too. English buttons update one message; only the latest panel works and expires after 15 minutes of inactivity or a reload. Tools → Crons (with Pi Scheduler) manages reminders; ask the model in chat to create or change them. Tools → Notifications toggles sound. Close removes the menu, not the conversation.

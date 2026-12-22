@@ -1,3 +1,4 @@
+import { reminders } from "./agenda.ts";
 import { checkOptions, resolveBindings } from "./options.ts";
 import { cleanup } from "./media.ts";
 import { startTyping } from "./feedback.ts";
@@ -103,50 +104,70 @@ async function listen(
   const store = await journal(dir, cfg);
   let ready = false,
     failures = 0;
-  while (!signal.aborted) {
-    try {
-      if (cfg.media && Date.now() - cleaned > 60000) {
-        await cleanup(inbox);
-        cleaned = Date.now();
-      }
-      if (!ready) {
-        await api.verify();
-        ready = true;
-        console.info("Pi Telegram: bot verified, polling");
-      }
-      let stop: (() => void) | undefined;
-      const indicate = (on: boolean) => {
-        stop?.();
-        stop = on ? startTyping((signal) => api.typing(signal)) : undefined;
-      };
+  const timerStop = new AbortController();
+  let timer: Promise<void> | undefined;
+  try {
+    while (!signal.aborted) {
       try {
-        const pending = await step(
-          cfg,
-          await store.read(),
-          store.save,
-          api,
-          pi,
-          Date.now,
-          indicate,
-        );
-        while (pending && !signal.aborted && !(await pending.poll()))
-          await sleep(1200, undefined, { signal });
-      } finally {
-        indicate(false);
+        if (cfg.media && Date.now() - cleaned > 60000) {
+          await cleanup(inbox);
+          cleaned = Date.now();
+        }
+        if (!ready) {
+          await api.verify();
+          await api
+            .registerCommands()
+            .catch(() =>
+              console.warn("Pi Telegram: command registration unavailable"),
+            );
+          await store.read();
+          timer ??= reminders(
+            cfg,
+            pi,
+            api,
+            store.read,
+            AbortSignal.any([signal, timerStop.signal]),
+          );
+          ready = true;
+          console.info("Pi Telegram: bot verified, polling");
+        }
+        let stop: (() => void) | undefined;
+        const indicate = (on: boolean) => {
+          stop?.();
+          stop = on ? startTyping((signal) => api.typing(signal)) : undefined;
+        };
+        try {
+          const pending = await step(
+            cfg,
+            await store.read(),
+            store.save,
+            api,
+            pi,
+            Date.now,
+            indicate,
+          );
+          while (pending && !signal.aborted && !(await pending.poll()))
+            await sleep(1200, undefined, { signal });
+        } finally {
+          indicate(false);
+        }
+        failures = 0;
+      } catch (e) {
+        if (signal.aborted) return;
+        const code = e instanceof ApiError ? e.code : "session or state";
+        console.warn("Pi Telegram: retrying", code);
+        failures = Math.min(6, failures + 1);
+        if (code === 401 || code === 409) ready = false;
+        await sleep(
+          1000 * Math.max(2 ** failures, e instanceof ApiError ? e.delay : 0),
+          undefined,
+          { signal },
+        ).catch(() => {});
       }
-      failures = 0;
-    } catch (e) {
-      if (signal.aborted) return;
-      const code = e instanceof ApiError ? e.code : "session or state";
-      console.warn("Pi Telegram: retrying", code);
-      failures = Math.min(6, failures + 1);
-      if (code === 401 || code === 409) ready = false;
-      await sleep(
-        1000 * Math.max(2 ** failures, e instanceof ApiError ? e.delay : 0),
-        undefined,
-        { signal },
-      ).catch(() => {});
     }
+  } finally {
+    timerStop.abort();
+    await timer;
   }
 }
 // A fixed, private, server-side config. Absence disables the bridge. Reloading

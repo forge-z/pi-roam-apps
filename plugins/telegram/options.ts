@@ -1,11 +1,14 @@
 import type { BridgeConfig } from "./bridge.ts";
 export type Options = {
+  menu?: "essential" | "complete";
   media?: boolean;
   progress?: boolean;
   quiet?: { start: number; end: number; zone: string };
   memory?: boolean;
 };
 export function checkOptions(c: Options) {
+  if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
+    throw Error("Invalid menu");
   for (const flag of [c.media, c.progress, c.memory])
     if (flag !== undefined && typeof flag !== "boolean")
       throw Error("Invalid option");
@@ -57,5 +60,13 @@ export async function resolveBindings(
   }
   return entries as BridgeConfig[];
 }
-export const menu =
-  "Pi Telegram · /status conexão e entrega · /quiet silenciar · /sound reativar · /file última resposta em TXT · /help ajuda";
+export const commands = [
+  { command: "menu", description: "Open Pi Roam" },
+  { command: "crons", description: "View reminders" },
+  { command: "status", description: "Connection status" },
+  { command: "quiet", description: "Mute notifications" },
+  { command: "sound", description: "Enable sound" },
+  { command: "file", description: "Last reply as TXT" },
+  { command: "help", description: "Help" },
+  { command: "start", description: "Start" },
+];

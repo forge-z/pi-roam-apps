@@ -1,4 +1,6 @@
-import { menu, quiet, type Options } from "./options.ts";
+import { agendaCommand } from "./agenda.ts";
+import { panel, menuAction, type Button } from "./menu.ts";
+import { quiet, type Options } from "./options.ts";
 import { select, type Media } from "./media.ts";
 import { receive, settle, type Binding } from "./routing.ts";
 import { feedback, type Reaction, type Targets } from "./feedback.ts";
@@ -68,16 +70,16 @@ export type Checkpoint = {
 };
 export type Transport = {
   next(offset: number): Promise<Update | undefined>;
-  send(
-    text: string,
-    silent?: boolean,
-    conversation?: string,
-    replyTo?: number,
-  ): Promise<void>;
+  send(text: string, silent?: boolean, conversation?: string): Promise<void>;
   acknowledge?(id: string): Promise<void>;
   attachment?(m: Media): Promise<string>;
   file?(conversation: string): Promise<boolean>;
-  controls?(text: string): Promise<void>;
+  controls?(
+    text: string,
+    rows: Button[][],
+    messageId?: number,
+  ): Promise<number>;
+  closeMenu?(id: number): Promise<void>;
   typing(signal: AbortSignal): Promise<void>;
   targets: Targets;
   react(id: number, emoji: string): Promise<boolean>;
@@ -110,11 +112,7 @@ export async function step(
   const callback = update.callback_query;
   if (callback) {
     const origin = callback.message;
-    if (
-      !origin ||
-      !callback.data ||
-      !["/help", "/status", "/quiet", "/sound", "/file"].includes(callback.data)
-    )
+    if (!origin || !callback.data || !Number.isSafeInteger(origin.message_id))
       return done();
     m = { ...origin, from: callback.from, text: callback.data };
   }
@@ -144,13 +142,29 @@ export async function step(
     m.date < current.since
   )
     return done();
-  if (callback) await api.acknowledge?.(callback.id).catch(() => {});
+  if (callback) {
+    const id = callback.message!.message_id,
+      token = callback.data!;
+    const action = menuAction(api, id, token, now());
+    await api.acknowledge?.(callback.id).catch(() => {});
+    if (action === "quiet" || action === "sound") muted = action === "quiet";
+    await done(current.delivery);
+    await panel(cfg, pi, api, { ...current, muted }, token, now(), id);
+    return;
+  }
   const media = !!(m.photo || m.voice || m.document);
   if (media) {
     if (!cfg.media || !api.attachment || !select(m)) {
       await done("unsupported");
       await api.send(
-        "Anexo indisponível. Ative media; máximo 5 MiB por arquivo.",
+        !cfg.media
+          ? "Attachments are disabled."
+          : (m.document?.file_size ??
+                m.voice?.file_size ??
+                m.photo?.at(-1)?.file_size ??
+                0) > 5242880
+            ? "File exceeds 5 MiB."
+            : "Unsupported attachment or missing file information.",
         true,
       );
       return;
@@ -164,41 +178,43 @@ export async function step(
     m.text.length > 4096
   )
     return done();
+  const cmd = m.text.trim();
   if (
-    ["/start", "/help", "/status", "/quiet", "/sound", "/file"].includes(m.text)
+    [
+      "/menu",
+      "/start",
+      "/help",
+      "/crons",
+      "/agenda",
+      "/status",
+      "/quiet",
+      "/sound",
+      "/file",
+    ].includes(cmd)
   ) {
-    const cmd = m.text;
     if (cmd === "/quiet" || cmd === "/sound") muted = cmd === "/quiet";
     await done(current.delivery);
-    let text = menu;
-    if (cmd === "/file" || cmd === "/status") {
-      let main;
-      try {
-        main = await pi.main();
-      } catch {}
-      if (cmd === "/file") {
-        if (main && (await api.file?.(main))) return;
-        text = "Nenhuma resposta recente disponível.";
-      } else
-        text =
-          "Pi Telegram · " +
-          (main ? "conectado" : "sessão indisponível") +
-          " · entrega: " +
-          (current.delivery ?? "—") +
-          " · som: " +
-          (muted || quiet(cfg, now()) ? "silencioso" : "normal") +
-          " · anexos: " +
-          (cfg.media ? "sim" : "não");
-    }
-    if (cmd === "/quiet")
-      text = "Notificações silenciosas. /sound para reativar.";
-    if (cmd === "/sound")
-      text = "Modo normal. Presença e horários silenciosos continuam valendo.";
-    if (api.controls) await api.controls(text);
-    else await api.send(text, true);
+    await panel(
+      cfg,
+      pi,
+      api,
+      { ...current, muted },
+      cmd === "/agenda" ? "crons" : cmd.slice(1),
+      now(),
+    );
     return;
   }
-  if (m.text.startsWith("/")) return done();
+  if (!reaction && !media && /^\/agenda(?:\s|$)/.test(m.text)) {
+    const answer = await agendaCommand(cfg, pi, n, m.text);
+    await done(current.delivery);
+    await api.send(answer, true);
+    return;
+  }
+  if (m.text.startsWith("/")) {
+    await done();
+    await api.send("Unknown command. Open /menu.", true);
+    return;
+  }
   let pending = current.pending;
   let input = m.text;
   let replyTo = m.message_id;
@@ -287,10 +303,7 @@ export async function step(
         input = await api.attachment!(m);
       } catch {
         await done("attachment-failed");
-        await api.send(
-          "Não foi possível receber o anexo. Reenvie em formato aceito.",
-          true,
-        );
+        await api.send("Could not receive attachment. Please try again.", true);
         return;
       }
     }
@@ -305,7 +318,7 @@ export async function step(
     async poll() {
       if (now() - started >= maximumWait) {
         await done("timeout");
-        await notify("A espera terminou. Confira o andamento no Pi Roam.");
+        await notify("Timed out. Check Pi Roam for progress.");
         return true;
       }
       const result = await pi.inspect(request);
@@ -317,7 +330,7 @@ export async function step(
             pending: { ...pending!, sent: true, notified: true },
           });
           await notify(
-            "Ainda trabalhando. Aviso quando a resposta estiver pronta.",
+            "Still working. I will let you know when the answer is ready.",
           );
         }
         return false;
@@ -358,7 +371,6 @@ export async function step(
           text,
           decision.silent || muted || quiet(cfg, now()),
           conversation,
-          id && Number.isSafeInteger(id) && id > 0 ? id : undefined,
         );
       } catch (error) {
         await done("send-failed");

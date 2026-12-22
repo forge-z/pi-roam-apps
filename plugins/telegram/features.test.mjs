@@ -30,7 +30,10 @@ function setup(config = {}) {
   const api = {
     next: async () => update,
     send: async (...args) => sent.push(args),
-    controls: async (text) => sent.push([text]),
+    controls: async (text, rows, id) => {
+      sent.push([text, rows, id]);
+      return 3;
+    },
     acknowledge: async () => {},
     attachment: async () => "attachment",
   };
@@ -66,13 +69,21 @@ function setup(config = {}) {
 test("commands and authenticated buttons do not use the model; mute persists", async () => {
   const h = setup();
   await h.send("/status");
-  assert.match(h.sent[0][0], /conectado/);
-  const callback = { id: "abc", message: msg, from: msg.from, data: "/quiet" };
-  await h.send("", {
-    callback_query: { ...callback, from: { ...msg.from, id: 11 } },
-  });
+  assert.match(h.sent[0][0], /Connected/);
+  const click = async (label, from = msg.from) => {
+    const data = h.sent
+      .at(-1)[1]
+      .flat()
+      .find((b) => b.text === label).callback_data;
+    await h.send("", { callback_query: { id: "a", message: msg, from, data } });
+  };
+  await click("← Menu");
+  await click("Tools");
+  await click("Notifications");
+  await click("Mute", { ...msg.from, id: 11 });
   assert.ok(!h.state().muted);
-  await h.send("", { callback_query: callback });
+  await click("Mute");
+  assert.equal(h.sent.at(-1)[2], 3);
   assert.equal(h.inputs.length, 0);
   assert.ok(h.state().muted);
   await (await h.send("hello")).poll();
@@ -194,4 +205,47 @@ test("file export only for the current conversation and only bot reply text", as
   assert.equal(await api.file("other"), false);
   assert.equal(await api.file("main"), true);
   assert.equal(await form.get("document").text(), "hello");
+});
+test("essential menu edits one message, expires, rejects replay, and closes", async () => {
+  const requests = [];
+  const api = transport(
+    cfg,
+    new AbortController().signal,
+    async (url, init) => {
+      requests.push([url.split("/").at(-1), JSON.parse(init.body)]);
+      return Response.json({ ok: true, result: { message_id: 3 } });
+    },
+  );
+  await api.registerCommands();
+  assert.deepEqual(
+    requests[0][1].commands.map((x) => x.command),
+    ["menu"],
+  );
+  const h = setup();
+  Object.assign(h.api, { controls: api.controls, closeMenu: api.closeMenu });
+  await h.send("/menu");
+  const button = (name) =>
+    requests
+      .at(-1)[1]
+      .reply_markup.inline_keyboard.flat()
+      .find((x) => x.text === name).callback_data;
+  const click = (data, origin = msg) =>
+    h.send("", {
+      callback_query: { id: "cb", from: msg.from, message: origin, data },
+    });
+  const token = button("Tools");
+  await click(token, { ...msg, message_id: 7 });
+  assert.equal(requests.length, 2);
+  await click(token);
+  assert.equal(requests.at(-1)[0], "editMessageText");
+  assert.equal(requests.at(-1)[1].message_id, 3);
+  await click(token);
+  assert.match(h.sent.at(-1)[0], /expired/);
+  await click(button("Close"));
+  assert.equal(requests.at(-1)[0], "deleteMessage");
+  await h.send("/menu");
+  h.advance(900001);
+  await click(button("Status"));
+  assert.match(h.sent.at(-1)[0], /expired/);
+  assert.equal(h.inputs.length, 0);
 });

@@ -1,0 +1,12 @@
+{
+  "name": "forge-scheduler",
+  "version": "0.2.0",
+  "type": "module",
+  "private": true,
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "1.10.0"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}

@@ -105,6 +105,7 @@ test(
     assert.equal(sent.length, 1);
     assert.equal(sent[0].text, "Hello from Pi");
     assert.equal(sent[0].chat_id, "42");
+    assert.equal(sent[0].disable_notification, false);
     // Keep a real presence reference as the paired person during the second turn.
     await server.host.root(
       async (root) => {
@@ -127,7 +128,10 @@ test(
           await delay(100);
         }
         assert.equal(state.offset, 13);
-        assert.equal(sent.length, 1);
+        assert.equal(sent.length, 2);
+        assert.equal(sent[1].text, "Stay in Roam");
+        assert.equal(sent[1].disable_notification, true);
+        assert.equal(state.delivery, "sent-silent");
       },
       ctx,
       { principal },

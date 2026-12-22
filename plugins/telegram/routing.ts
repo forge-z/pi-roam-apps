@@ -69,11 +69,12 @@ export function settle(
   )
     return { state: s, action: "ignore" as const };
   const state = { ...s, settled: t.entry };
-  if (t.origin.channel === "roam" || presence !== "away")
+  if (t.origin.channel === "roam")
     return { state, action: "roam-only" as const };
   return {
     state,
     action: "telegram" as const,
+    silent: presence !== "away",
     chat_id: b.chat,
     message_thread_id: b.topic,
   };

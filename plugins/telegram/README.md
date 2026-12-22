@@ -16,7 +16,7 @@ bash configure.sh /absolute/path/to/pi-data SESSION_ID PERSON_ID TELEGRAM_USER_I
 
 Use the current Pi instance data folder (the folder containing `server/` and `workers/`, typically `$HOME/.local/share/pi/pis/default`). Replace placeholders. **Do not append the token.** Enter it at the hidden prompt. For a bot with topics enabled, append the numeric topic ID as the fifth argument; when omitted, only unthreaded messages are accepted. No topic is created automatically. Repeat for other distinct bot/session pairs, up to 32. The script verifies the token and webhook status and refuses duplicates. Use `PI_NODE` to select the Node executable if needed.
 
-4. Wait 10 seconds and send `/start` from the authorized chat. This confirms the Telegram link, not the session. Close that session's web tabs, send a short test question and verify a reply. Open the same session in Pi Roam to check the conversation. With it open, send another question on Telegram: the answer should appear in Pi Roam only. A new web question must not ping Telegram. No backlog of suppressed replies is sent later.
+4. Wait 10 seconds and send `/start` from the authorized chat. This confirms the Telegram link, not the session. Close that session's web tabs, send a short test question and verify a reply. Open the same session in Pi Roam to check the conversation. With it open, send another question on Telegram: the Telegram reply should arrive silently. A new web question must not ping Telegram. No backlog of suppressed replies is sent later.
 
 ## Security and operation
 
@@ -28,3 +28,11 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 ## Verification
 
 Run `node --test *.test.mjs` with the matching Pi Roam package resolvable. Tests use synthetic data, Pi Roam’s test server and scripted model, a mocked Bot API, presence changes, access filters, restart checkpoints and routing. No Telegram credentials are needed. Live verification requires step 4.
+
+## Typing and reactions
+
+For authorized turns the bot sends `typing` immediately and every four seconds while Pi works. It stops on completion, timeout or shutdown. Web presence makes Telegram replies silent; it does not discard them. Web-originated turns remain in Pi.
+
+For ordinary acknowledgements (`ok`, `entendi`, `beleza`) or a single emoji the bridge tries one native reaction on the triggering message. A standalone emoji on the first line can accompany a longer text reply. Questions and common requests for literal output stay text. A failed reaction falls back to the original text. This is a delivery rule, not Fio's separate MCP tool.
+
+Where the Bot API delivers `message_reaction` updates, an added emoji from the paired user on a recent bot reply may start a new turn. The bridge remembers only the latest 512 reply targets and 160-character excerpts in RAM per binding. It ignores unknown messages, removals, other senders and previous conversations. Telegram may restrict incoming reaction updates; private-chat delivery is not guaranteed.

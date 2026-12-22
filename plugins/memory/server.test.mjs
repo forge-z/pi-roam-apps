@@ -41,6 +41,32 @@ test("independent books, persisted updates and read-only access", async (t) => {
       "conflict",
     );
   });
+  await k.holding(ann, k.pi, b, async (ref, ctx) => {
+    await ref.change(input, ctx);
+    await ref.change({ ...input, key: "alt", revision: "two" }, ctx);
+    assert.equal(
+      await ref.merge(
+        {
+          keep: "test",
+          drop: "alt",
+          keepRevision: "one",
+          dropRevision: "two",
+          text: "Result",
+          revision: "three",
+          date: "today",
+        },
+        ctx,
+      ),
+      "saved",
+    );
+    await until(ref.data, (v) => v.includes("Result"), within("merged", ctx));
+    assert.equal(JSON.parse(ref.data.value)[0].history[0].text, "Hello");
+    await ref.change(
+      { ...input, text: "", expected: "three", revision: "four" },
+      ctx,
+    );
+    await until(ref.data, (v) => v === "[]", within("forgotten", ctx));
+  });
   await k.holding(ann, k.pi, b, async (ref) =>
     assert.equal(ref.data.value, "[]"),
   );
@@ -48,5 +74,6 @@ test("independent books, persisted updates and read-only access", async (t) => {
   await k.holding(ann, k.pi, a, async (ref) => {
     assert.equal(JSON.parse(ref.data.value)[0].text, "Hello");
     assert.equal(ref.change, undefined);
+    assert.equal(ref.merge, undefined);
   });
 });

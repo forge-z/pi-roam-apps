@@ -57,7 +57,7 @@ export const Book = memory.thing("book", {
     write: {
       label: labels.message("write"),
       atLeast: editor,
-      gives: ["read", "change"],
+      gives: ["read", "change", "merge"],
     },
   },
 });

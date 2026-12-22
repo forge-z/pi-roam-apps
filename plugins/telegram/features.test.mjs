@@ -337,7 +337,8 @@ test("/memory only gives private setup instructions when enabled; no token, mode
   });
   assert.equal(h.sent.length, 0);
   await h.send("/memory");
-  assert.match(h.sent[0][0], /Pi Memory: Telegram on 123456 42/);
+  assert.match(h.sent[0][0], /Pi Memory: Telegram on/);
+  assert.doesNotMatch(h.sent[0][0], /123456|42/);
   assert.ok(!h.sent[0][0].includes(cfg.token));
   assert.ok(!h.sent[0][0].includes(cfg.person));
   assert.equal(h.inputs.length, 0);

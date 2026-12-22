@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { importNotes } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
@@ -74,7 +75,7 @@ export default defineFacet((host) => {
     };
   });
   thingServer(host, Book, {
-    implement: ({ thing, self }) => {
+    implement: ({ thing, self, workspace, caller }) => {
       const store = self.get(Store, {});
       return {
         data: () =>
@@ -85,7 +86,29 @@ export default defineFacet((host) => {
         loadNotes: (input, ctx) =>
           store.loadNotes({ book: thing, ...input }, ctx),
         merge: (input, ctx) => store.merge({ book: thing, ...input }, ctx),
-        change: (input, ctx) => store.edit({ book: thing, ...input }, ctx),
+        change: async (input, ctx) => {
+          // Resolve once, at consent time. Persist the exact pin, never a wildcard.
+          if (input.key === "memory.telegram" && input.text === "current") {
+            const [, person, session] = input.source.split(":");
+            if (
+              caller.kind !== "agent" ||
+              String(caller.session) !== session ||
+              workspace !== session ||
+              input.source !== "bridge:" + person + ":" + session
+            )
+              return "unavailable";
+            const matches: string[] = [];
+            channel("forge.telegram.memory.v1").publish({
+              session,
+              person,
+              matches,
+            });
+            if (matches.length !== 1 || !/^\d{4,16}:\d{1,16}$/.test(matches[0]))
+              return "unavailable";
+            input = { ...input, text: matches[0] };
+          }
+          return store.edit({ book: thing, ...input }, ctx);
+        },
       };
     },
     deleted: async (thing, ctx) => {

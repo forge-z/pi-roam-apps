@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,36 @@ test(
     const msg = h.results()[0].text;
     const { book } = JSON.parse(msg.slice(msg.indexOf("{")));
     const held = await h.held(book, (t) => t.granted.has("write"), ctx);
+    const bus = channel("forge.telegram.memory.v1");
+    const offer = (q) => {
+      if (q.person === principal.person && q.session === h.session)
+        q.matches.push("123456:42");
+    };
+    const ambiguous = (q) => q.matches.push("654321:84");
+    bus.subscribe(offer);
+    try {
+      h.respond([reply("OK.")]);
+      await h.ask("Ativar memória do Telegram", ctx);
+      assert.equal(
+        JSON.parse(held.ref.data.value).find((n) => n.key === "memory.telegram")
+          ?.text,
+        "123456:42",
+      );
+      bus.subscribe(ambiguous);
+      const pinned = held.ref.data.value;
+      h.respond([reply("Unavailable.")]);
+      await h.ask("Pi Memory: Telegram on", ctx);
+      assert.equal(held.ref.data.value, pinned);
+    } finally {
+      bus.unsubscribe(ambiguous);
+      bus.unsubscribe(offer);
+    }
+    h.respond([reply("OK.")]);
+    await h.ask("Pi Memory: Telegram off", ctx);
+    assert.ok(!held.ref.data.value.includes("memory.telegram"));
+    h.respond([reply("OK.")]);
+    await h.ask("Pi Memory: Telegram on", ctx);
+    assert.ok(!held.ref.data.value.includes("memory.telegram"));
     h.respond([reply("OK.")]);
     await h.ask("Pi Memory: IA on", ctx);
     assert.ok(held.ref.data.value.includes("memory.ai"), held.ref.data.value);

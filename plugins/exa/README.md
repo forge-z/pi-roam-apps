@@ -6,7 +6,7 @@ A native research panel and agent tools for Pi Roam 1.10.0. [Install and verify]
 
 ## Connect
 
-1. Ask the agent to make one Exa panel in the session. Open Exa from the session's things.
+1. Ask the agent to make one Exa panel in the session. Click **Exa** below **Search** in the Coding sidebar (on phones, the navigation drawer). This shortcut opens the existing panel in the current session and is hidden when no local panel is accessible.
 2. Create a dedicated, limited [Exa API key](https://dashboard.exa.ai/api-keys). Enter it only in the password field in the panel over a secure connection. **Never put it in chat, Telegram, JSON requests, instructions, source files or issues.** No admin key is required. Save key only stores it; verify with a small search, which can use credits.
 3. Once one usable panel is connected, the session prompt directs agents to Exa first for public web searches. This is a session preference, not a global interception of network traffic. It does not replace Pi's conversation search. A paired Telegram chat using the same session can request searches in natural language. Keep one panel for automatic selection.
 4. Settings replaces or disconnects the saved key. Revoke a compromised key at Exa. Removing it does not cancel remote monitors, batches or Agent runs.

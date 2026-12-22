@@ -1,7 +1,15 @@
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+  CodingRailSections,
+  type RailModel,
+} from "@earendil-works/pi-roam/v1/web/coding";
+import { exa } from "./plugin.ts";
 import { useRef, useState } from "react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   SearchIcon,
+  usePageView,
   thingPage,
   type ThingViewProps,
   useAction,
@@ -23,8 +31,52 @@ export default defineFacet((_, self) => {
       },
     ],
   });
+  self.contribute(CodingRailSections, [
+    { slot: "header", part: exa.id("shortcut"), order: 3, component: Shortcut },
+  ]);
   self.contribute(Translations, labels.translations);
 });
+function Shortcut({ model }: { model: RailModel }) {
+  const page = usePageView();
+  if (page.kind !== "app" || page.path.at(-1)?.kind !== SessionWorkspace.name)
+    return null;
+  return (
+    <SessionShortcut model={model} path={page.path.map((p) => p.workspace)} />
+  );
+}
+function SessionShortcut({
+  model,
+  path,
+}: {
+  model: RailModel;
+  path: Parameters<RailModel["sessionThings"]>[1];
+}) {
+  const session = path.at(-1)!;
+  const level = model.sessionThings(
+    session,
+    path,
+    model.source.useThings(session),
+    model.source.useGrouping(),
+  );
+  if (level.kind !== "ready") return null;
+  const panels = level.content.filter(
+    (row) => row.thingKind === Panel.name && row.letIn && !row.hidden,
+  );
+  return panels.map((row) => (
+    <ButtonLink
+      key={row.thing}
+      hierarchy="tertiary"
+      iconStart={
+        <span aria-hidden="true" className={styles.logo}>
+          ✳
+        </span>
+      }
+      href={model.linkOf(row)}
+    >
+      {panels.length === 1 ? "Exa" : row.name}
+    </ButtonLink>
+  ));
+}
 type Props = ThingViewProps<typeof Panel, ["connected"]>;
 function Page(props: Props) {
   return <Workbench key={props.thing} {...props} />;

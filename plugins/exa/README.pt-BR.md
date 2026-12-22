@@ -6,7 +6,7 @@ Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e ver
 
 ## Conectar
 
-1. Peça ao agente para criar um único painel Exa na sessão. Abra Exa na lista de itens da sessão.
+1. Peça ao agente para criar um único painel Exa na sessão. Clique em **Exa** abaixo de **Search** na barra lateral do Coding (no celular, no menu lateral). O atalho abre o painel existente da sessão atual e só aparece quando há um painel local acessível.
 2. Crie uma [chave dedicada da Exa](https://dashboard.exa.ai/api-keys) com limites. Insira-a apenas no campo de senha do painel em uma conexão segura. **Nunca envie a chave pelo chat, Telegram, JSON, instruções ou repositório.** Não use chave administrativa. **Save key** salva no cofre; faça uma busca pequena para validar. A consulta pode consumir créditos.
 3. Com um único painel utilizável conectado, as instruções da sessão orientam o agente a pesquisar a web pública primeiro na Exa. Não há interceptação global de rede nem alteração da pesquisa de conversas do Pi. O Telegram vinculado à mesma sessão pode pedir buscas em linguagem natural.
 4. Em **Settings**, troque ou desconecte a chave. Revogue uma chave comprometida diretamente na Exa. Desconectar não interrompe tarefas e monitores remotos.

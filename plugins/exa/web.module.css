@@ -35,7 +35,10 @@
   letter-spacing: -1px;
 }
 .logo {
-  color: #6286ff;
+  color: #1919e6;
+  color: light-dark(#1919e6, #9696ff);
+  vertical-align: -0.12em;
+  flex-shrink: 0;
 }
 .root nav {
   justify-content: flex-start;

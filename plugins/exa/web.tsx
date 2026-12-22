@@ -8,7 +8,6 @@ import { exa } from "./plugin.ts";
 import { useRef, useState } from "react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
-  SearchIcon,
   usePageView,
   thingPage,
   type ThingViewProps,
@@ -17,10 +16,29 @@ import {
 import { Panel, labels, view } from "./contract.ts";
 import { operations, template } from "./catalog.ts";
 import styles from "./web.module.css";
+// One transparent mark for the sidebar, tab and workbench header.
+function ExaLogo() {
+  return (
+    <svg
+      className={styles.logo}
+      width="1em"
+      height="1em"
+      viewBox="15 13 288 288"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M140 20H178L303 217 292 250 167 294H151L26 250 15 217Z M139 70 146 72V177L62 205 58 200Z M179 70 260 200 256 205 172 177V72Z M156 200H162L247 230V237L159 268 71 237V230Z"
+      />
+    </svg>
+  );
+}
 export default defineFacet((_, self) => {
   thingPage(self, Panel, {
     title: labels.message("name"),
-    icon: SearchIcon,
+    icon: ExaLogo,
     views: [
       {
         id: view,
@@ -66,11 +84,7 @@ function SessionShortcut({
     <ButtonLink
       key={row.thing}
       hierarchy="tertiary"
-      iconStart={
-        <span aria-hidden="true" className={styles.logo}>
-          ✳
-        </span>
-      }
+      iconStart={<ExaLogo />}
       href={model.linkOf(row)}
     >
       {panels.length === 1 ? "Exa" : row.name}
@@ -324,7 +338,7 @@ function Workbench({ held }: Props) {
       <div className={styles.shell}>
         <header>
           <strong>
-            <span className={styles.logo}>✳</span> Exa
+            <ExaLogo /> Exa
           </strong>
           {connected ? (
             <button

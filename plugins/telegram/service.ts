@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { reminders } from "./agenda.ts";
 import { checkOptions, resolveBindings } from "./options.ts";
 import { cleanup } from "./media.ts";
@@ -91,6 +92,23 @@ export async function journal(dir: string, c: BridgeConfig) {
   }
   return { save, read };
 }
+// Only the verified listener can answer. Never put a bot token on the bus.
+const pairing = channel("forge.telegram.memory.v1");
+export function offerPairing(cfg: BridgeConfig, verified: () => boolean) {
+  const answer = (message: unknown) => {
+    const q = message as { session: string; person: string; matches: string[] };
+    if (
+      cfg.memory &&
+      verified() &&
+      q?.session === cfg.session &&
+      q.person === cfg.person &&
+      Array.isArray(q.matches)
+    )
+      q.matches.push(cfg.token.split(":")[0] + ":" + cfg.user);
+  };
+  pairing.subscribe(answer);
+  return () => pairing.unsubscribe(answer);
+}
 async function listen(
   dir: string,
   cfg: BridgeConfig,
@@ -104,6 +122,7 @@ async function listen(
   const store = await journal(dir, cfg);
   let ready = false,
     failures = 0;
+  const withdraw = offerPairing(cfg, () => ready && !signal.aborted);
   const timerStop = new AbortController();
   let timer: Promise<void> | undefined;
   try {
@@ -166,6 +185,7 @@ async function listen(
       }
     }
   } finally {
+    withdraw();
     timerStop.abort();
     await timer;
   }

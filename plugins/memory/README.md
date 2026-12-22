@@ -98,4 +98,4 @@ With local mode on, send a standalone message: **Remember that the dashboard use
 
 Ask **Where did we leave off?** or **Onde paramos?** to bring up to three of your latest saved episodes into the request, newest first, within the usual context budget. Ask a specific question for ranked search. Episodes are separate from the transcript and are not a complete record of work.
 
-The same local rules work for individual texts from the explicitly linked Telegram account. Type `/memory` privately on the configured bot for the line to send in the Pi Roam web chat. The bot cannot grant itself access. Unlinking stops automatic recall from Telegram; it does not erase the book.
+The same local rules work for individual texts from the explicitly linked Telegram account. Send `Pi Memory: Telegram on` as a standalone message directly in this Pi Roam web chat. Exactly one verified, memory-enabled listener must match the person and session. The stored link pins the resolved bot and account, not future replacements. Use `Pi Memory: Telegram off` here to unlink. The bot cannot grant itself access. Unlinking stops automatic recall from Telegram; it does not erase the book.

@@ -1,10 +1,11 @@
+import { channel } from "node:diagnostics_channel";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, readFile, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { step } from "./bridge.ts";
-import { journal, validate } from "./service.ts";
+import { journal, validate, offerPairing } from "./service.ts";
 import { transport, split } from "./transport.ts";
 const cfg = {
   token: "123456:" + "x".repeat(35),
@@ -270,4 +271,29 @@ test("batch only adjacent authorized short messages and pin the batch across ret
     assert.equal(sent[0].length, 3);
     assert.equal(state.offset, 103);
   }
+});
+
+test("only a live verified memory-enabled listener offers its own session and person", () => {
+  let verified = false;
+  const request = (session = cfg.session, person = cfg.person) => {
+    const matches = [];
+    channel("forge.telegram.memory.v1").publish({ session, person, matches });
+    return matches;
+  };
+  const stop = offerPairing({ ...cfg, memory: true }, () => verified);
+  const disabled = offerPairing(cfg, () => true);
+  try {
+    assert.deepEqual(request(), []);
+    verified = true;
+    assert.deepEqual(request("other"), []);
+    assert.deepEqual(request(cfg.session, "other"), []);
+    assert.deepEqual(request(), ["123456:42"]);
+    verified = false;
+    assert.deepEqual(request(), []);
+  } finally {
+    stop();
+    disabled();
+  }
+  verified = true;
+  assert.deepEqual(request(), []);
 });

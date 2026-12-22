@@ -203,6 +203,9 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
     );
   }
   const pin = "Pi Memory: Telegram on 123456 42";
+  await send(bot, "Ativar memória do Telegram");
+  await send(bot, "Pi Memory: Telegram on");
+  await send(who, "Como ativar memória do Telegram?");
   await send(bot, pin);
   await send(bot, "Prefiro inglês");
   assert.doesNotMatch(ref.data.value, /English|memory.telegram/);
@@ -233,6 +236,7 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
   );
   await send(bot, "Pi Memory: episode forbidden");
   assert.doesNotMatch(ref.data.value, /forbidden/);
+  await send(bot, "Desativar memória do Telegram");
   await send(bot, "Pi Memory: Telegram off");
   assert.match(ref.data.value, /memory.telegram/);
   await send(who, "Pi Memory: Telegram off");

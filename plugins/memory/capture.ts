@@ -83,34 +83,62 @@ export function capture(
             (t) => withTicks(t.ref, "write") === ref,
           );
           if (!ownerBook) return;
+          const content = last.content;
+          const append = (block: string) => {
+            return {
+              messages: [
+                ...messages.slice(0, -1),
+                {
+                  ...last,
+                  content: [...content, { type: "text" as const, text: block }],
+                },
+              ],
+            };
+          };
           const pin = parse(data).find((n) => n.key === "memory.telegram");
           const pinSource = "bridge:" + person + ":" + ownerBook.workspace;
+          const link =
+            /^(?:pi memory: telegram (on|off)|(?:ativar|desativar) mem[óo]ria do telegram)[.!]?$/iu.exec(
+              input.trim(),
+            );
           if (peer) {
             if (
               pin?.source !== pinSource ||
               pin.text !== peer[1] + ":" + peer[3] ||
+              link ||
               /^pi memory:/i.test(input.trim())
             )
               return;
           } else {
-            const link =
-              /^pi memory: telegram (?:on (\d{4,16}) (\d{1,16})|off)$/i.exec(
+            const explicit =
+              /^pi memory: telegram on (\d{4,16}) (\d{1,16})$/i.exec(
                 input.trim(),
               );
-            if (link) {
-              if (!link[1] && !pin) return;
-              await ref.change(
+            if (link || explicit) {
+              const off =
+                link?.[1]?.toLowerCase() === "off" ||
+                /^desativar/i.test(input.trim());
+              if (pin && pin.source !== pinSource) return;
+              if (off && !pin)
+                return append("[Pi Memory: Telegram already disconnected.]");
+              const result = await ref.change(
                 {
                   key: "memory.telegram",
                   expected: pin?.revision ?? "",
                   source: pinSource,
-                  text: link[1] ? link[1] + ":" + link[2] : "",
+                  text: off
+                    ? ""
+                    : explicit
+                      ? explicit[1] + ":" + explicit[2]
+                      : "current",
                   date: new Date().toISOString(),
                   revision: crypto.randomUUID(),
                 },
                 ctx,
               );
-              return;
+              return append(
+                `[Pi Memory: Telegram ${off ? "disconnect" : "link"} result: ${result}.]`,
+              );
             }
           }
           const project = projectContext(
@@ -161,18 +189,6 @@ export function capture(
             );
             return;
           }
-          const content = last.content;
-          const append = (block: string) => {
-            return {
-              messages: [
-                ...messages.slice(0, -1),
-                {
-                  ...last,
-                  content: [...content, { type: "text" as const, text: block }],
-                },
-              ],
-            };
-          };
           const id = Number(record.id);
           const requested = saveRequest(input);
           const receipt = (status: string) =>

@@ -1,0 +1,10 @@
+---
+name: install-token-speed
+description: Add output speed beside the Pi Roam composer cost.
+---
+
+# Install Token Speed
+
+1. Verify Pi Roam 1.10.0 with pi.transcript enabled and no other ComposerFooterView replacement. Review just this plugin directory.
+2. Run `node --test *.test.mjs` with the supported Node version. With permission, install this folder alone via plugin controls. Ask before restarting.
+3. Verify forge.token-speed is loaded, check page errors and look for tok/s after a completed model request. Do not send paid test requests without approval. Disable the plugin to return to the native footer.

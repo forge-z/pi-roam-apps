@@ -10,7 +10,7 @@ Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um
 
 Para compartilhar memórias de um projeto, crie o caderno no workspace do projeto e use o mesmo caderno nas outras sessões autorizadas. O caminho da pasta não define o escopo. Não há fusão automática entre cadernos.
 
-Use `make` para criar, `remember` para salvar ou corrigir, `recall` para buscar e `forget` para excluir. A interface mostra as notas; o agente faz as alterações. Cada caderno comporta 100 notas de até 500 caracteres. Em caso de conflito de revisão, releia antes de corrigir. [Referência das ferramentas](README.md#agent-tools).
+Use `make` para criar, `remember` para salvar ou corrigir, `recall` para buscar e `forget` para excluir. A interface permite editar notas manuais e consultar o histórico. Cada caderno comporta 100 notas de até 500 caracteres. Em caso de conflito de revisão, releia antes de corrigir. [Referência das ferramentas](README.md#agent-tools).
 
 Todos os leitores do caderno veem todas as notas. Editores podem alterá-las. Uma sessão compartilhada não é privada por pessoa. Não salve segredos: o filtro é parcial. A origem é declarada e não verificada. Apagar uma nota não apaga conversas nem backups.
 
@@ -61,3 +61,9 @@ A frequência é a de termos na chave e no texto, não a de acesso. A data da ú
 - `audit` sugere pares com redação semelhante ou possível contradição e lista notas manuais sem edição há 90 dias. São indícios, não certezas. O mesmo deslocamento pagina as duas listas, dez itens de cada vez (`total` e `staleTotal`). Nada é apagado ou mesclado automaticamente.
 - Para revisão opcional, configure `memory.review` como `weekly:<id da pessoa>` no caderno automático local. Após sete dias, a próxima mensagem comum elegível inclui as contagens não nulas no contexto do modelo, sem chamada extra. Não é uma notificação agendada. Apague essa configuração para parar.
 - **Privacidade:** cada nota manual mantém até cinco versões anteriores no próprio caderno, visíveis a todos os leitores atuais e futuros. A busca normal não inclui esse histórico. Não há recuperação retroativa nem histórico das chaves reservadas. Use `history` e, após confirmação, `restore` com `book`, `key`, revisão atual (`expected`) e revisão anterior (`previous`). A restauração grava texto e origem como nova revisão se forem diferentes. `forget` remove a nota e o histórico do caderno. A mesclagem mantém o histórico da chave preservada e descarta a outra chave com todas as versões. Exclusões não podem ser desfeitas. Backups e conversas são independentes.
+
+## Interface do caderno (1.0)
+
+Abra o caderno no Pi Roam para pesquisar, revisar sugestões, consultar o histórico ou baixar as notas manuais em JSON. Editores podem criar e editar notas manuais, restaurar versões, excluir notas, ativar ou remover a captura local e a revisão semanal e colar JSON para importar. A escolha do modelo continua exigindo um comando direto no chat da sessão; a tela mostra a configuração e o comando. Reativar a captura pode retomar a IA e os vínculos de projeto anteriores. Use somente em sessões de confiança.
+
+Formato: `{"version":1,"notes":[{"key":"demo.nota","text":"Exemplo"}]}`. Todas as chaves devem ser novas. Um item inválido cancela o lote. Limites: 100 mil caracteres e 100 notas contando as existentes. O arquivo não é um backup completo: contém apenas chaves e textos manuais atuais, sem histórico, origem ou configurações. O JSON não é criptografado. Importe apenas dados confiáveis. Em caso de conflito, confira a revisão atual antes de editar outra vez.

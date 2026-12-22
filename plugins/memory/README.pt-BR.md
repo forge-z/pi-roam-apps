@@ -71,3 +71,11 @@ Formato: `{"version":1,"notes":[{"key":"demo.nota","text":"Exemplo"}]}`. Todas a
 ## Telegram opcional (1.1)
 
 Veja [Pi Telegram 0.7](../telegram/README.pt-BR.md). É preciso ativar a opção no bot e autorizar diretamente no Pi Roam. Apenas textos individuais originais acionam regras de preferência e recuperação local. Sem revisão por IA ou recuperação automática do projeto para mensagens do plugin. Quem controla a conta vinculada pode interagir com o agente.
+
+## Retomar uma conversa
+
+Com a memória local ativa, envie uma mensagem isolada: **Guarde que o painel usa um único chat.** ou **Guarde na memória: o painel usa um único chat.** O trecho depois do pedido vira um episódio da sessão, não uma instrução. O agente recebe o resultado da gravação. Repetições idênticas da mesma pessoa não ocupam outras vagas. Se o caderno estiver cheio, nada é removido. Use uma frase de 15 a 220 caracteres depois do prefixo, sem segredos. Os filtros são conservadores. Não há revisão extra por IA, dedução de decisões a partir de conversas comuns nem leitura retroativa do histórico.
+
+Pergunte **Onde paramos?** ou **O que decidimos?** para incluir até três dos seus episódios mais recentes no contexto, do mais novo ao mais antigo, dentro do limite habitual. Perguntas específicas usam busca por relevância. Os episódios ficam separados do histórico e não são um relatório completo das tarefas.
+
+As mesmas regras locais valem para textos individuais da conta vinculada do Telegram. Digite `/memory` no privado do bot configurado para obter a linha que precisa enviar no chat web do Pi Roam. O bot não pode conceder acesso a si mesmo. Desvincular interrompe a recuperação automática pelo Telegram sem apagar o caderno.

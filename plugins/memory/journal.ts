@@ -9,8 +9,15 @@ export function journal(
   const match = /^pi memory: (?:episode|episódio|episodio) (.+)$/iu.exec(
     input.trim(),
   );
-  if (!match || !Number.isSafeInteger(id) || id < 1) return;
-  const text = match[1].trim();
+  if (match) return episode(match[1].trim(), person, id, data);
+}
+export function episode(
+  text: string,
+  person: string,
+  id: number,
+  data: string,
+) {
+  if (!Number.isSafeInteger(id) || id < 1) return;
   if (!text || text.length > 500) return;
   const key = `episode.${id}`;
   if (parse(data).some((n) => n.key === key)) return;

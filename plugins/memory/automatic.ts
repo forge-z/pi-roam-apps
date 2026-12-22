@@ -157,6 +157,25 @@ export function rank(notes: Note[], person: string, input: string) {
         n.source.startsWith(`entry:${person}:`)) &&
       (!n.key.startsWith("auto.") || n.source.startsWith(`auto:${person}:`)),
   );
+  // Books keep newest changes first. A generic resume question has no topic keywords.
+  const resume =
+    /^(?:onde paramos|vamos retomar|o que decidimos|where did we leave off|what did we decide)[?.!]?$/u.test(
+      fold(input.trim()),
+    );
+  if (resume) {
+    const recent = visible
+      .filter((n) => n.key.startsWith("episode."))
+      .slice(0, 3);
+    if (recent.length)
+      return [
+        ...recent,
+        ...visible.filter((n) =>
+          ["auto.language", "auto.style"].includes(n.key),
+        ),
+      ]
+        .slice(0, 4)
+        .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
+  }
   return search(visible, input.slice(0, 1800), (key, query) => {
     const aliases = Object.hasOwn(subjects, key) ? subjects[key] : [];
     return (

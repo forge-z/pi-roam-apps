@@ -1,3 +1,6 @@
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { levelsFor } from "./models.ts";
+import type { Reference } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   type Host,
@@ -28,7 +31,12 @@ export function adapter(
     person = cfg.person as PersonId;
   const callerKey = callerKeyOf({ kind: "person", person });
   async function access<T>(
-    fn: (root: Ctx<PiRoamPrincipal>, main: ConversationKey) => Promise<T>,
+    fn: (
+      root: Ctx<PiRoamPrincipal>,
+      main: ConversationKey,
+      agent: Reference<typeof AgentKind.contract>,
+      canConfigure: boolean,
+    ) => Promise<T>,
   ) {
     return host.root(async (root) => {
       const link = await root.get(SessionAccess, { session, callerKey });
@@ -41,10 +49,83 @@ export function adapter(
       });
       const main = await until(agent.main, (v) => v !== undefined, root);
       if (!main) throw Error("Session not ready");
-      return fn(root, main);
+      return fn(root, main, agent, rights.ticks.includes("configure"));
     }, context);
   }
   return {
+    models: (pick) =>
+      access(async (root, main, agent, configure) => {
+        if (!configure || !agent.setModel)
+          return "Configure permission required.";
+        const catalog = await root.get(SessionModels, {
+          workspace: session,
+          agents: "own",
+        });
+        await until(catalog.complete, (v) => v === true, root);
+        if (!catalog.list || !catalog.definition)
+          return "Model catalog unavailable.";
+        const rows = await catalog.list({}, root);
+        const current = await until(agent.model, (v) => v !== undefined, root);
+        const version = JSON.stringify([main, current]);
+        if (pick && pick.expected !== version)
+          return "Session changed. Reopen the picker.";
+        const target = pick ?? current;
+        const group = rows.find((g) => g.provider === target?.provider);
+        const entry = group?.models.find((m) => m.model === target?.model);
+        const providers = rows
+          .filter((g) => g.models.length)
+          .map((g) => ({
+            id: g.provider,
+            name: g.name || g.providerName,
+            models: g.models.map((m) => ({
+              id: m.model,
+              name: m.name || m.model,
+            })),
+          }));
+        if (!group || !entry)
+          return pick
+            ? "Model no longer available."
+            : { current, version, providers, levels: [] };
+        const key = { provider: group.provider, model: entry.model };
+        const definition = (await catalog.definition(key, root)) as Parameters<
+          typeof levelsFor
+        >[0];
+        const levels = [...levelsFor(definition)];
+        if (!pick) return { current, version, levels, providers };
+        if (
+          pick.effort !== undefined &&
+          (current?.provider !== key.provider ||
+            current?.model !== key.model ||
+            !levels.some((l) => l === pick.effort))
+        )
+          return "Unsupported thinking level.";
+        const thinking =
+          levels.find((l) => l === (pick.effort ?? current?.thinking)) ??
+          levels[0];
+        if (!thinking) return "Model unavailable.";
+        const model = { ...key, thinking };
+        if (
+          (await until(agent.main, (v) => v !== undefined, root)) !== main ||
+          JSON.stringify(
+            await until(agent.model, (v) => v !== undefined, root),
+          ) !== JSON.stringify(current)
+        )
+          return "Session changed. Reopen the picker.";
+        const link = await root.get(SessionAccess, { session, callerKey });
+        if (
+          !(
+            await until(link.answer, (v) => v !== undefined, root)
+          )?.ticks.includes("configure")
+        )
+          return "Configure permission required.";
+        await agent.setModel({ conversation: main, model }, root);
+        return {
+          current: model,
+          version: JSON.stringify([main, model]),
+          levels,
+          providers,
+        };
+      }),
     main: () => access(async (_, main) => main),
     send: ({ conversation, id, text, tag }) =>
       access(async (root, main) => {

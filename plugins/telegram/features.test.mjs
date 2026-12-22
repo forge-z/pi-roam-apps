@@ -249,3 +249,73 @@ test("essential menu edits one message, expires, rejects replay, and closes", as
   assert.match(h.sent.at(-1)[0], /expired/);
   assert.equal(h.inputs.length, 0);
 });
+test("model picker pages and thinking buttons select only through fresh authenticated callbacks", async () => {
+  const h = setup();
+  let version = 0;
+  const models = Array.from({ length: 10 }, (_, i) => ({
+    name: "Name " + i,
+    id: "model|" + i,
+  }));
+  let current = { provider: "p", model: "model|0", thinking: "low" };
+  const picks = [];
+  const pi = {
+    models: async (pick) => {
+      if (pick) {
+        assert.equal(pick.expected, String(version++));
+        picks.push(pick);
+        current = {
+          provider: pick.provider,
+          model: pick.model,
+          thinking: pick.effort ?? current.thinking,
+        };
+      }
+      return {
+        providers: [{ id: "p", name: "Provider", models }],
+        levels: ["low", "high"],
+        version: String(version),
+        current,
+      };
+    },
+  };
+  let n = 0;
+  const send = async (text, from = msg.from) => {
+    const data = text.startsWith("/")
+      ? undefined
+      : h.sent
+          .at(-1)[1]
+          .flat()
+          .find((x) => x.text === text).callback_data;
+    if (data) assert.ok(data.length < 64 && !data.includes("model|"));
+    const update = {
+      update_id: ++n,
+      ...(data
+        ? { callback_query: { id: "callback", from, message: msg, data } }
+        : { message: { ...msg, text } }),
+    };
+    h.api.next = async () => update;
+    await step(cfg, { offset: n, since: 1 }, async () => {}, h.api, pi);
+  };
+  await send("/menu");
+  await send("Model");
+  assert.equal(h.sent.at(-1)[1][0][0].text, "✓ Name 0");
+  await send("Next →");
+  await send("Name 9", { ...msg.from, id: 88 });
+  assert.equal(picks.length, 0);
+  await send("Name 9");
+  assert.equal(current.model, "model|9");
+  await send("Thinking");
+  await send("high");
+  assert.equal(current.thinking, "high");
+  assert.equal(picks.length, 2);
+});
+test("effort respects provider exclusions and explicit extended levels", async () => {
+  const { levelsFor } = await import("./models.ts");
+  assert.deepEqual(levelsFor({ reasoning: false }), ["off"]);
+  assert.deepEqual(
+    levelsFor({
+      reasoning: true,
+      thinkingLevelMap: { minimal: null, off: null, xhigh: "extra" },
+    }),
+    ["low", "medium", "high", "xhigh"],
+  );
+});

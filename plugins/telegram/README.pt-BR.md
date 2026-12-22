@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.9.0
+# Pi Telegram 0.10.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -51,3 +51,5 @@ Campos opcionais em cada vínculo privado:
 - No lugar de `token`, use `"secret":"pi_telegram_main"` e monte o token em `/run/secrets/pi_telegram_main` somente para leitura. O nome começa com `pi_telegram_` e aceita letras, dígitos, hífen e sublinhado. O token fica fora da configuração persistente, mas processos com o mesmo acesso podem lê-lo. Sem migração automática. O assistente de configuração ainda cria vínculos com token no arquivo. Configuração inválida ou segredo ausente pausa todos os bots.
 
 Por padrão, só `/menu` aparece no chat privado vinculado. A opção `"menu":"complete"` exibe os atalhos. Os botões em inglês atualizam a mesma mensagem. Apenas o último painel funciona e expira após 15 minutos de inatividade ou recarga. Tools → Crons (com Pi Scheduler) gerencia lembretes; peça ao modelo para criar ou editar em conversa. Tools → Notifications controla o som. Close remove o menu, não a conversa.
+
+**Model e Thinking** ficam no topo de `/menu`. Escolha um provedor (se houver vários) e o modelo. Thinking mostra os esforços suportados. Um toque altera a conversa principal e o padrão da sessão, inclusive na web. A cobrança pode mudar conforme o provedor. Exige Configure, além de Read e Send. Reabra o seletor se a conversa ou a escolha mudar. `/model` e `/thinking` também funcionam. Os botões não contêm credenciais do provedor.

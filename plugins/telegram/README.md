@@ -1,6 +1,6 @@
 English · [Português](README.pt-BR.md)
 
-# Pi Telegram 0.1.0
+# Pi Telegram 0.2.0
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text only, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
@@ -36,3 +36,9 @@ For authorized turns the bot sends `typing` immediately and every four seconds w
 For ordinary acknowledgements (`ok`, `entendi`, `beleza`) or a single emoji the bridge tries one native reaction on the triggering message. A standalone emoji on the first line can accompany a longer text reply. Questions and common requests for literal output stay text. A failed reaction falls back to the original text. This is a delivery rule, not Fio's separate MCP tool.
 
 Where the Bot API delivers `message_reaction` updates, an added emoji from the paired user on a recent bot reply may start a new turn. The bridge remembers only the latest 512 reply targets and 160-character excerpts in RAM per binding. It ignores unknown messages, removals, other senders and previous conversations. Telegram may restrict incoming reaction updates; private-chat delivery is not guaranteed.
+
+## Conversation delivery (0.2)
+
+Replies reference the incoming message when possible. If the message is gone, Telegram can deliver without the quote. Short answers use native bold, inline code and fenced code entities, not arbitrary HTML. Responses over 4,000 UTF-16 units stay literal and split safely. Telegram formatting rejection (400) falls back to literal text.
+
+One polling response can combine up to four adjacent authorized texts (512 characters each, within two seconds of the first). No artificial wait: separately polled messages remain separate. Commands, replies, reactions and mismatched senders or topics break a batch. The reply references the last message. Checkpoints pin the batch boundary without storing text. Only final correlated answers are sent. No session-wide stop or live drafts.

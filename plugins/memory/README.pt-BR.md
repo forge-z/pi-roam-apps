@@ -2,7 +2,7 @@
 
 # Pi Memory
 
-Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um workspace. As notas ficam em uma tabela do plugin no Pi Roam, separadas do histórico. A captura automática é opcional e vem desligada. Não há chamadas a modelos em segundo plano ou serviço externo obrigatório.
+Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um workspace. As notas ficam em uma tabela do plugin no Pi Roam, separadas do histórico. A captura automática é opcional e vem desligada. As regras locais não exigem outra chamada de IA. A revisão por IA é opcional e vem desligada.
 
 [Instalar e verificar](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
 
@@ -21,3 +21,23 @@ Ative apenas com consentimento em um caderno local de uma sessão privada. A not
 Só novas mensagens diretas simples da pessoa configurada são analisadas. O vocabulário é limitado: por exemplo, “Prefiro respostas curtas e diretas.” ou “Meu editor é Neovim”. Uma nova preferência reconhecida corrige a anterior da mesma categoria. Até quatro trechos relevantes de 220 caracteres podem ser enviados ao modelo, inclusive de notas manuais. Não há leitura retroativa nem resumo externo.
 
 Correções como “Corrigindo: agora uso Neovim como meu editor.” atualizam a mesma categoria. O reconhecimento de assunto recupera, por exemplo, `os: Linux` para “Qual meu sistema operacional?”. São regras locais, não uma revisão por IA.
+
+## Revisão opcional por IA (0.3.0)
+
+Com `memory.auto` ativo em um único caderno local, envie uma mensagem isolada no chat do Pi Roam:
+
+- `Pi Memory: IA on` fixa o modelo atual. `Pi Memory: IA on PROVEDOR MODELO` fixa um modelo já carregado, listado pela ferramenta `models`. Uma escolha inválida não altera a anterior. Confira a nota `memory.ai` com `recall`.
+- `Pi Memory: IA off` desativa a revisão, sem desligar as regras locais ou apagar os fatos. Remover `memory.auto` pausa os dois modos. Remova também `memory.ai` se não quiser retomar a IA ao reativar as regras.
+
+Depois da resposta, pode haver **uma chamada extra paga** por turno elegível. O provedor recebe a frase inteira, não a conversa nem as notas antigas. O limite é de 256 tokens de saída e oito segundos. Filtros não identificam todos os dados sensíveis. Não envie segredos. Use apenas em sessões privadas com pessoas e provedores de confiança.
+
+A IA classifica uma afirmação de 15 a 220 caracteres ou a descarta. Só a frase original pode ser gravada. Uma nova afirmação aceita substitui o fato automático da mesma pessoa e categoria, sem alterar notas manuais. Projetos diferentes na mesma sessão podem se confundir. Confira e apague notas incorretas. Não há varredura retroativa. Entradas de plugins (incluindo Telegram), perguntas com interrogação, múltiplas entradas, anexos, turnos longos e preferências já reconhecidas localmente não exigem revisão.
+
+## Episódios, revisão, busca e procedimentos (0.4–0.7)
+
+Envie os comandos em mensagens isoladas no Pi Roam com `memory.auto` ativo. Não é preciso ativar a IA. Confira com `recall`: mensagens inválidas ou cadernos cheios podem não gerar aviso.
+
+- **0.4** `Pi Memory: episódio Migramos o ambiente de testes para PostgreSQL.` salva a descrição com data, autor e ID da entrada confirmada pelo Pi Durable. Não copia o histórico. Cada episódio ocupa uma vaga.
+- **0.5** `audit` sugere pares de notas manuais repetidas ou com o mesmo prefixo `tema:` ou `tema=`. Confira as revisões e confirme as duas chaves e o texto antes de usar `merge`. A operação reescreve `keep` e apaga `drop` na mesma transação. As chaves substituem as origens anteriores. Não há desfazer. A confirmação é uma orientação ao agente, não um diálogo obrigatório.
+- **0.6** `recall` com `related: 1` acrescenta resultados relacionados após os literais. A recuperação automática também usa similaridade de cosseno em um vocabulário técnico local português/inglês. Não usa embeddings nem entende qualquer assunto.
+- **0.7** `Pi Memory: procedimento deploy rodar testes -> publicar -> verificar` registra um roteiro. Use um nome curto sem acentos e de 2 a 6 passos (90 caracteres por passo, 220 no total formatado). Repita para atualizar. Roteiros são lembretes, não permissões para executar ações.

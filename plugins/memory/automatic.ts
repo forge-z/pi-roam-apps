@@ -1,3 +1,4 @@
+import { concepts, similarity } from "./concepts.ts";
 import { parse, type Note } from "./core.ts";
 
 // A local, finite vocabulary: never copy arbitrary message text into automatic notes.
@@ -176,9 +177,13 @@ const subjects: Record<string, readonly string[]> = {
 export function relevant(data: string, person: string, input: string) {
   if (!enabled(data, person)) return [];
   const query = words(input.slice(0, 1800));
+  const vector = concepts(input.slice(0, 1800));
   function score(n: Note) {
     if (
       n.key === AUTO ||
+      ((n.key.startsWith("episode.") || n.key.startsWith("procedure.")) &&
+        !n.source.startsWith(`entry:${person}:`)) ||
+      n.key === "memory.ai" ||
       (n.key.startsWith("auto.") && !n.source.startsWith(`auto:${person}:`))
     )
       return 0;
@@ -195,7 +200,7 @@ export function relevant(data: string, person: string, input: string) {
       )
         points++;
     }
-    return points;
+    return points + similarity(vector, n.key + " " + n.text);
   }
   return parse(data)
     .map((n) => ({ n, points: score(n) }))

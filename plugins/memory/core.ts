@@ -1,3 +1,4 @@
+import { concepts, similarity } from "./concepts.ts";
 export type Note = {
   key: string;
   text: string;
@@ -45,11 +46,28 @@ export function update(data: string, input: Note & { expected: string }) {
     data: JSON.stringify([{ key, text, source, revision, date }, ...rest]),
   };
 }
-export function recall(data: string, query: string, offset = 0) {
+export function recall(
+  data: string,
+  query: string,
+  offset = 0,
+  semantic = false,
+) {
   const words = fold(query).split(/\s+/).filter(Boolean);
+  const vector = concepts(query);
   const matches = parse(data).filter((n) => {
     const line = fold([n.key, n.text, n.source].join(" "));
     return words.every((w) => line.includes(w));
   });
+  if (semantic && vector.size) {
+    const related = parse(data)
+      .filter(
+        (n) =>
+          !n.key.startsWith("memory.") && !matches.some((m) => m.key === n.key),
+      )
+      .map((n) => ({ n, score: similarity(vector, n.key + " " + n.text) }))
+      .filter((r) => r.score > 0)
+      .sort((a, b) => b.score - a.score);
+    matches.push(...related.map((r) => r.n));
+  }
   return { total: matches.length, notes: matches.slice(offset, offset + 10) };
 }

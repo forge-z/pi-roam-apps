@@ -1,3 +1,4 @@
+import { consolidate } from "./curate.ts";
 import {
   defineFacet,
   eq,
@@ -8,7 +9,7 @@ import {
   method,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { Book, book, change } from "./contract.ts";
+import { Book, book, change, merge } from "./contract.ts";
 import { memory } from "./plugin.ts";
 import { update } from "./core.ts";
 const Rows = memory.table("books", {
@@ -21,6 +22,7 @@ const Store = memory.local("store", {
   params: {},
   members: {
     rows: queries(obj({ data: str() }), { one: obj({ book }) }),
+    merge: method(obj({ book, ...merge }), str()),
     edit: method(obj({ book, ...change }), str()),
     clear: method(obj({ book })),
   },
@@ -34,6 +36,14 @@ export default defineFacet((host) => {
         { map: ({ data }) => ({ data }), reads: ["data"] },
         { one: ({ book }) => query(Rows).where((r) => eq(r.book, book)) },
       ),
+      merge: ({ book, ...input }, ctx) =>
+        self.tx(async (tx) => {
+          const old = await tx.get(rows, { book });
+          const result = consolidate(old?.data ?? "[]", input);
+          if (result.data !== undefined)
+            tx.update(rows, { book }, { data: result.data });
+          return result.status;
+        }, ctx),
       edit: ({ book, ...input }, ctx) =>
         self.tx(async (tx) => {
           const old = await tx.get(rows, { book });
@@ -60,6 +70,7 @@ export default defineFacet((host) => {
             [self.liveQuery(store.rows.one, { book: thing }, { first: 1 })],
             ([{ rows }]) => rows[0]?.data ?? "[]",
           ),
+        merge: (input, ctx) => store.merge({ book: thing, ...input }, ctx),
         change: (input, ctx) => store.edit({ book: thing, ...input }, ctx),
       };
     },

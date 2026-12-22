@@ -33,12 +33,24 @@ export const change = {
   revision: str({ min: 1, max: 64 }),
   date: str({ max: 32 }),
 };
+export const merge = {
+  keep: key,
+  drop: key,
+  keepRevision: str(),
+  dropRevision: str(),
+  text: str({ min: 1, max: 500 }),
+  revision: str({ min: 1, max: 64 }),
+  date: str({ max: 32 }),
+};
 export const Book = memory.thing("book", {
   version: 1,
   make: { atLeast: editor },
   input: obj({}),
   state: { data: str() },
-  methods: { change: method(obj(change), str()) },
+  methods: {
+    merge: method(obj(merge), str()),
+    change: method(obj(change), str()),
+  },
   events: {},
   ticks: {
     read: { label: labels.message("read"), atLeast: viewer, gives: ["data"] },

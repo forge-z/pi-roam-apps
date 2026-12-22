@@ -1,0 +1,39 @@
+// Sparse concept vectors. Deliberately narrow: no network or embedding index.
+const groups = [
+  "database databases banco bancos dados postgres postgresql mysql mariadb sqlite sql",
+  "deploy deployment deployments publicar publicacao implantacao implantar release lancamento",
+  "testing tests test testes teste testar verificacao validation validar",
+  "backup backups restore restaurar restauracao recuperar recovery copia",
+  "documentation docs readme documentacao documentar",
+  "dependencies dependency dependencias pacotes packages npm pnpm yarn",
+  "versioning versionamento git commits commit branches branch",
+  "docker containers container conteiner conteineres",
+  "workflow procedure procedimento roteiro rotina checklist etapas passos steps",
+  "notifications alerts notificacoes avisos alertas",
+  "decision decisions decisoes decisao decided decidimos",
+  "migration migrations migracao migracoes migrar migramos migrate migrated",
+  "performance speed desempenho velocidade latencia latency",
+  "rollback reverter reversao desfazer revert",
+  "authentication autenticacao login autenticar",
+  "build builds compilation compilacao compilar",
+];
+const vocabulary = new Map(
+  groups.flatMap((group, i) => group.split(" ").map((w) => [w, i] as const)),
+);
+export function concepts(text: string) {
+  const terms =
+    text
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) ?? [];
+  return new Set(
+    terms.flatMap((t) => (vocabulary.has(t) ? [vocabulary.get(t)!] : [])),
+  );
+}
+export function similarity(query: Set<number>, text: string) {
+  const terms = concepts(text);
+  let shared = 0;
+  for (const term of query) if (terms.has(term)) shared++;
+  return shared ? shared / Math.sqrt(query.size * terms.size) : 0;
+}

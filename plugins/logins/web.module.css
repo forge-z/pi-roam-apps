@@ -1,0 +1,101 @@
+.root {
+  height: 100%;
+  width: 100%;
+  overflow: auto;
+  line-height: 1.5;
+  --line: color-mix(in srgb, currentColor 16%, transparent);
+  --surface: color-mix(in srgb, currentColor 4%, transparent);
+}
+.root * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.root main {
+  max-width: 750px;
+  margin: auto;
+  padding: clamp(14px, 4vw, 36px);
+}
+.root :is(header, h2, nav, footer, article) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.root header {
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.root h2 {
+  font-size: 22px;
+  margin: 0;
+  letter-spacing: -0.6px;
+}
+.root :is(small, p) {
+  display: block;
+  font-size: 13px;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+.root nav {
+  margin-bottom: 20px;
+}
+.root :is(article, fieldset) {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 0 0 12px;
+}
+.root article div {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.root legend {
+  font-weight: 600;
+  padding-inline: 6px;
+}
+.root label {
+  display: block;
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+.root :is(input, button) {
+  font: inherit;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: inherit;
+}
+.root input {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.root nav input {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.root button {
+  cursor: pointer;
+  font-size: 14px;
+}
+.root button:hover {
+  background: var(--line);
+}
+.root button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.root button.primary {
+  background: #315de1;
+  color: white;
+}
+.root button.danger {
+  color: light-dark(#ae2028, #ff9898);
+}
+.root footer {
+  justify-content: flex-end;
+  margin-top: 22px;
+}

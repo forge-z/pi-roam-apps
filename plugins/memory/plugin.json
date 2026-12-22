@@ -1,6 +1,6 @@
 {
   "name": "forge.memory",
-  "version": "0.9.0",
+  "version": "0.9.5",
   "title": "Pi Memory",
   "description": "Scoped notes, local preferences and optional AI review of technical decisions."
 }

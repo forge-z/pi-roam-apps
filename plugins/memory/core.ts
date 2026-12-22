@@ -6,8 +6,19 @@ export type Note = {
   date: string;
   revision: string;
 };
-export function parse(data: string): Note[] {
+export function stored(data: string): (Note & { history?: Note[] })[] {
   return JSON.parse(data);
+}
+export function parse(data: string): Note[] {
+  return stored(data).map(({ history, ...note }) => note);
+}
+export function manualKey(key: string) {
+  return !/^(memory|auto|episode|procedure)\./.test(key);
+}
+export function history(data: string, key: string) {
+  return manualKey(key)
+    ? (stored(data).find((n) => n.key === key)?.history ?? [])
+    : [];
 }
 const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -23,7 +34,7 @@ export function update(data: string, input: Note & { expected: string }) {
     revision === expected
   )
     return { status: "invalid" };
-  const notes = parse(data),
+  const notes = stored(data),
     old = notes.find((n) => n.key === key);
   if ((old?.revision ?? "") !== expected) return { status: "conflict" };
   const rest = notes.filter((n) => n.key !== key);
@@ -41,9 +52,22 @@ export function update(data: string, input: Note & { expected: string }) {
   if (old?.text === text && old.source === source)
     return { status: "unchanged" };
   if (rest.length >= 100) return { status: "full" };
+  const saved: Note & { history?: Note[] } = {
+    key,
+    text,
+    source,
+    revision,
+    date,
+  };
+  if (old && manualKey(key)) {
+    const { history = [], ...previous } = old;
+    if (history.some((n) => n.revision === revision))
+      return { status: "invalid" };
+    saved.history = [previous, ...history].slice(0, 5);
+  }
   return {
     status: "saved",
-    data: JSON.stringify([{ key, text, source, revision, date }, ...rest]),
+    data: JSON.stringify([saved, ...rest]),
   };
 }
 export function recall(

@@ -15,3 +15,4 @@ description: Install and verify the Memory plugin from forge-z/pi-roam-apps on P
 8. For 0.7 smoke tests use a consenting test session with local capture enabled. Verify an episode and a two-step procedure via recall, try related: 1 and audit. Never merge without explicit confirmation. Never run recalled steps automatically.
 9. Project recall requires a readable immediate parent project book. Check its home and audience before suggesting a link. Never elevate or share real notes for testing. Test with synthetic data only.
 10. For 0.9 verify a synthetic note containing arquitetura matches arquitetrua with related: 1, but not in literal mode. Search needs no credentials or model.
+11. Explain manual revision retention before installing 0.9.5. On synthetic notes test history and restore with current and previous revisions, then forget the key. Leave weekly review off without explicit consent.

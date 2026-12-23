@@ -99,6 +99,7 @@ test("only a private free tab can submit; takeover invalidates the pending reque
 	const { channel } = await import("node:diagnostics_channel");
 	const { submitApproved } = await import("./login.ts");
 	const bus = channel("forge.logins.browser.v1");
+	let visited;
 	let take = false,
 		posts = 0,
 		lookups = 0;
@@ -110,9 +111,12 @@ test("only a private free tab can submit; takeover invalidates the pending reque
 			if (take) browser.generation++;
 			if (!(await auth.valid())) return false;
 			posts++;
+			auth.landed("https://example.org/dashboard");
 			return true;
 		},
-		go: async () => {},
+		go: async (target) => {
+			visited = target;
+		},
 		settle: async () => {},
 	};
 	const browser = { active: tab, generation: 0, state: () => ({ control: "free" }) };
@@ -138,4 +142,44 @@ test("only a private free tab can submit; takeover invalidates the pending reque
 	assert.equal(posts, 1);
 	assert.doesNotMatch(JSON.stringify(result), /synthetic/);
 	assert.equal(result.tab, tab.id);
+	assert.equal(visited, "https://example.org/dashboard");
+});
+import { LoginRedirect } from "./login-redirect.ts";
+test("only a correlated simple same-origin GET redirect can be used", () => {
+	const action = "https://example.org/session",
+		target = "https://example.org/dashboard";
+	function resolve(destination, status = 302, extra = {}, duplicate = false) {
+		const tracker = new LoginRedirect("current", action);
+		const event = { type: "Fetch", requestId: "first", loaderId: "current", request: { url: action, method: "POST" } };
+		tracker.observe(event);
+		if (duplicate) tracker.observe({ ...event, requestId: "second" });
+		tracker.observe({
+			...event,
+			request: { url: destination, method: "GET" },
+			redirectResponse: { status, url: action },
+			...extra,
+		});
+		return tracker.destination("sample", "synthetic");
+	}
+	for (const status of [301, 302, 303]) assert.equal(resolve(target, status), target);
+	for (const status of [307, 308, 200, 400]) assert.equal(resolve(target, status), undefined);
+	for (const url of [
+		"https://other.example/",
+		"http://example.org/",
+		"https://test@example.org/",
+		target + "?query",
+		target + "#fragment",
+		target + "/synthetic",
+		target + "/%73ample",
+		action,
+	])
+		assert.equal(resolve(url), undefined);
+	for (const extra of [
+		{ requestId: "other" },
+		{ loaderId: "other" },
+		{ type: "Document" },
+		{ request: { url: target, method: "POST" } },
+	])
+		assert.equal(resolve(target, 302, extra), undefined);
+	assert.equal(resolve(target, 302, {}, true), undefined);
 });

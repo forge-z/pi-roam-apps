@@ -160,8 +160,8 @@ export class Pane implements Watcher {
 		if (message.type === "control") {
 			// Only an explicit, successful taken -> free transition. Ignore stale clicks across panes.
 			if (browser.taken === message.take) return;
-			browser.control(message.take);
-			if (!message.take) {
+			if (message.take) browser.control(true);
+			else if (await browser.giveBack()) {
 				const generation = browser.generation;
 				const current = () =>
 					this.#open && this.#browser === browser && !browser.taken && browser.generation === generation;

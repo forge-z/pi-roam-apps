@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "forge.browser",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"title": "Browser",
 	"description": "A browser beside the chat that you and the agent share: it runs on Pi's machine, and both see and use the same pages.",
 	"icon": "public",

@@ -1,7 +1,7 @@
 {
   "name": "forge.office",
   "title": "Pi Office",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inspect session Office attachments and create validated copies locally.",
-  "requires": ["pi.harness", "pi.environments"]
+  "requires": ["pi.coding", "pi.transcript", "pi.harness", "pi.environments"]
 }

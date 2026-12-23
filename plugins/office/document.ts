@@ -163,3 +163,33 @@ export async function processDocument(
     },
   );
 }
+export async function fieldText(
+  format: Request["format"],
+  file: string,
+  input: Buffer,
+  target: string,
+  signal?: AbortSignal,
+) {
+  plan({
+    action: "edit",
+    format,
+    file,
+    changes: [{ target, value: "example" }],
+  });
+  inspect(input, format);
+  return isolated(executable, signal, async (work, run) => {
+    const name = "document." + format;
+    await writeFile(join(work, name), input, { flag: "wx" });
+    const result = JSON.parse(await run("get", name, target, "--json"));
+    const hit = result.data?.results?.[0];
+    if (
+      result.success !== true ||
+      result.data.matches !== 1 ||
+      typeof hit?.text !== "string" ||
+      hit.format?.formula ||
+      hit.text.length > 500
+    )
+      throw Error("Not editable");
+    return hit.text === "(empty)" ? "" : hit.text;
+  });
+}

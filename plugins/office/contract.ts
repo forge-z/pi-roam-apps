@@ -33,3 +33,51 @@ export const result = obj({
   path: opt(str()),
   warning: opt(str()),
 });
+import {
+  bool,
+  bytes,
+  method,
+  Server,
+  SessionId,
+} from "@earendil-works/pi-roam/v1";
+export const panelInput = obj({
+  action: oneOf(
+    "list",
+    "upload",
+    "open",
+    "take",
+    "release",
+    "save",
+    "download",
+    "field",
+  ),
+  revision: opt(str({ max: 64 })),
+  file: opt(str({ max: 240 })),
+  target: opt(str({ max: 80 })),
+  upload: opt(bytes({ max: 8388608 })),
+  request: opt(args),
+});
+export const panelState = obj({
+  status: str(),
+  revision: str(),
+  taken: bool(),
+  active: str(),
+  files: opt(arr(str())),
+  content: opt(str()),
+  warning: opt(str()),
+  download: opt(bytes({ max: 8388608 })),
+  field: opt(str()),
+});
+export type PanelState = Static<typeof panelState>;
+export type PanelInput = Static<typeof panelInput>;
+export const Desk = office.remote("desk", {
+  version: 1,
+  hostAddress: () => Server(),
+  params: { session: SessionId },
+  admission: obj({}),
+  state: {},
+  methods: {
+    panel: method(panelInput, panelState),
+    document: method(obj({ request: args, root: str({ max: 4096 }) }), result),
+  },
+});

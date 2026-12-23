@@ -3,6 +3,7 @@ import {
   arr,
   method,
   obj,
+  opt,
   Server,
   str,
   type Static,
@@ -27,16 +28,18 @@ export const Logins = plugin.thing("logins", {
   },
 });
 export const identity = { id: str({ max: 36 }), revision: str({ max: 36 }) };
+export const MAX_EXTRA = 9;
 export const metadata = {
   ...identity,
   name: str({ max: 100 }),
   url: str({ max: 2048 }),
+  websites: opt(arr(str({ max: 2048 }), { max: MAX_EXTRA })),
 };
 const item = obj(metadata);
 export type Item = Static<typeof item>;
 // Only an owner page holds this contract. No secrets in state, events or method results.
 export const Account = plugin.remote("account", {
-  version: 1,
+  version: 2,
   hostAddress: () => Server(),
   params: {},
   admission: obj({}),

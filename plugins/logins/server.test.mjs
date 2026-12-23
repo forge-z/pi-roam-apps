@@ -171,4 +171,95 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   assert.notEqual(await remove(first), "ok");
   assert.equal(await remove((await list())[0]), "ok");
   assert.deepEqual(await list(), []);
+  // Multiple HTTPS addresses share one vault entry, never an automatic grant.
+  const alias = "https://www.example.org",
+    aliasPage = alias + "/login";
+  for (const bad of [
+    "http://www.example.org",
+    "https://*.example.org",
+    "https://www.example.org/?x=1",
+    "https://name@example.org",
+    "https://EXAMPLE.org:443/login",
+  ]) {
+    assert.notEqual(await save({ ...fixture, websites: [bad] }), "ok");
+  }
+  assert.notEqual(
+    await save({ ...fixture, websites: [alias, alias + "/"] }),
+    "ok",
+  );
+  assert.equal(
+    await save({
+      ...fixture,
+      websites: [aliasPage, "https://portal.example.org"],
+    }),
+    "ok",
+  );
+  server = await server.restart(ctx);
+  await ready();
+  const [multi] = await list();
+  assert.deepEqual(multi.websites, [aliasPage, "https://portal.example.org/"]);
+  const active = [];
+  channel("forge.logins.browser.v1").publish(active);
+  assert.equal(active.length, 1);
+  const broker = active[0];
+  const permission = {
+    ...choice,
+    id: multi.id,
+    revision: multi.revision,
+    url: aliasPage,
+    origin: alias,
+  };
+  await inspect(admin, async (root) => {
+    assert.equal((await broker.choices(root, alias)).length, 1);
+    assert.equal((await broker.choices(root, origin)).length, 1);
+    assert.equal(
+      (await broker.choices(root, "https://other.example.org")).length,
+      0,
+    );
+    assert.equal(
+      await broker.fill(
+        root,
+        permission,
+        async (u, p) => u === fixture.username && p === fixture.password,
+      ),
+      true,
+    );
+    assert.equal(await broker.grant(root, session, permission), true);
+    assert.equal(await broker.allowed(root, session, origin), false);
+  });
+  assert.equal(
+    await inspect(worker, (root) =>
+      broker.submit(
+        root,
+        alias,
+        aliasPage,
+        async (_, u, p, valid) =>
+          u === fixture.username && p === fixture.password && (await valid()),
+      ),
+    ),
+    true,
+  );
+  const unchanged = { ...multi, username: "", password: "" };
+  assert.notEqual(
+    await save({ ...unchanged, websites: ["https://other.example.org"] }),
+    "ok",
+  );
+  assert.equal(
+    await save({ ...unchanged, websites: ["https://portal.example.org/"] }),
+    "ok",
+  );
+  await inspect(admin, async (root) => {
+    assert.equal(await broker.allowed(root, session, alias), false);
+    assert.equal((await broker.choices(root, alias)).length, 0);
+    assert.equal(
+      await broker.fill(root, permission, () => assert.fail()),
+      false,
+    );
+    assert.equal(
+      (await broker.choices(root, "https://portal.example.org")).length,
+      1,
+    );
+  });
+  assert.equal(await remove((await list())[0]), "ok");
+  assert.deepEqual(await list(), []);
 });

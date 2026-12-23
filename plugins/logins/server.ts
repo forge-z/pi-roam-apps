@@ -58,8 +58,29 @@ const Grants = plugin.table("browser-grants", {
   columns: { ...scope, ...binding, expires: str(), nonce: str() },
   key: ["person", "session", "origin"],
 });
+// Keep the original table and single-origin Vault entries readable without migration.
+const Sites = plugin.table("login-websites", {
+  version: 1,
+  columns: { person: str(), id: str(), urls: str() },
+  key: ["person", "id"],
+});
+function extra(record: { urls: string } | undefined): string[] {
+  return record ? JSON.parse(record.urls) : [];
+}
+function matches(url: string, urls: readonly string[], origin: string) {
+  return [url, ...urls].some((value) => new URL(value).origin === origin);
+}
+function sealedFor(
+  item: { origin?: string; origins?: string[] },
+  origin: string,
+) {
+  return (
+    item.origin === origin ||
+    (Array.isArray(item.origins) && item.origins.includes(origin))
+  );
+}
 const Index = plugin.local("index", {
-  version: 2,
+  version: 3,
   params: {},
   members: {
     grant: method(obj({ ...scope, ...binding }), str()),
@@ -91,7 +112,12 @@ function website(input: string) {
     return;
   try {
     const url = new URL(input);
-    if (!url.username && !url.password && url.href.length <= 2048)
+    if (
+      !url.username &&
+      !url.password &&
+      !url.hostname.includes("*") &&
+      url.href.length <= 2048
+    )
       return url.href;
   } catch {}
 }
@@ -188,7 +214,7 @@ export default defineFacet((host) => {
           async (bytes) => {
             const item = JSON.parse(new TextDecoder().decode(bytes));
             if (
-              item.origin !== origin ||
+              !sealedFor(item, origin) ||
               typeof item.username !== "string" ||
               typeof item.password !== "string"
             )
@@ -206,7 +232,7 @@ export default defineFacet((host) => {
       async choices(ctx: Page, origin: string) {
         const person = await owner(ctx);
         return (await index.list({ person }, ctx))
-          .filter((row) => new URL(row.url).origin === origin)
+          .filter((row) => matches(row.url, row.websites ?? [], origin))
           .map(({ name, id, revision }) => ({ name, id, revision }));
       },
       async fill(
@@ -229,7 +255,7 @@ export default defineFacet((host) => {
           async (bytes) => {
             const item = JSON.parse(new TextDecoder().decode(bytes));
             if (
-              item.origin !== origin ||
+              !sealedFor(item, origin) ||
               typeof item.username !== "string" ||
               typeof item.password !== "string"
             )
@@ -260,6 +286,7 @@ export default defineFacet((host) => {
     (_, self) => {
       const rows = self.table(Rows),
         pending = self.table(Pending),
+        sites = self.table(Sites),
         grants = self.table(Grants);
 
       return {
@@ -269,7 +296,11 @@ export default defineFacet((host) => {
             if (
               !row ||
               row.revision !== revision ||
-              new URL(row.url).origin !== origin
+              !matches(
+                row.url,
+                extra(await tx.get(sites, { person, id })),
+                origin,
+              )
             )
               return stale;
             tx.put(grants, {
@@ -316,7 +347,13 @@ export default defineFacet((host) => {
               id: grant.id,
             });
             return row?.revision === grant.revision &&
-              new URL(row.url).origin === key.origin
+              matches(
+                row.url,
+                extra(
+                  await tx.get(sites, { person: key.person, id: grant.id }),
+                ),
+                key.origin,
+              )
               ? row.handle
               : "";
           }, ctx),
@@ -326,8 +363,16 @@ export default defineFacet((host) => {
             for await (const { id, name, url, revision } of tx.rows(
               rows,
               query(Rows).where((r) => eq(r.person, person)),
-            ))
-              list.push({ id, name, url, revision });
+            )) {
+              const websites = extra(await tx.get(sites, { person, id }));
+              list.push({
+                id,
+                name,
+                url,
+                revision,
+                ...(websites.length ? { websites } : {}),
+              });
+            }
             return list.sort((a, b) => a.name.localeCompare(b.name));
           }, ctx),
         matching: ({ person, id, revision, origin }, ctx) =>
@@ -335,7 +380,11 @@ export default defineFacet((host) => {
             const row = await tx.get(rows, { person, id });
             return row &&
               row.revision === revision &&
-              new URL(row.url).origin === origin
+              matches(
+                row.url,
+                extra(await tx.get(sites, { person, id })),
+                origin,
+              )
               ? row.handle
               : "";
           }, ctx),
@@ -365,6 +414,22 @@ export default defineFacet((host) => {
             }
             if (next && !handle && next.url !== old?.url)
               return "Enter both credentials when changing the URL.";
+            const oldSites = await tx.get(sites, { person, id });
+            const websites = next?.websites ?? [];
+            if (
+              next &&
+              !handle &&
+              websites.some(
+                (site) =>
+                  !matches(next.url, extra(oldSites), new URL(site).origin),
+              )
+            )
+              return "Enter both credentials to allow another website.";
+            if (websites.length) {
+              const urls = JSON.stringify(websites);
+              if (oldSites) tx.update(sites, { person, id }, { urls });
+              else tx.put(sites, { person, id, urls });
+            } else if (oldSites) tx.delete(sites, { person, id });
             if (old)
               for await (const grant of tx.rows(
                 grants,
@@ -390,7 +455,15 @@ export default defineFacet((host) => {
                   handle: handle || old.handle,
                 },
               );
-            else tx.put(rows, { ...next, person, handle });
+            else
+              tx.put(rows, {
+                id,
+                name: next.name,
+                url: next.url,
+                revision: next.revision,
+                person,
+                handle,
+              });
             return "ok";
           }, ctx),
       };
@@ -447,6 +520,15 @@ export default defineFacet((host) => {
           if (!name || /[\x00-\x1f]/.test(name)) return "Enter a name.";
           if (!url)
             return "Use an HTTPS URL without credentials, query or fragment.";
+          const websites: string[] = [];
+          for (const raw of input.websites ?? []) {
+            const site = website(raw.trim());
+            if (!site)
+              return "Every website must be an HTTPS URL without credentials, query or fragment.";
+            if (site === url || websites.includes(site))
+              return "Remove duplicate website addresses.";
+            websites.push(site);
+          }
           if (!!input.id !== !!input.revision) return stale;
           if ((!input.id || username || password) && (!username || !password))
             return "Enter both username and password.";
@@ -459,6 +541,9 @@ export default defineFacet((host) => {
                   username,
                   password,
                   origin: new URL(url).origin,
+                  origins: [
+                    ...new Set(websites.map((site) => new URL(site).origin)),
+                  ],
                 }),
               );
               try {
@@ -469,7 +554,7 @@ export default defineFacet((host) => {
             }
             return await change(
               { id, revision: input.revision },
-              { id, name, url, revision: randomUUID() },
+              { id, name, url, websites, revision: randomUUID() },
               handle,
               ctx,
             );

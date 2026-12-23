@@ -1,3 +1,4 @@
+import { LoginRedirect } from "./login-redirect.ts";
 import { FILL, SIGN_IN } from "./form.ts";
 // One tab: its state from the page's events, its log, and what can be done in it.
 //
@@ -43,6 +44,9 @@ export class Tab {
 	readonly #changed: () => void;
 	/** The sessions of frames that have their own, by frame id. */
 	readonly #frames = new Map<string, string>();
+	#redirect: LoginRedirect | undefined;
+	#lastGet: string | undefined;
+	#protected: { loader: string; origin: string } | undefined;
 	readonly #requests = new Map<string, string>();
 	readonly #refs = new Map<string, NodeAt>();
 	readonly #refNames = new Map<string, string>();
@@ -171,6 +175,11 @@ export class Tab {
 				}
 				return;
 			case "Network.requestWillBeSent":
+				if (own) {
+					this.#redirect?.observe(params);
+					if (params.type === "Document" && params.frameId === this.target)
+						this.#lastGet = params.request.method === "GET" ? params.loaderId : undefined;
+				}
 				if (this.#requests.size > 1_000) this.#requests.clear();
 				this.#requests.set(params.requestId, `${params.request.method} `);
 				return;
@@ -311,7 +320,13 @@ export class Tab {
 	async signIn(
 		loader: string,
 		url: string,
-		auth?: { shape: string; user: string; password: string; valid: () => Promise<boolean> },
+		auth?: {
+			landed?: (url: string) => void;
+			shape: string;
+			user: string;
+			password: string;
+			valid: () => Promise<boolean>;
+		},
 	): Promise<string | boolean> {
 		const {
 			frameTree: { frame },
@@ -330,6 +345,7 @@ export class Tab {
 		if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: true }, this.session);
 		try {
 			if (auth && !(await auth.valid())) return false;
+			if (auth) this.#redirect = new LoginRedirect(loader, JSON.parse(auth.shape)[0]);
 			const args = auth ? [url, auth.shape, auth.user, auth.password] : [url];
 			const answer = await this.#send(
 				"Runtime.callFunctionOn",
@@ -345,18 +361,69 @@ export class Tab {
 			);
 			if (answer.exceptionDetails) return false;
 			const value = answer.result?.value;
+			if (auth && value === true) {
+				const destination = this.#redirect?.destination(auth.user, auth.password);
+				if (destination) auth.landed?.(destination);
+			}
 			return auth ? value === true : typeof value === "string" && value.length <= 4096 ? value : false;
 		} finally {
+			this.#redirect = undefined;
 			if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: false }, this.session).catch(() => {});
 		}
 	}
-	async fillLogin(loader: string, url: string, user: string, password: string): Promise<boolean> {
+	// A different document alone is insufficient: Back or Reload might restore a
+	// credential-bearing form or resubmit its POST. Require a committed fresh GET.
+	async prepareHandback(): Promise<boolean> {
+		const saved = this.#protected;
+		if (!saved || this.loading || this.crashed || this.problem || !this.#lastGet || this.#lastGet === saved.loader)
+			return false;
+		const expected = this.#lastGet;
+		const safe = async () => {
+			const {
+				frameTree: { frame },
+			} = await this.#send("Page.getFrameTree", {}, this.session);
+			if (
+				frame.loaderId !== expected ||
+				frame.unreachableUrl ||
+				frame.url !== this.url ||
+				new URL(frame.url).origin !== saved.origin
+			)
+				return false;
+			const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
+			if (!executionContextId) return false;
+			const answer = await this.#send(
+				"Runtime.callFunctionOn",
+				{
+					executionContextId,
+					functionDeclaration: `function(){return window===top&&isSecureContext&&document.readyState==='complete'&&!document.querySelector('input[type=password],input[autocomplete*=password],input[autocomplete=one-time-code]')}`,
+					returnByValue: true,
+					silent: true,
+				},
+				this.session,
+			);
+			return !answer.exceptionDetails && answer.result?.value === true;
+		};
+		if (!(await safe())) return false;
+		await this.#send("Page.resetNavigationHistory", {}, this.session);
+		const history = await this.#send("Page.getNavigationHistory", {}, this.session);
+		return (
+			history.entries.length === 1 &&
+			history.currentIndex === 0 &&
+			(await safe()) &&
+			this.#lastGet === expected &&
+			!this.loading &&
+			this.#protected === saved
+		);
+	}
+	async fillLogin(loader: string, url: string, user: string, password: string, protect: () => void): Promise<boolean> {
 		const {
 			frameTree: { frame },
 		} = await this.#send("Page.getFrameTree", {}, this.session);
 		if (frame.loaderId !== loader || frame.url !== url || frame.parentId || !url.startsWith("https://")) return false;
 		const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
 		if (!executionContextId || (await this.documentId()) !== loader) return false;
+		this.#protected = { loader, origin: new URL(url).origin };
+		protect();
 		const answer = await this.#send(
 			"Runtime.callFunctionOn",
 			{

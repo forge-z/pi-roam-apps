@@ -326,9 +326,35 @@ export class SessionBrowser {
 	get taken() {
 		return this.#hold.kind === "taken";
 	}
+	async giveBack() {
+		if (!this.taken || this.filling) return false;
+		if (this.protectedTabs.size) {
+			const tab = this.active,
+				generation = this.generation;
+			if (!tab || this.protectedTabs.size !== 1 || !this.protectedTabs.has(tab))
+				throw new Refused("return to the protected tab or close it before resuming");
+			this.filling = true;
+			try {
+				if (
+					!(await tab.prepareHandback().catch(() => false)) ||
+					this.active !== tab ||
+					!this.taken ||
+					generation !== this.generation ||
+					this.protectedTabs.size !== 1
+				)
+					throw new Refused(
+						"login page still protected. Open a safe signed-in page on this site or close the login tab",
+					);
+				this.protectedTabs.delete(tab);
+			} finally {
+				this.filling = false;
+			}
+		}
+		this.control(false);
+		return true;
+	}
 	control(taken: boolean): void {
-		if (!taken && (this.filling || this.protectedTabs.size))
-			throw new Refused("open a new tab and close the protected login tab before resuming");
+		if (!taken && (this.filling || this.protectedTabs.size)) throw new Refused("login tab still protected");
 		this.generation++;
 		if (taken) this.#pictures.clear();
 		for (const tab of this.tabs.values()) {

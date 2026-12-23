@@ -188,12 +188,9 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 									Date.now() >= req.expires
 								)
 									return false;
-								browser.protectedTabs.add(tab);
-								return tab.fillLogin(loader, url, username, password);
+								return tab.fillLogin(loader, url, username, password, () => browser.protectedTabs.add(tab));
 							});
-							return ok
-								? "Filled. Submit manually, open a fresh tab and close this login tab before giving control back."
-								: fail;
+							return ok ? "Filled. Submit manually. Once the signed-in page loads, give control back." : fail;
 						} finally {
 							browser.filling = false;
 						}
@@ -251,12 +248,16 @@ export async function submitApproved(
 			!ctx.abortSignal?.aborted;
 		const loader = await tab.documentId();
 		if (!loader || !current()) return refused;
+		let landing: string | undefined;
 		const submitted = await broker.submit(ctx, origin, url, async (shape, user, password, valid) => {
 			if (!current()) return false;
 			return (
 				true ===
 				(await tab.signIn(loader, url, {
 					shape,
+					landed: (destination) => {
+						landing = destination;
+					},
 					user,
 					password,
 					valid: async () => {
@@ -267,8 +268,15 @@ export async function submitApproved(
 			);
 		});
 		if (!submitted || !current() || (await tab.documentId()) !== loader || !current()) return refused;
-		// A fresh GET uses the site's cookies. Never navigate to the POST response or replay its body.
-		await tab.go(url);
+		// Never replay the POST or guess a landing page by reopening the sign-in form.
+		if (!landing)
+			return {
+				tabs: [],
+				tab: tab.id,
+				problem:
+					"Sign-in submitted without a safe same-origin GET destination. Authentication unconfirmed. Do not resubmit.",
+			};
+		await tab.go(landing);
 		await tab.settle();
 		return {
 			tabs: [],

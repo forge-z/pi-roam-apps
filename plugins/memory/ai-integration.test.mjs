@@ -46,6 +46,7 @@ test(
     const msg = h.results()[0].text;
     const { book } = JSON.parse(msg.slice(msg.indexOf("{")));
     const held = await h.held(book, (t) => t.granted.has("write"), ctx);
+    assert.equal(held.granted.has("review"), false);
     const bus = channel("forge.telegram.memory.v1");
     const offer = (q) => {
       if (q.person === principal.person && q.session === h.session)

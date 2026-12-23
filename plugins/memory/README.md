@@ -1,8 +1,8 @@
-English · [Português](README.pt-BR.md)
-
 # Pi Memory
 
 Keep a small notebook for one conversation or share it with the sessions of a workspace. Notes are stored in a Pi Roam plugin table, separate from the conversation transcript. Manual notes and local preferences require no extra model calls. Optional AI review is off by default.
+
+[Português](README.pt-BR.md)
 
 [Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
 
@@ -99,3 +99,11 @@ With local mode on, send a standalone message: **Remember that the dashboard use
 Ask **Where did we leave off?** or **Onde paramos?** to bring up to three of your latest saved episodes into the request, newest first, within the usual context budget. Ask a specific question for ranked search. Episodes are separate from the transcript and are not a complete record of work.
 
 The same local rules work for individual texts from the explicitly linked Telegram account. Send `Pi Memory: Telegram on` as a standalone message directly in this Pi Roam web chat. Exactly one verified, memory-enabled listener must match the person and session. The stored link pins the resolved bot and account, not future replacements. Use `Pi Memory: Telegram off` here to unlink. The bot cannot grant itself access. Unlinking stops automatic recall from Telegram; it does not erase the book.
+
+## Dream · optional local review (1.2)
+
+A human editor selects **Dream → Enable & review** in a notebook. This runs once immediately. With Pi Scheduler 0.3.1 or later loaded, it runs again on the first five-minute maintenance tick at or after 03:00 São Paulo time each day, even with Telegram disconnected. Missed days are not replayed. Without Scheduler, use **Review now**. **Turn off & clear report** stops it and removes the report.
+
+Dream stores only the most recent time and counts of current manual notes, duplicate pairs, possible conflicts, similar pairs and notes aged 90+ days. Readers can see the report (including via `audit`); the live Review list may differ after edits. No transcript, history, preferences, episodes, procedure or other notebook is included. No model calls, notification or automatic note changes. Weekly context review and paid AI remain separate.
+
+Open Review to compare both current texts. Identical text can have different meanings under different keys. Only confirm **Keep … only** if you want to permanently remove the other key and its history. Both revisions are checked. Dream never confirms a merge.

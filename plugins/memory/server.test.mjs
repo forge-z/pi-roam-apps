@@ -98,3 +98,68 @@ test("independent books, persisted updates and read-only access", async (t) => {
     assert.equal(ref.merge, undefined);
   });
 });
+import { channel } from "node:diagnostics_channel";
+test("Dream: explicit book-level opt-in, scheduled refresh and clean opt-out", async (t) => {
+  const k = await kindServer(
+    {
+      name: memory.name,
+      root: fileURLToPath(new URL("./", import.meta.url)),
+      server,
+    },
+    Book,
+    context,
+  );
+  t.after(() => k.close());
+  const who = await k.person("Editor");
+  const book = await k.thingIn(k.pi);
+  const bus = channel("forge.scheduler.maintenance.v1");
+  const time = Date.parse("2026-01-02T06:00:00Z");
+  await k.holding(who, k.pi, book, async (ref, ctx) => {
+    assert.equal(ref.dream.value, "");
+    assert.equal(await ref.reviewBook({ action: "run" }, ctx), "off");
+    const clock = t.mock.method(Date, "now", () => time - 60000);
+    try {
+      assert.equal(await ref.reviewBook({ action: "enable" }, ctx), "reviewed");
+      await until(ref.dream, (v) => !!v, within("opt in", ctx));
+      assert.equal(JSON.parse(ref.dream.value).notes, 0);
+      await ref.change(
+        {
+          key: "sample",
+          text: "Synthetic",
+          source: "manual",
+          revision: "first",
+          expected: "",
+          date: "2025-01-01",
+        },
+        ctx,
+      );
+      await until(
+        ref.data,
+        (v) => v.includes("Synthetic"),
+        within("note", ctx),
+      );
+      const before = ref.data.value;
+      clock.mock.mockImplementation(() => time);
+      bus.publish(null);
+      await until(
+        ref.dream,
+        (v) => v && JSON.parse(v).notes === 1,
+        within("nightly", ctx),
+      );
+      assert.equal(ref.data.value, before);
+      assert.equal(JSON.parse(ref.dream.value).at, time);
+      clock.mock.mockImplementation(() => time + 3600000);
+      bus.publish(null);
+      await ref.reviewBook({ action: "disable" }, ctx);
+      await until(ref.dream, (v) => !v, within("disabled", ctx));
+      assert.equal(ref.data.value, before);
+    } finally {
+      clock.mock.restore();
+    }
+  });
+  await k.role(k.pi, book, { kind: "person", person: who.person }, "viewer");
+  await k.holding(who, k.pi, book, async (ref) => {
+    assert.equal(ref.reviewBook, undefined);
+    assert.equal(ref.dream.value, "");
+  });
+});

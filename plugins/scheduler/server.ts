@@ -46,7 +46,19 @@ export default defineFacet((host) => {
         const s = await lstat(dir);
         if (!s.isDirectory() || s.uid !== process.getuid?.() || s.mode & 0o077)
           throw Error("Unsafe schedule storage");
-        return openAgenda(join(dir, "agenda.sqlite"));
+        const agenda = openAgenda(join(dir, "agenda.sqlite"));
+        // A data-free local clock for optional maintenance, independent of Telegram and model turns.
+        const clock = channel("forge.scheduler.maintenance.v1");
+        const timer = setInterval(() => {
+          if (clock.hasSubscribers) clock.publish(null);
+        }, 300000);
+        timer.unref();
+        return {
+          close() {
+            clearInterval(timer);
+            agenda.close();
+          },
+        };
       },
       async (agenda) => agenda.close(),
     );

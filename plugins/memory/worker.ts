@@ -94,11 +94,12 @@ export default defineFacet((_, self) => {
       defineTool({
         name: "audit",
         description:
-          "List manual notes aged 90+ days and possible duplicate or conflicting manual notes. Check both notes with recall; ask before merging.",
+          "List manual notes aged 90+ days and possible duplicate or conflicting manual notes. Includes lastDream as JSON counts when enabled in the notebook by a human editor. Check both notes with recall; ask before merging.",
         parameters: obj({ book, offset: opt(int({ min: 0, max: 5000 })) }),
         structuredOutputSchema: obj({
           total: int(),
           staleTotal: int(),
+          lastDream: opt(str()),
           stale: arr(obj({ key, days: int() })),
           pairs: arr(obj({ keep: str(), drop: str(), reason: str() })),
         }),
@@ -106,12 +107,13 @@ export default defineFacet((_, self) => {
         execute: async ({ book, offset = 0 }, _, context) =>
           answered(
             await chord(async (ctx) => {
-              const data = (await getThingWith(Book, book, "read", ctx)).data
-                .value;
+              const ref = await getThingWith(Book, book, "read", ctx);
+              const data = ref.data.value;
               const pairs = audit(data);
               const aged = stale(data);
               return {
                 total: pairs.length,
+                ...(ref.dream.value ? { lastDream: ref.dream.value } : {}),
                 staleTotal: aged.length,
                 stale: aged.slice(offset, offset + 10),
                 pairs: pairs.slice(offset, offset + 10),

@@ -6,6 +6,12 @@ Open **Browser** in Coding's sidebar, mobile drawer or **+** menu in a private o
 
 **Take control** before entering sensitive information. This pauses Browser tools, including screenshots, until **Give control back**. It does not cancel requests already sent or stop other tools. Review all tabs and close sensitive pages before resuming. Agents can then see page content and use signed-in accounts. Never put secrets in chat, URLs, selections or attachments. Sharing a conversation can disclose earlier messages.
 
+## Chromium setup
+
+Browser reuses configured or detected Chromium. If none is found on non-root Linux x64, the owner can choose **Install Chromium** in the empty pane. Confirm to download the pinned Playwright build (Chrome for Testing and FFmpeg, several hundred MB) into a dedicated user cache on the server. The plugin then checks a blank tab with sandboxing enabled. Reopening the pane shows progress. **Check again** retries a failed launch without repeating the download.
+
+No automatic browser download on plugin installation. No root commands, system packages or container changes. Missing Linux libraries or sandbox restrictions require operator action. Persist the server user's cache to reuse downloads across container replacements. The installer runs outside the browsing proxy and uses Playwright distribution endpoints. The plugin drives Chromium directly, not via a Playwright service. Keep the plugin updated for browser security fixes.
+
 ## Optional Pi Logins 0.2
 
 Off by default. Only after approval and testing, enable `logins` in `forge.browser.json`. Take control on a trusted HTTPS page, select **Fill** for a matching login and confirm the origin. The site can read both values. The plugin supports a single visible username/password pair in a top-level same-origin POST form. Submit manually. Open a fresh tab, then close the protected tab before releasing control. The new tab shares session cookies. No agent credential retrieval. Trust the machine, installed server code and site; this is not isolation against shell access or a malicious server plugin.

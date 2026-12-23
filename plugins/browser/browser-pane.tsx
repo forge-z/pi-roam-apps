@@ -1,3 +1,4 @@
+import { SetupView } from "./setup-view.tsx";
 import { LoginView } from "./login-view.tsx";
 // The Browser pane: the session's browser as everyone in the session sees it, with its tabs, address and tools above
 // the live page and who is acting below it.
@@ -94,7 +95,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 				</>
 			)}
 			<div className={styles.stage} ref={stage}>
-				{live || state === undefined ? null : <Empty acts={acts} />}
+				{live || state === undefined ? null : <Empty acts={acts} session={session} />}
 				<div className={styles.page} data-picking={picking ? "" : undefined} hidden={!shown} style={fitted}>
 					<canvas
 						aria-label={t("page")}
@@ -349,12 +350,13 @@ function Problem({ view }: { readonly view: View }) {
 	);
 }
 
-function Empty({ acts }: { readonly acts: boolean }) {
+function Empty({ acts, session }: { readonly acts: boolean; session: SessionId }) {
 	const { t } = useMessages(messages);
 	return (
 		<div className={styles.empty} data-browser-empty="">
 			<PublicIcon aria-hidden />
 			<Text>{t(acts ? "empty" : "emptyWatching")}</Text>
+			{acts ? <SetupView session={session} /> : null}
 		</div>
 	);
 }

@@ -119,3 +119,12 @@ export const Login = browserPlugin.remote("login", {
 		fill: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
 	},
 });
+
+/** Owner-only. No path, command, host or download URL supplied by the client. */
+export const Setup = browserPlugin.remote("setup", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { status: method(obj({}), str()), install: method(obj({ download: bool() }), str()) },
+});

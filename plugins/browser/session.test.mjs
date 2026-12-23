@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { testServer, testHarness, TEST_MODEL_PROVIDER, owner, person } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { BrowserView, Login } from "./own.ts";
+import { BrowserView, Login, Setup } from "./own.ts";
 const path = fileURLToPath(new URL("./", import.meta.url));
 test("owner-only session pane, agent and no-login fallback", { timeout: 50000 }, async (t) => {
 	const server = await testServer({ plugins: [path, TEST_MODEL_PROVIDER] }, ctx);
@@ -42,6 +42,12 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		closed,
 	]);
 	assert.equal(state.type, "state");
+	const setup = (who, op) =>
+		run(who, async (root) =>
+			(await root.get(Setup, { session }))[op](op === "install" ? { download: false } : {}, root),
+		);
+	assert.match(await setup(admin, "status"), /^(missing|present|unsupported)$/);
+	await assert.rejects(setup(other, "install"));
 	await assert.rejects(attach(other));
 	const options = (who) =>
 		run(who, async (root) =>
@@ -66,6 +72,7 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		),
 	);
 	await closed;
+	await assert.rejects(setup(admin, "install"));
 	await assert.rejects(attach(other));
 	await assert.rejects(attach(admin));
 	assert.match(await script(command), /owner-only|forbidden|denied/i);

@@ -1,3 +1,5 @@
+import { Selected, serveSelection, privateOwner } from "./private.ts";
+import { constant, allow, deny } from "@earendil-works/pi-roam/v1";
 import { contribute } from "@earendil-works/pi-roam/v1";
 import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -22,7 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Panel, panel } from "./contract.ts";
+import { Panel, panel, Research } from "./contract.ts";
 import { exa } from "./plugin.ts";
 import { run } from "./core.ts";
 // Connections and managed monitors store opaque handles, never credentials.
@@ -62,6 +64,80 @@ const Store = exa.local("store", {
 });
 const empty = { person: "", workspace: "", token: "" };
 export default defineFacet((host) => {
+  serveSelection(host);
+  host.serve(
+    Research,
+    (_params, _principal, _admitted, self) => {
+      const selected = self.registry(Selected),
+        store = self.get(Store, {}),
+        vault = self.get(Secrets, {});
+      return {
+        configured: self.derive([selected], ([id]) => !!id),
+        call: async (input, ctx) => {
+          const refuse = (status: string) => ({ status, json: "" });
+          try {
+            const thing = selected.value;
+            if (!thing) return refuse("Connect an Exa key in the panel first");
+            if (
+              !["search", "getContents", "answer", "findSimilar"].includes(
+                input.operation,
+              )
+            )
+              return refuse("Use the original Exa panel for this operation");
+            const link = await store.lookup({ panel: thing }, ctx);
+            if (!link.token || link.person !== (await privateOwner(ctx)))
+              return refuse("Private owner session required");
+            const response = await withSecret(
+              vault,
+              { thing, token: link.token },
+              async (bytes) => {
+                if (
+                  selected.value !== thing ||
+                  (await store.lookup({ panel: thing }, ctx)).token !==
+                    link.token
+                )
+                  return refuse("Connection changed");
+                return run(
+                  input,
+                  new TextDecoder().decode(bytes),
+                  false,
+                  fetch,
+                  ctx.abortSignal,
+                );
+              },
+              ctx,
+            );
+            const amount =
+              response.json && JSON.parse(response.json)?.costDollars?.total;
+            if (
+              typeof amount === "number" &&
+              Number.isFinite(amount) &&
+              amount >= 0
+            )
+              await store
+                .spend(
+                  { panel: thing, token: link.token, amount: String(amount) },
+                  ctx,
+                )
+                .catch(() => {});
+            if (
+              selected.value !== thing ||
+              link.person !== (await privateOwner(ctx))
+            )
+              return refuse("Access changed");
+            return response;
+          } catch {
+            return refuse("Connection unavailable");
+          }
+        },
+      };
+    },
+    {
+      admit: (_, who) =>
+        constant(who.kind === "worker" ? allow({}) : deny("Workers only")),
+      untraced: true,
+    },
+  );
   contribute(host, exa.id("delivery"), (self) => {
     const store = self.get(Store, {}),
       vault = self.get(Secrets, {}),

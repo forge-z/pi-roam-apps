@@ -9,4 +9,6 @@ description: Install the owner-only website login panel using Pi Secrets.
 2. Review only `plugins/logins` at a trusted revision. With the matching Pi Roam package available, run `node --test *.test.mjs` there (synthetic isolated server). Stop on failure.
 3. With permission install that folder only. Confirm `forge.logins` loaded. Ask before restarting. The fixed Logins item is created automatically, no agent tool or manual panel creation needed.
 4. Ask the owner to open Coding → Logins over HTTPS. Test with a synthetic entry only: add an extra HTTPS origin, check search and removal, then delete the entry. Never assume subdomains share permission. Verify no credential readback. Report live checks separately from automated tests. Name and URL are non-secret metadata. No agent readback. The optional Pi Browser adapter is server-only; leave Browser autofill disabled unless separately authorized and validated.
-5. Pi Browser 0.4 supports separate seven-day grants per private session and site. Never grant access on behalf of an owner. Explain account access, revocation, and the need to sign out separately.
+5. Pi Browser 0.4.3 supports separate 30-day grants per private session and site. Never grant access on behalf of an owner. Explain account access, revocation, and the need to sign out separately.
+
+30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.

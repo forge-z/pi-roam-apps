@@ -14,10 +14,11 @@ import type { Tab } from "./tab.ts";
 type Page = Ctx<PiRoamPrincipal>;
 type Choice = { id: string; revision: string; name: string };
 type Adapter = {
+	grantDays?: number;
 	grant?: (
 		ctx: Page,
 		session: string,
-		choice: { origin: string; id: string; revision: string; url: string; shape: string },
+		choice: { days: 30; origin: string; id: string; revision: string; url: string; shape: string },
 	) => Promise<boolean>;
 	revoke?: (ctx: Page, session: string, origin: string) => Promise<void>;
 	allowed?: (ctx: Page, session: string, origin: string) => Promise<boolean>;
@@ -120,7 +121,9 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 						req.items = await broker.choices(ctx, origin);
 						const allowed = (await broker.allowed?.(ctx, session, origin)) ?? false;
 						const shape =
-							broker.grant && req.items.length ? await active.signIn(req.loader, req.url).catch(() => false) : false;
+							broker.grantDays === 30 && broker.grant && req.items.length
+								? await active.signIn(req.loader, req.url).catch(() => false)
+								: false;
 						req.shape = typeof shape === "string" ? shape : "";
 						const action = req.shape ? JSON.parse(req.shape)[0] : "";
 						if (!ready(req)) return none;
@@ -137,7 +140,7 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 					await broker.revoke(ctx, session, origin);
 					return "Agent sign-in revoked. Sign out separately to end an existing session.";
 				},
-				grant: async ({ ticket, id }, ctx) => {
+				grant: async ({ ticket, id, days }, ctx) => {
 					const req = pending;
 					pending = undefined;
 					const fail = "Approval expired or form changed. Reopen manual control and try again.";
@@ -148,6 +151,8 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 							!req ||
 							!item ||
 							!broker?.grant ||
+							broker.grantDays !== 30 ||
+							days !== 30 ||
 							!req.shape ||
 							req.ticket !== ticket ||
 							!(await eligible(ctx)) ||
@@ -156,13 +161,14 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 							return fail;
 						if ((await req.tab.signIn(req.loader, req.url)) !== req.shape || !ready(req)) return fail;
 						return (await broker.grant(ctx, session, {
+							days,
 							origin: req.origin,
 							url: req.url,
 							shape: req.shape,
 							id,
 							revision: item.revision,
 						}))
-							? "Agent sign-in allowed for 7 days. Give control back to continue."
+							? "Agent sign-in allowed for 30 days. Give control back to continue."
 							: fail;
 					} catch {
 						return fail;

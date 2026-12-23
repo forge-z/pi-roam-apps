@@ -104,6 +104,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   const session = crypto.randomUUID();
   const worker = { kind: "worker", session };
   const choice = {
+    days: 30,
     id: first.id,
     revision: first.revision,
     origin,
@@ -114,6 +115,13 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     inspect(who, (root) => adapter.grant(root, session, choice));
   const use = (who, url, fn = () => assert.fail()) =>
     inspect(who, (root) => adapter.submit(root, origin, url, fn));
+  assert.equal(adapter.grantDays, 30);
+  assert.equal(
+    await inspect(admin, (root) =>
+      adapter.grant(root, session, { ...choice, days: 7 }),
+    ),
+    false,
+  );
   await assert.rejects(grant(worker));
   await assert.rejects(grant(other));
   assert.equal(await use(worker, fixture.url), false);
@@ -128,6 +136,17 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     await inspect(admin, (root) => adapter.allowed(root, session, origin)),
     true,
   );
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now + 29 * 86400000);
+  try {
+    const allowed = () =>
+      inspect(admin, (root) => adapter.allowed(root, session, origin));
+    assert.equal(await allowed(), true);
+    clock.mock.mockImplementation(() => now + 30 * 86400000);
+    assert.equal(await allowed(), false);
+  } finally {
+    clock.mock.restore();
+  }
   await inspect(admin, (root) => adapter.revoke(root, session, origin));
   assert.equal(await use(worker, fixture.url), false);
   assert.equal(await grant(admin), true);

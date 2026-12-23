@@ -37,13 +37,17 @@ export function LoginView({ session, tab, origin }: { session: SessionId; tab: s
 			op === "revoke"
 				? `Stop future agent sign-ins on ${origin}? Existing website sessions will remain signed in.`
 				: op === "grant"
-					? `Allow agents in this private session to sign in for 7 days without further prompts? They can use your account and see signed-in content.\nSite: ${origin}\nSubmit to: ${choices.action}\nOnly approve a trusted sign-in form.`
+					? `Allow agents in this private session to sign in for 30 days without further prompts? They can use your account and see signed-in content.\nSite: ${origin}\nSubmit to: ${choices.action}\nOnly approve a trusted sign-in form.`
 					: `Fill the saved username and password on ${origin}? This site can read both. Nothing will be submitted automatically.`;
 		if (!confirm(message)) return;
 		set(undefined);
 		show("Working…");
 		const r = await run((ctx) =>
-			op === "revoke" ? service.revoke({ origin }, ctx) : service[op]({ ticket: choices.ticket, id }, ctx),
+			op === "revoke"
+				? service.revoke({ origin }, ctx)
+				: op === "grant"
+					? service.grant({ ticket: choices.ticket, id, days: 30 }, ctx)
+					: service.fill({ ticket: choices.ticket, id }, ctx),
 		);
 		show(r.kind === "done" ? r.value : "Login unavailable.");
 	};

@@ -20,7 +20,7 @@ Off by default. Only after approval and testing, enable `logins` in `forge.brows
 
 ### Optional agent sign-in (Logins 0.3)
 
-On the trusted sign-in page in the **same private session** you use from Telegram, choose **Take control → Allow agent · [login]**. Review the destination, confirm, then **Give control back**. This is separate from manual Fill. For seven days, **all agents in that session** can use the selected account on this exact HTTPS page and form without further approval, including when the request arrives over Telegram. Only enable it for trusted agents and a secure pairing. No login is delegated just by saving it or enabling Logins.
+On the trusted sign-in page in the **same private session** you use from Telegram, choose **Take control → Allow agent · [login]**. Review the destination, confirm, then **Give control back**. This is separate from manual Fill. For 30 days, **all agents in that session** can use the selected account on this exact HTTPS page and form without further approval, including when the request arrives over Telegram. Only enable it for trusted agents and a secure pairing. No login is delegated just by saving it or enabling Logins.
 
 Ask the agent to open that sign-in page and use `login` with the exact HTTPS origin. One attempt per minute per session and origin while the adapter is running. Only simple same-origin POST forms are supported. The isolated request uses the site's cookies, never writes credentials into form fields and never replays the POST. Only a matching 301, 302 or 303 with a simple same-origin destination can open a fresh GET. Otherwise the agent stops without reopening the login page. Submission does not confirm success. JavaScript-only flows, CAPTCHA, MFA and other challenges may need manual takeover. Agents can see signed-in content and act on the account. A site can display identity information. **Take control → Revoke agent access** on the origin or edit/delete the login to invalidate the grant. Sign out separately to end existing sessions.
 
@@ -31,3 +31,5 @@ Ask the agent to open that sign-in page and use `login` with the exact HTTPS ori
 - Isolated server and synthetic tests do not validate Chromium, the live UI or real sign-in. Run the smoke test and validate with synthetic data before use.
 
 Based on [Jan Bureš’s browser](https://github.com/jan-bures/pi-roam-plugins/tree/main/browser) (MIT, LICENSE). Private-session checks adapted from [Roland Kákonyi’s browser](https://github.com/rolandkakonyi/pi-roam-browser) (MIT, LICENSE.roland).
+
+30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.

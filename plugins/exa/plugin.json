@@ -1,6 +1,6 @@
 {
   "name": "forge.exa",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "Exa",
   "description": "Web search, cited answers, research runs and Websets in a private workbench.",
   "requires": ["pi.secrets"]

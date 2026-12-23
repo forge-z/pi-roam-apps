@@ -56,7 +56,9 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		);
 	assert.equal((await options(admin)).items.length, 0);
 	const approve = (who) =>
-		run(who, async (root) => (await root.get(Login, { session })).grant({ ticket: "stale", id: "fake" }, root));
+		run(who, async (root) =>
+			(await root.get(Login, { session })).grant({ days: 30, ticket: "stale", id: "fake" }, root),
+		);
 	await assert.rejects(approve(other));
 	assert.match(await approve(admin), /expired/);
 	await assert.rejects(options(other));

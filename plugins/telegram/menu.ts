@@ -11,10 +11,17 @@ type Reminder = {
   due: number;
   clock: string;
   paused: number;
+  remaining?: number;
 };
 const panels = new WeakMap<
   Transport,
-  { id: number; until: number; actions: Map<string, string>; snapshot?: string }
+  {
+    id: number;
+    until: number;
+    actions: Map<string, string>;
+    main?: string;
+    snapshot?: string;
+  }
 >();
 const back = "← Menu";
 export async function panel(
@@ -56,7 +63,8 @@ export async function panel(
       }),
     );
   let text = "Pi Roam",
-    snapshot: string | undefined;
+    snapshot: string | undefined,
+    reviewedMain: string | undefined;
   const muted = state.muted === true;
   const [page, value] = route.split(":");
   const id = Number(value);
@@ -84,7 +92,7 @@ export async function panel(
     text += " · Help\n\nSend a message to chat. Manage notifications in Tools.";
     if (available())
       text +=
-        "\n\nAsk in your own language: “Remind me in 15 minutes to take a break.” Manage reminders in Tools → Crons.";
+        "\n\nAsk in your own language: “Remind me in 15 minutes to take a break.” Review reminders and proposed AI tasks in Tools → Crons.";
     row([back, "menu"]);
   } else if (page === "file") {
     const main = await pi.main().catch(() => undefined);
@@ -98,6 +106,7 @@ export async function panel(
       "crons",
       "history",
       "detail",
+      "enable",
       "pause",
       "resume",
       "delete",
@@ -123,7 +132,7 @@ export async function panel(
           : "No reminders. Ask me to set one in chat.");
       for (const r of items.slice(offset, offset + 6))
         row([
-          `${r.paused ? "○" : "●"} ${r.body.replace(/\s+/g, " ").slice(0, 38)}`,
+          `${r.paused ? "○" : "●"} ${r.remaining ? "AI · " : ""} ${r.body.replace(/\s+/g, " ").slice(0, 38)}`,
           `detail:${r.id}`,
         ]);
       if (offset) row(["← Previous", `crons:${offset - 6}`]);
@@ -135,7 +144,7 @@ export async function panel(
       row(["← Crons", "crons"]);
     } else if (
       !item ||
-      (["pause", "resume", "confirm"].includes(page) &&
+      (["pause", "resume", "confirm", "enable"].includes(page) &&
         previous?.snapshot !== JSON.stringify(item))
     ) {
       text += " · Reminder changed or removed.";
@@ -148,24 +157,55 @@ export async function panel(
       text += ` · Delete #${id}?\n\n${item.body}`;
       row(["Delete", `confirm:${id}`], ["Cancel", `detail:${id}`]);
     } else {
-      if (page === "pause" || page === "resume") manage(page);
-      const r: Reminder = ask(c, { op: "rows" }).find(
-        (x: Reminder) => x.id === id,
-      );
-      snapshot = JSON.stringify(r);
-      const mode =
-        r.mode === "em"
-          ? "Once"
-          : r.mode === "diario"
-            ? "Daily"
-            : r.mode === "uteis"
-              ? "Weekdays"
-              : r.mode.toUpperCase();
-      text += ` · Cron #${id}\n\n${r.body}\n\n${mode} ${r.clock} · ${r.zone}\n${r.paused ? "Paused" : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
-      if (r.mode !== "em")
-        row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
-      row(["Delete", `delete:${id}`]);
-      row(["← Crons", "crons"]);
+      if (page === "enable") {
+        const state = await pi.taskState?.().catch(() => undefined);
+        const ok =
+          state &&
+          state.main === allowed &&
+          state.main === previous?.main &&
+          ask(c, {
+            op: "enableTask",
+            id,
+            target: state.main,
+            snapshot: JSON.stringify(item),
+          });
+        if (!ok) {
+          text += " · Not enabled. Check the private session, time and task.";
+          row(["← Crons", "crons"]);
+        } else {
+          text += " · AI task #" + id + " enabled.";
+          row(["View task", "detail:" + id], ["← Crons", "crons"]);
+        }
+      } else {
+        if (page === "pause" || page === "resume") manage(page);
+        const r: Reminder = ask(c, { op: "rows" }).find(
+          (x: Reminder) => x.id === id,
+        );
+        snapshot = JSON.stringify(r);
+        const mode =
+          r.mode === "em"
+            ? "Once"
+            : r.mode === "diario"
+              ? "Daily"
+              : r.mode === "uteis"
+                ? "Weekdays"
+                : r.mode.toUpperCase();
+        text += ` · Cron #${id}\n\n${r.body}\n\n${mode} ${r.clock} · ${r.zone}\n${r.paused ? "Paused" : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
+        if (r.remaining) {
+          text += "\nAI · " + r.remaining + " run(s) left";
+          if (r.paused) {
+            reviewedMain = allowed;
+            text +=
+              "\nScheduled: " +
+              new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone }) +
+              "\nUses the session model and tools. Results go to this chat. May incur charges.";
+            row(["Enable AI task", "enable:" + id]);
+          } else row(["Pause", "pause:" + id]);
+        } else if (r.mode !== "em")
+          row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
+        row(["Delete", `delete:${id}`]);
+        row(["← Crons", "crons"]);
+      }
     }
   } else {
     if (pi.models) row(["Model", "model"], ["Thinking", "thinking"]);
@@ -179,7 +219,13 @@ export async function panel(
   }
   const sent = await api.controls(text, rows, messageId);
   if (sent)
-    panels.set(api, { id: sent, actions, until: now + 900000, snapshot });
+    panels.set(api, {
+      id: sent,
+      actions,
+      main: reviewedMain,
+      until: now + 900000,
+      snapshot,
+    });
 }
 export function menuAction(
   api: Transport,

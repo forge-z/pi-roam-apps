@@ -101,3 +101,66 @@ test("agent-native updates preserve ids, local times and scope", (t) => {
   assert.match(run({ action: "update", id: 1, when: "bad" }), /Invalid/);
   assert.match(run({ action: "delete", id: 1 }), /Deleted/);
 });
+
+test("task is inert until reviewed; immutable, bounded and never claimed as a literal reminder", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agenda-")),
+    file = join(dir, "db");
+  let a = openAgenda(file);
+  t.after(() => {
+    a.close();
+    rmSync(dir, { recursive: true });
+  });
+  const run = (op, data = {}, time = now) =>
+    a.handle({ scope: "A", op, ...data }, time);
+  const create = {
+    action: "propose",
+    when: "daily 11:00",
+    runs: 2,
+    text: "Read the report",
+  };
+  assert.match(run("manage", { input: { ...create, runs: 31 } }), /1–30/);
+  assert.match(run("manage", { input: create }), /Pending/);
+  const snapshot = JSON.stringify(run("rows")[0]);
+  const options = { id: 1, target: "main", snapshot };
+  const later = now + 3600000;
+  assert.equal(run("claimTask", options, later), null);
+  assert.equal(run("enableTask", { ...options, scope: "B" }), false);
+  assert.equal(run("enableTask", { ...options, snapshot: "old" }), false);
+  assert.match(run("manage", { input: { id: 1, action: "resume" } }), /Review/);
+  assert.equal(run("enableTask", options), true);
+  assert.equal(run("enableTask", options), false);
+  assert.match(
+    run("manage", { input: { action: "update", id: 1, text: "new" } }),
+    /replacement/,
+  );
+  assert.equal(run("claim", {}, later), null);
+  assert.equal(run("claimTask", options, later).prompt, create.text);
+  a.close();
+  a = openAgenda(file);
+  assert.equal(run("claimTask", options, later), null);
+  assert.equal(run("rows")[0].remaining, 1);
+  assert.equal(run("claimTask", options, later + 86400000).skip, false);
+  assert.equal(run("rows").length, 0);
+});
+test("expired, late or moved tasks cannot start", (t) => {
+  const a = openAgenda(":memory:");
+  t.after(() => a.close());
+  const run = (op, data = {}, time = now) =>
+    a.handle({ scope: "A", op, ...data }, time);
+  for (const changed of [false, true]) {
+    run("manage", { input: { action: "propose", when: "1m", text: "Read" } });
+    const r = run("rows")[0];
+    const q = { target: "before", snapshot: JSON.stringify(r), id: r.id };
+    assert.equal(run("enableTask", q, now + 60000), false);
+    assert.equal(run("enableTask", q), true);
+    assert.equal(
+      run(
+        "claimTask",
+        { target: changed ? "after" : "before" },
+        now + (changed ? 60000 : 7200000),
+      ).skip,
+      true,
+    );
+    if (changed) assert.equal(run("rows")[0].paused, 1);
+  }
+});

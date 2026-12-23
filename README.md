@@ -10,8 +10,8 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.0 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Notes, conversational checkpoints, project recall, local BM25 search and revision history. | 1.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.10.1 | Pi Roam 1.10.0 | [Installation skill](plugins/telegram/SKILL.md) |
-| [Pi Scheduler](plugins/scheduler/) | Schedule Telegram reminders in conversation. No AI at delivery. | 0.2.0 | Pi Roam 1.10.0 | [Installation skill](plugins/scheduler/SKILL.md) |
+| [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.11.0 | Pi Roam 1.10.0 | [Installation skill](plugins/telegram/SKILL.md) |
+| [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders and approved AI schedules. | 0.3.0 | Pi Roam 1.10.0 | [Installation skill](plugins/scheduler/SKILL.md) |
 | [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.0 | Pi Roam 1.10.0 | [Installation skill](plugins/exa/SKILL.md) |
 
 ## Get started

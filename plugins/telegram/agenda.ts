@@ -1,3 +1,4 @@
+import { taskTick } from "./tasks.ts";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -57,10 +58,11 @@ export async function reminders(
   api: Transport,
   read: () => Promise<Checkpoint>,
   signal: AbortSignal,
+  verified = () => true,
 ) {
   const bindings = channel("forge.telegram.scheduler.v1");
   const bind = (q: any) => {
-    if (q.session !== c.session || signal.aborted) return;
+    if (q.session !== c.session || !verified() || signal.aborted) return;
     q.call = async (input: object) => {
       try {
         await pi.main();
@@ -107,12 +109,23 @@ export async function reminders(
       },
     });
   };
+  const tick = taskTick(
+    pi,
+    (data) => ask(c, data),
+    async (text) => {
+      const state = await read();
+      if (!signal.aborted)
+        await api.send(text, !!state.muted || quiet(c, Date.now()));
+    },
+    signal,
+  );
   alerts.subscribe(offer);
   bindings.subscribe(bind);
   try {
     while (!signal.aborted) {
       try {
         await deliver(c, pi, api, read, signal);
+        if (verified() && bus.hasSubscribers) await tick();
       } catch {
         if (!signal.aborted) console.warn("Telegram: reminder unavailable");
       }

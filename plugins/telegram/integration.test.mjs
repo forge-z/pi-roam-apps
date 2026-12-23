@@ -35,7 +35,11 @@ test(
     );
     const provider = await testModelProvider(
       server,
-      { workspace, by: principal, script: ["Hello from Pi", "Stay in Roam"] },
+      {
+        workspace,
+        by: principal,
+        script: ["Hello from Pi", "Stay in Roam", "Synthetic summary"],
+      },
       ctx,
     );
     const h = await server.host.root(
@@ -160,6 +164,25 @@ test(
         assert.equal(sent[1].text, "Stay in Roam");
         assert.equal(sent[1].disable_notification, true);
         assert.equal(state.delivery, "sent-silent");
+        const scheduled = await pi.taskState();
+        assert.equal(scheduled.idle, true);
+        const request = {
+          conversation: scheduled.main,
+          task: true,
+          id: "scheduled-fixture",
+          tag: "Scheduled task fixture",
+          started: Date.now(),
+        };
+        await pi.send({ ...request, text: "Synthetic task" });
+        for (let n = 0; n < 60; n++) {
+          const reply = await pi.inspect(request);
+          if (reply.kind === "reply") {
+            assert.equal(reply.text, "Synthetic summary");
+            break;
+          }
+          await delay(100);
+        }
+        assert.equal((await pi.inspect(request)).kind, "reply");
       },
       ctx,
       { principal },

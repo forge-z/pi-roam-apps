@@ -5,10 +5,10 @@ import {
   type RailModel,
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { exa } from "./plugin.ts";
-import { useRef, useState } from "react";
+import type { Feed } from "./monitor.ts";
+import { useEffect, useRef, useState } from "react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
-  SearchIcon,
   usePageView,
   thingPage,
   type ThingViewProps,
@@ -17,10 +17,29 @@ import {
 import { Panel, labels, view } from "./contract.ts";
 import { operations, template } from "./catalog.ts";
 import styles from "./web.module.css";
+// One transparent mark for the sidebar, tab and workbench header.
+function ExaLogo() {
+  return (
+    <svg
+      className={styles.logo}
+      width="1em"
+      height="1em"
+      viewBox="0 0 400 400"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M173 10H227L400 284 384 330 214 390H186L16 330 0 284Z M172 80 182 83V228L65 268 59 260Z M228 80 341 260 335 268 218 228V83Z M194 262H206L321 303V313L205 354H195L78 313V303Z"
+      />
+    </svg>
+  );
+}
 export default defineFacet((_, self) => {
   thingPage(self, Panel, {
     title: labels.message("name"),
-    icon: SearchIcon,
+    icon: ExaLogo,
     views: [
       {
         id: view,
@@ -66,11 +85,7 @@ function SessionShortcut({
     <ButtonLink
       key={row.thing}
       hierarchy="tertiary"
-      iconStart={
-        <span aria-hidden="true" className={styles.logo}>
-          ✳
-        </span>
-      }
+      iconStart={<ExaLogo />}
       href={model.linkOf(row)}
     >
       {panels.length === 1 ? "Exa" : row.name}
@@ -82,7 +97,8 @@ function Page(props: Props) {
   return <Workbench key={props.thing} {...props} />;
 }
 const groups: Record<string, string[]> = {
-  Search: ["search", "answer", "getContents", "findSimilar"],
+  Search: ["search", "answer", "findSimilar"],
+  Extract: ["getContents"],
   Agent: [
     "createAgentRun",
     "listAgentRuns",
@@ -136,6 +152,18 @@ function url(s: unknown) {
   } catch {}
   return undefined;
 }
+type LocalMonitor = Omit<Feed, "target" | "seen" | "runs"> & {
+  telegram: boolean;
+  last?: string;
+  runs?: Feed["runs"];
+};
+type Inbox = {
+  monitors: LocalMonitor[];
+  usage?: { calls: number; usd: number };
+  telegramReady: boolean;
+  webhookReady: boolean;
+};
+const stamp = (s?: string) => (s ? new Date(s).toLocaleString() : "—");
 function Workbench({ held }: Props) {
   const use = held.can.use,
     configure = held.can.configure,
@@ -170,6 +198,65 @@ function Workbench({ held }: Props) {
     "websets-preview",
     "createMonitor",
   ].includes(name);
+  const [inbox, setInbox] = useState<Inbox>(),
+    [selected, selectMonitor] = useState(""),
+    [rev, refresh] = useState(0),
+    [notify, notifications] = useState(false),
+    [external, custom] = useState(false),
+    [summary, summarize] = useState(false),
+    [extractMode, extract] = useState("text"),
+    [fresh, crawl] = useState(false),
+    [characters, resize] = useState(10000),
+    [focus, focusOn] = useState("");
+  const reading = useAction(use);
+  useEffect(() => {
+    if (!connected || group !== "Monitors" || !use) {
+      setInbox(undefined);
+      return;
+    }
+    let stale = false;
+    void reading
+      .overlap((ctx) =>
+        use.call({ operation: "feed", json: json({ id: selected }) }, ctx),
+      )
+      .then((r) => {
+        if (stale) return;
+        if (r.kind === "done" && r.value.status === "ok")
+          setInbox(JSON.parse(r.value.json));
+        else report("Local feed unavailable");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [connected, group, reading.overlap, selected, rev]);
+  async function alerts(m: LocalMonitor) {
+    if (
+      !use ||
+      !confirm(
+        m.telegram
+          ? "Disable Telegram alerts?"
+          : "Send result counts and failure alerts to the paired private Telegram chat?",
+      )
+    )
+      return;
+    lock(true);
+    try {
+      const r = await action.run((ctx) =>
+        use.call(
+          {
+            operation: "alerts",
+            json: json({ id: m.id, enabled: !m.telegram }),
+            confirm: true,
+          },
+          ctx,
+        ),
+      );
+      if (r.kind === "done" && r.value.status === "ok") refresh((n) => n + 1);
+      else report("Alert change failed");
+    } finally {
+      lock(false);
+    }
+  }
   const [webhook, setWebhook] = useState(""),
     [period, setPeriod] = useState("1d");
   const advancedOnly =
@@ -178,6 +265,8 @@ function Workbench({ held }: Props) {
   function choose(n: string, value = "") {
     const next = operations.find((o) => o.name === n)!;
     setName(n);
+    notifications(false);
+    custom(false);
     setGroup(Object.keys(groups).find((g) => groups[g].includes(n))!);
     setId(value);
     setRaw(false);
@@ -207,7 +296,24 @@ function Workbench({ held }: Props) {
         };
       case "getContents":
         return {
-          body: { urls: text.split(/\s+/), text: { maxCharacters: 10000 } },
+          body: {
+            urls: text.split(/\s+/),
+            text:
+              extractMode === "text"
+                ? { maxCharacters: characters }
+                : undefined,
+            highlights:
+              extractMode === "highlights"
+                ? { maxCharacters: characters, query: focus || undefined }
+                : undefined,
+            summary:
+              extractMode === "summary"
+                ? focus
+                  ? { query: focus }
+                  : true
+                : undefined,
+            maxAgeHours: fresh ? 0 : undefined,
+          },
         };
       case "findSimilar":
         return {
@@ -232,7 +338,14 @@ function Workbench({ held }: Props) {
           body: {
             search: { query: text },
             trigger: { type: "interval", period },
-            webhook: { url: webhook },
+            webhook: external ? { url: webhook } : undefined,
+            outputSchema: summary
+              ? {
+                  type: "text",
+                  description:
+                    "Summarize new developments concisely in the query language.",
+                }
+              : undefined,
           },
         };
       default:
@@ -243,7 +356,20 @@ function Workbench({ held }: Props) {
     if (!configure || busy) return;
     const key = secret.current?.value.trim() || "";
     if (!drop && !key) return;
-    if (drop && !confirm("Disconnect this key? Remote jobs will keep running."))
+    if (
+      drop &&
+      !confirm(
+        "Disconnect? This clears local history and webhook keys. Remote jobs keep running.",
+      )
+    )
+      return;
+    if (
+      !drop &&
+      connected &&
+      !confirm(
+        "Replace this key? Local monitor history and webhook keys will be erased. Remote jobs keep running.",
+      )
+    )
       return;
     if (secret.current) secret.current.value = "";
     lock(true);
@@ -261,7 +387,12 @@ function Workbench({ held }: Props) {
             : "Key saved · Run a search to verify."
           : s,
       );
-      if (s === "ok") toggle(false);
+      if (s === "ok") {
+        toggle(false);
+        selectMonitor("");
+        setInbox(undefined);
+        refresh((n) => n + 1);
+      }
     } finally {
       lock(false);
     }
@@ -275,10 +406,12 @@ function Workbench({ held }: Props) {
       report("Please check your JSON.");
       return;
     }
+    const local = name === "createMonitor" && !payload?.body?.webhook;
+    if (local && notify) payload = { ...payload, telegram: true };
     if (
       op.confirm &&
       !confirm(
-        `${pretty(name)} on Exa? This can spend credits or change account data.\n\n${json(payload).slice(0, 800)}`,
+        `${local ? "Recurring monitor · share Pi public callback with Exa" : ""} ${pretty(name)} on Exa? This can spend credits or change account data.\n\n${json(payload).slice(0, 800)}`,
       )
     )
       return;
@@ -288,7 +421,11 @@ function Workbench({ held }: Props) {
     try {
       const r = await action.run((ctx) =>
         use.call(
-          { operation: name, json: json(payload), confirm: op.confirm },
+          {
+            operation: local ? "subscribe" : name,
+            json: json(payload),
+            confirm: op.confirm,
+          },
           ctx,
         ),
       );
@@ -297,7 +434,15 @@ function Workbench({ held }: Props) {
         return;
       }
       if (r.value.status !== "ok") report(r.value.status);
-      else show(JSON.parse(r.value.json));
+      else {
+        const data = JSON.parse(r.value.json);
+        show(data);
+        if (local) {
+          selectMonitor(data.id);
+          notifications(false);
+        }
+        refresh((n) => n + 1);
+      }
     } catch {
       report("No response. Check Exa before retrying.");
     } finally {
@@ -324,7 +469,7 @@ function Workbench({ held }: Props) {
       <div className={styles.shell}>
         <header>
           <strong>
-            <span className={styles.logo}>✳</span> Exa
+            <ExaLogo /> Exa
           </strong>
           {connected ? (
             <button
@@ -396,6 +541,144 @@ function Workbench({ held }: Props) {
               </button>
             ))}
           </nav>
+          {group === "Monitors" && connected && (
+            <section className={styles.box}>
+              <div className={styles.row}>
+                <b>Pi inbox</b>
+                <div>
+                  {selected && (
+                    <button
+                      onClick={() => {
+                        selectMonitor("");
+                        setInbox(undefined);
+                      }}
+                    >
+                      All monitors
+                    </button>
+                  )}{" "}
+                  <button onClick={() => refresh((n) => n + 1)}>Refresh</button>
+                </div>
+              </div>
+              {inbox && (
+                <>
+                  <small>
+                    {inbox.webhookReady
+                      ? "Public callback configured · verify delivery after creation"
+                      : "Public HTTPS address required for local delivery"}{" "}
+                    · Reported API costs:{" "}
+                    {inbox.usage
+                      ? "USD " +
+                        inbox.usage.usd.toFixed(4) +
+                        " across " +
+                        inbox.usage.calls +
+                        " requests"
+                      : "none yet"}{" "}
+                    (not a bill)
+                  </small>
+                  {!inbox.monitors.length && (
+                    <p>
+                      No managed monitors yet. Create one below or use List
+                      Monitors for remote jobs.
+                    </p>
+                  )}
+                  {inbox.monitors.map((m) => (
+                    <article key={m.id}>
+                      <div className={styles.row}>
+                        <b>{m.name}</b>
+                        <small>
+                          {m.status} · {m.period || "Manual"}
+                        </small>
+                      </div>
+                      <small>
+                        Last delivery: {stamp(m.last)} · Next (last reported):{" "}
+                        {stamp(m.next)}
+                      </small>
+                      <div className={styles.row}>
+                        {!m.runs && (
+                          <button
+                            onClick={() => {
+                              setInbox(undefined);
+                              selectMonitor(m.id);
+                            }}
+                          >
+                            View history
+                          </button>
+                        )}
+                        {m.status !== "deleted" && (
+                          <>
+                            {(m.telegram || inbox.telegramReady) && (
+                              <button onClick={() => alerts(m)}>
+                                Telegram: {m.telegram ? "On" : "Off"}
+                              </button>
+                            )}
+                            <button onClick={() => choose("getMonitor", m.id)}>
+                              Check remote
+                            </button>
+                            {["paused", "active"].includes(m.status) && (
+                              <button
+                                onClick={() => {
+                                  choose("updateMonitor", m.id);
+                                  edit(
+                                    json({
+                                      path: { id: m.id },
+                                      body: {
+                                        status:
+                                          m.status === "active"
+                                            ? "paused"
+                                            : "active",
+                                      },
+                                    }),
+                                  );
+                                }}
+                              >
+                                {m.status === "active"
+                                  ? "Prepare pause"
+                                  : "Prepare resume"}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => choose("deleteMonitor", m.id)}
+                            >
+                              Prepare delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {m.runs?.length === 0 && <p>Waiting for a signed run.</p>}
+                      {m.runs?.map((r) => (
+                        <details key={r.id} open={r === m.runs?.[0]}>
+                          <summary>
+                            {stamp(r.at)} · {r.status} · {r.count} results
+                          </summary>
+                          <p>{r.summary}</p>
+                          {r.items.map((i, k) => {
+                            const u = url(i.url);
+                            return (
+                              <p key={k}>
+                                {u ? (
+                                  <a
+                                    href={u.href}
+                                    rel="noreferrer"
+                                    target="_blank"
+                                  >
+                                    {i.title || u.hostname} ↗
+                                  </a>
+                                ) : (
+                                  i.title
+                                )}
+                                <br />
+                                {i.excerpt}
+                              </p>
+                            );
+                          })}
+                        </details>
+                      ))}
+                    </article>
+                  ))}
+                </>
+              )}
+            </section>
+          )}
           <section className={styles.box}>
             <div className={styles.row}>
               <select
@@ -533,15 +816,89 @@ function Workbench({ held }: Props) {
                         </select>
                       </label>
                     )}
+                    {name === "getContents" && (
+                      <>
+                        <select
+                          aria-label="Extract format"
+                          value={extractMode}
+                          onChange={(e) => extract(e.target.value)}
+                        >
+                          {["text", "highlights", "summary"].map((x) => (
+                            <option key={x} value={x}>
+                              {pretty(x)}
+                            </option>
+                          ))}
+                        </select>
+                        {extractMode !== "summary" && (
+                          <label>
+                            Characters{" "}
+                            <input
+                              type="number"
+                              min={100}
+                              max={50000}
+                              required
+                              value={characters}
+                              onChange={(e) => resize(+e.target.value)}
+                            />
+                          </label>
+                        )}
+                        {extractMode !== "text" && (
+                          <input
+                            placeholder="Optional focus"
+                            value={focus}
+                            onChange={(e) => focusOn(e.target.value)}
+                          />
+                        )}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={fresh}
+                            onChange={(e) => crawl(e.target.checked)}
+                          />{" "}
+                          Fresh crawl
+                        </label>
+                      </>
+                    )}
                     {name === "createMonitor" && (
                       <>
-                        <input
-                          type="url"
-                          required
-                          placeholder="Public HTTPS webhook URL"
-                          value={webhook}
-                          onChange={(e) => setWebhook(e.target.value)}
-                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={summary}
+                            onChange={(e) => summarize(e.target.checked)}
+                          />{" "}
+                          Summarize
+                        </label>
+                        {!external && inbox?.telegramReady && (
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={notify}
+                              onChange={(e) => notifications(e.target.checked)}
+                            />{" "}
+                            Telegram alerts
+                          </label>
+                        )}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={external}
+                            onChange={(e) => {
+                              custom(e.target.checked);
+                              notifications(false);
+                            }}
+                          />{" "}
+                          External webhook
+                        </label>
+                        {external && (
+                          <input
+                            type="url"
+                            required
+                            placeholder="Public HTTPS webhook URL"
+                            value={webhook}
+                            onChange={(e) => setWebhook(e.target.value)}
+                          />
+                        )}
                         <select
                           aria-label="Interval"
                           value={period}
@@ -592,7 +949,17 @@ function Workbench({ held }: Props) {
                     ? "Review before confirming · May incur charges"
                     : "Exa API · Usage limits apply"}
                 </small>
-                <button className={styles.go} disabled={!connected || busy}>
+                <button
+                  className={styles.go}
+                  disabled={
+                    !connected ||
+                    busy ||
+                    (name === "createMonitor" &&
+                      !active &&
+                      !external &&
+                      !inbox?.webhookReady)
+                  }
+                >
                   {busy ? "Working…" : pretty(name) + " ↗"}
                 </button>
               </div>

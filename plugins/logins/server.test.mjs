@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { until } from "@earendil-works/pi-roam/v1";
@@ -66,6 +67,39 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   ]);
   assert.equal(first.name, fixture.name);
   assert.equal(first.url, fixture.url);
+  // This server is temporary and contains synthetic data only. No secret leaves the adapter callback.
+  const adapters = [];
+  channel("forge.logins.browser.v1").publish(adapters);
+  assert.equal(adapters.length, 1);
+  const adapter = adapters[0],
+    origin = new URL(fixture.url).origin;
+  const inspect = (principal, fn) => server.host.root(fn, ctx, { principal });
+  await assert.rejects(inspect(other, (root) => adapter.choices(root, origin)));
+  await inspect(admin, async (root) => {
+    assert.deepEqual(
+      await adapter.choices(root, "https://sub.example.org"),
+      [],
+    );
+    const [item] = await adapter.choices(root, origin);
+    assert.equal(item.id, first.id);
+    assert.equal(
+      await adapter.fill(
+        root,
+        { ...item, origin: "https://elsewhere.example" },
+        () => assert.fail(),
+      ),
+      false,
+    );
+    assert.equal(
+      await adapter.fill(
+        root,
+        { ...item, origin },
+        async (username, password) =>
+          username === fixture.username && password === fixture.password,
+      ),
+      true,
+    );
+  });
   const rename = { ...first, name: "Renamed", username: "", password: "" };
   assert.notEqual(
     await save({ ...rename, url: "https://elsewhere.example/" }),
@@ -73,6 +107,12 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   );
   assert.equal(await save(rename), "ok");
   assert.notEqual(await save({ ...fixture, ...first }), "ok");
+  await inspect(admin, async (root) =>
+    assert.equal(
+      await adapter.fill(root, { ...first, origin }, () => assert.fail()),
+      false,
+    ),
+  );
   const renamed = (await list())[0];
   assert.equal(renamed.name, "Renamed");
   const edits = await Promise.all(

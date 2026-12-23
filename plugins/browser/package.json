@@ -1,0 +1,20 @@
+{
+	"name": "forge-browser",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"test": "node --test *.test.mjs"
+	},
+	"type": "module",
+	"exports": {
+		"./contract.ts": "./contract.ts",
+		"./contract.web.ts": "./contract.web.ts"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.10.0"
+	},
+	"license": "MIT",
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "1.10.0"
+	}
+}

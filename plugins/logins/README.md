@@ -1,6 +1,8 @@
 # Logins
 
-Manage website logins from the Coding sidebar or mobile drawer. Each Pi owner has a separate list. No agent tools, autofill, network requests to websites or changes to the native Vault screen.
+Manage website logins from the Coding sidebar or mobile drawer. Each Pi owner has a separate list. No agent tools, network requests to websites or changes to the native Vault screen.
+
+An optional server adapter supports [Pi Browser](../browser/) with explicit owner confirmation. Browser autofill defaults off. The selected website can read both values. Only install trusted server plugins.
 
 [Português](README.pt-BR.md) · [Installation](SKILL.md) · Pi Roam 1.10.0
 

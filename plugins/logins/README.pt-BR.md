@@ -1,6 +1,8 @@
 # Logins
 
-Gerencie logins pela barra lateral do Coding ou pelo menu no celular. Cada proprietário do Pi tem uma lista própria. Sem ferramentas para agentes, preenchimento automático, chamadas aos sites ou alterações na tela nativa do Vault.
+Gerencie logins pela barra lateral do Coding ou pelo menu no celular. Cada proprietário do Pi tem uma lista própria. Sem ferramentas para agentes, chamadas aos sites ou alterações na tela nativa do Vault.
+
+O adaptador opcional do servidor permite preencher dados no [Pi Browser](../browser/README.pt-BR.md) com confirmação do proprietário. A opção vem desligada. O site escolhido pode ler os dois valores. Instale apenas plugins confiáveis.
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.10.0
 

@@ -1,3 +1,12 @@
+import { channel } from "node:diagnostics_channel";
+import {
+  contribute,
+  untilAborted,
+  type Ctx,
+  type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
+import { callerKey, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
+import { withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { randomUUID } from "node:crypto";
 import {
   defineFacet,
@@ -42,6 +51,10 @@ const Index = plugin.local("index", {
   params: {},
   members: {
     list: method(obj({ person: str() }), arr(obj(metadata))),
+    matching: method(
+      obj({ person: str(), id: str(), revision: str(), origin: str() }),
+      str(),
+    ),
     pending: method(obj({ person: str() }), arr(str())),
     forget: method(obj({ person: str(), handle: str() }), str()),
     change: method(
@@ -67,6 +80,73 @@ function website(input: string) {
   } catch {}
 }
 export default defineFacet((host) => {
+  // Only publish the server adapter. Never publish raw values or vault handles.
+  contribute(host, plugin.id("browser"), (self) => {
+    const index = self.get(Index, {}),
+      vault = self.get(Secrets, {}),
+      seed = self.get(OneThing, { kind: Logins.name }).thing;
+    type Page = Ctx<PiRoamPrincipal>;
+    async function owner(ctx: Page) {
+      const who = ctx.principal;
+      if (
+        who?.kind !== "person" ||
+        !(await ctx.get(OwnerAccess, { callerKey: callerKey(who) })).owner.value
+      )
+        throw Error("Owner required");
+      return who.person;
+    }
+    const adapter = {
+      async choices(ctx: Page, origin: string) {
+        const person = await owner(ctx);
+        return (await index.list({ person }, ctx))
+          .filter((row) => new URL(row.url).origin === origin)
+          .map(({ name, id, revision }) => ({ name, id, revision }));
+      },
+      async fill(
+        ctx: Page,
+        choice: { origin: string; id: string; revision: string },
+        apply: (username: string, password: string) => Promise<boolean>,
+      ) {
+        const person = await owner(ctx),
+          thing = seed.value;
+        const { origin, id, revision } = choice;
+        if (!thing || !origin.startsWith("https://")) return false;
+        const token = await index.matching(
+          { person, origin, id, revision },
+          ctx,
+        );
+        if (!token) return false;
+        return withSecret(
+          vault,
+          { thing, token },
+          async (bytes) => {
+            const item = JSON.parse(new TextDecoder().decode(bytes));
+            if (
+              item.origin !== origin ||
+              typeof item.username !== "string" ||
+              typeof item.password !== "string"
+            )
+              return false;
+            ctx.abortSignal?.throwIfAborted();
+            return apply(item.username, item.password);
+          },
+          ctx,
+        );
+      },
+    };
+    self.onLive(async (ctx) => {
+      const bus = channel("forge.logins.browser.v1");
+      const offer = (request: unknown) => {
+        if (Array.isArray(request)) request.push(adapter);
+      };
+      bus.subscribe(offer);
+      try {
+        await untilAborted(ctx);
+      } finally {
+        bus.unsubscribe(offer);
+      }
+    });
+  });
   thingServer(host, Logins, { implement: () => ({}) });
   host.serve(
     Index,
@@ -84,6 +164,15 @@ export default defineFacet((host) => {
             ))
               list.push({ id, name, url, revision });
             return list.sort((a, b) => a.name.localeCompare(b.name));
+          }, ctx),
+        matching: ({ person, id, revision, origin }, ctx) =>
+          self.tx(async (tx) => {
+            const row = await tx.get(rows, { person, id });
+            return row &&
+              row.revision === revision &&
+              new URL(row.url).origin === origin
+              ? row.handle
+              : "";
           }, ctx),
         pending: ({ person }, ctx) =>
           self.tx(async (tx) => {

@@ -1,5 +1,6 @@
 import {
   editor,
+  oneOf,
   viewer,
   str,
   obj,
@@ -10,6 +11,7 @@ import { memory } from "./plugin.ts";
 export const BookView = memory.view("notes");
 export const labels = memory.messages({
   en: {
+    review: "Manage nightly review",
     title: "Memory book",
     view: "Notes",
     empty: "No notes yet.",
@@ -17,6 +19,7 @@ export const labels = memory.messages({
     write: "Edit notes",
   },
   de: {
+    review: "Nächtliche Überprüfung verwalten",
     title: "Notizbuch",
     view: "Notizen",
     empty: "Noch keine Notizen.",
@@ -43,18 +46,32 @@ export const merge = {
   date: str({ max: 32 }),
 };
 export const Book = memory.thing("book", {
-  version: 1,
+  version: 2,
   make: { atLeast: editor },
   input: obj({}),
-  state: { data: str() },
+  state: { data: str(), dream: str() },
   methods: {
+    reviewBook: method(
+      obj({ action: oneOf("enable", "disable", "run") }),
+      str(),
+    ),
     loadNotes: method(obj({ json: str({ max: 100000 }) }), str()),
     merge: method(obj(merge), str()),
     change: method(obj(change), str()),
   },
   events: {},
   ticks: {
-    read: { label: labels.message("read"), atLeast: viewer, gives: ["data"] },
+    read: {
+      label: labels.message("read"),
+      atLeast: viewer,
+      gives: ["data", "dream"],
+    },
+    review: {
+      label: labels.message("review"),
+      atLeast: editor,
+      for: "people",
+      gives: ["read", "reviewBook"],
+    },
     write: {
       label: labels.message("write"),
       atLeast: editor,

@@ -79,3 +79,11 @@ Com a memória local ativa, envie uma mensagem isolada: **Guarde que o painel us
 Pergunte **Onde paramos?** ou **O que decidimos?** para incluir até três dos seus episódios mais recentes no contexto, do mais novo ao mais antigo, dentro do limite habitual. Perguntas específicas usam busca por relevância. Os episódios ficam separados do histórico e não são um relatório completo das tarefas.
 
 As mesmas regras locais valem para textos individuais da conta vinculada do Telegram. Envie `Ativar memória do Telegram` em uma mensagem isolada no chat web do Pi Roam. É preciso haver exatamente um vínculo verificado com memória habilitada para a pessoa e a sessão. O vínculo fica restrito ao bot e à conta atuais, sem acompanhar trocas futuras. Para desfazer, envie `Desativar memória do Telegram` aqui. O bot não pode conceder acesso a si mesmo. Desvincular interrompe a recuperação automática pelo Telegram sem apagar o caderno.
+
+## Dream · revisão local opcional (1.2)
+
+Uma pessoa com permissão de edição ativa **Dream → Enable & review** no caderno para revisar imediatamente. Com o Pi Scheduler 0.3.1 ou superior ativo, a revisão diária ocorre na primeira verificação de cinco minutos a partir das 3h de São Paulo, mesmo sem Telegram. Não repete dias perdidos. Sem Scheduler, use **Review now**. **Turn off & clear report** desativa e apaga o relatório.
+
+Só ficam salvos a data e os totais da última revisão: notas manuais atuais, pares duplicados, possíveis conflitos, pares semelhantes e notas com 90 dias ou mais. Leitores veem o relatório, inclusive via `audit`. A lista atual pode mudar após edições. Não lê conversas, histórico, preferências, episódios, procedimentos ou outros cadernos. Não chama modelos, não envia alertas nem altera notas. A revisão semanal e a IA paga continuam independentes.
+
+Em Revisão, compare os textos atuais. Mesmo textos idênticos podem ter significados diferentes dependendo da chave. Confirme **Keep … only** apenas se quiser apagar a outra chave e todo o histórico dela. As duas versões são conferidas. O Dream nunca confirma uma união.

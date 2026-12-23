@@ -18,6 +18,7 @@ for (const kind of ["reply", "skip", "timeout", "abort", "send error"])
         },
         inspect: async (r) => {
           assert.equal(r.tag, sent[0].tag);
+          if (kind === "timeout") return { kind: "wait" };
           return { kind, text: kind === "reply" ? "Summary" : "unrelated" };
         },
       },
@@ -41,8 +42,16 @@ for (const kind of ["reply", "skip", "timeout", "abort", "send error"])
     await tick(2);
     assert.equal(sent.length, 1);
     if (kind === "abort") controller.abort();
-    await tick(kind === "timeout" ? 900002 : 3);
-    await tick(900003);
+    if (kind === "timeout") {
+      await tick(2 + 15 * 60_000);
+      await tick(2 + 30 * 60_000 - 1);
+      assert.deepEqual(history, []);
+      assert.deepEqual(received, []);
+      await tick(2 + 30 * 60_000);
+      assert.deepEqual(history, ["unconfirmed"]);
+      assert.match(received[0], /after 30 minutes/);
+    } else await tick(kind === "reply" ? 2 + 25 * 60_000 : 3);
+    await tick(2 + 31 * 60_000);
     assert.equal(sent.length, 1);
     assert.equal(received.length, kind === "abort" ? 0 : 1);
     assert.doesNotMatch(received.join(), /unrelated/);

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Pi, Request } from "./bridge.ts";
 
+const trackingMinutes = 30;
+
 // One scheduled turn per binding. Observe it on the existing reminder tick;
 // never block polling for the whole run and never resend an ambiguous claim.
 export function taskTick(
@@ -37,10 +39,10 @@ export function taskTick(
     if (running) {
       const { request } = running;
       if (state.main !== request.conversation) return finish("session changed");
-      if (now - request.started >= 900000)
+      if (now - request.started >= trackingMinutes * 60_000)
         return finish(
           "unconfirmed",
-          "No confirmed answer after 15 minutes. Check Pi Roam.",
+          `No confirmed answer after ${trackingMinutes} minutes. Check Pi Roam.`,
         );
       const result = await pi.inspect(request);
       if (result.kind === "wait") return;

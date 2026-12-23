@@ -5,3 +5,4 @@ With consent, verify Pi Roam 1.10.0, Node 26.15 and Pi Telegram 0.11.0. Review c
 For optional AI schedules use Scheduler 0.3 with Telegram 0.11. Explain model/tool access, potential charges and Telegram result delivery. Check that a proposal stays paused until the person reviews and enables it in Tools → Crons. Never approve one on their behalf. Ask before any live test.
 
 The local maintenance tick is independent of Telegram and carries no data. Do not enable Memory Dream as part of Scheduler installation.
+Pi Telegram 0.11.2 tracks each dispatched AI task for 30 minutes (15 in 0.11.0–0.11.1). This is not a hard execution limit.

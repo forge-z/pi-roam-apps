@@ -51,7 +51,7 @@ export default defineFacet((host) => {
 			}
 			return {
 				status: async (_, ctx) => (await installer(ctx)).status(),
-				install: async ({ download }, ctx) => (await installer(ctx)).install(download),
+				install: async ({ download, libraries }, ctx) => (await installer(ctx)).install(download, libraries),
 			};
 		},
 		{ admit: admitOwner, untraced: true },

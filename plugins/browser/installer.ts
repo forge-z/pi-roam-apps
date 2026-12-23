@@ -1,3 +1,4 @@
+import { canInstallLibraries, installLibraries } from "./libraries.ts";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { BrowserHost } from "./host.ts";
 import { spawn } from "node:child_process";
@@ -70,6 +71,8 @@ export class Installer {
 	readonly setting: () => string | undefined;
 	readonly operations: {
 		find?: (home: string) => Promise<string | undefined>;
+		canInstallLibraries?: typeof canInstallLibraries;
+		installLibraries?: typeof installLibraries;
 		download: typeof download;
 		probe: typeof probe;
 		supported: () => boolean;
@@ -81,6 +84,8 @@ export class Installer {
 		setting: () => string | undefined,
 		operations: Installer["operations"] = {
 			download,
+			canInstallLibraries,
+			installLibraries,
 			probe,
 			supported: () => process.platform === "linux" && process.arch === "x64" && process.getuid?.() !== 0,
 		},
@@ -96,32 +101,39 @@ export class Installer {
 			? await this.operations.find(this.home)
 			: await findChrome(setting, this.home);
 		if (this.#busy) return "installing";
-		if (existing) return existing === (await managedChrome(this.home)) ? (this.#result ?? "present") : "present";
+		if (existing) return existing === (await managedChrome(this.home)) ? (this.#result ?? "managed") : "present";
 		if (setting !== undefined) return "configured";
 		if (!this.operations.supported()) return "unsupported";
 		return this.#result === "download" ? "download" : "missing";
 	}
-	async install(allowDownload: boolean) {
+	async install(allowDownload: boolean, libraries = false) {
 		const state = await this.status();
+		if (libraries && (allowDownload || !["local", "localFailed"].includes(state))) return state;
 		if (!allowDownload && (state === "missing" || state === "download")) return state;
 		if (this.#busy) return "installing";
 		if (
-			!["missing", "download", "libraries", "sandbox", "failed"].includes(state) ||
+			!["missing", "download", "libraries", "sandbox", "failed", "managed", "local", "localFailed"].includes(state) ||
 			!this.operations.supported() ||
 			this.setting() !== undefined
 		)
 			return state;
 		this.#busy = true;
-		void this.#run(allowDownload);
+		void this.#run(allowDownload, libraries);
 		return "installing";
 	}
-	async #run(allowDownload: boolean) {
+	async #run(allowDownload: boolean, libraries: boolean) {
 		try {
+			if (libraries) {
+				if (!this.operations.installLibraries) throw Error("Unsupported");
+				await this.operations.installLibraries(this.home);
+			}
 			if (allowDownload && !(await managedChrome(this.home))) await this.operations.download(this.home);
 			const executable = await managedChrome(this.home);
 			this.#result = executable ? await this.operations.probe(executable) : "download";
+			if (this.#result === "libraries" && (await this.operations.canInstallLibraries?.()))
+				this.#result = libraries ? "libraries" : "local";
 		} catch {
-			this.#result = "download";
+			this.#result = libraries ? "localFailed" : "download";
 		} finally {
 			this.#busy = false;
 		}

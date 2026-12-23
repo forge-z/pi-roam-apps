@@ -126,5 +126,8 @@ export const Setup = browserPlugin.remote("setup", {
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	methods: { status: method(obj({}), str()), install: method(obj({ download: bool() }), str()) },
+	methods: {
+		status: method(obj({}), str()),
+		install: method(obj({ download: bool(), libraries: opt(bool()) }), str()),
+	},
 });

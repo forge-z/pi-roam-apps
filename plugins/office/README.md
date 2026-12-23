@@ -1,12 +1,12 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.1.0 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.0 · Pi Roam 1.10.0, Linux x64
 
-Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No new panel, daemon, MCP service or cloud conversion. The engine runs on the worker host, not necessarily on a remote machine holding the attachment. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
+Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
 ## Scope
 
-`forge__office__tools__document` operates on direct children of the current session's machine uploads folder, not arbitrary paths. Use `file` with the exact basename including the upload prefix. `format` is `xlsx`, `docx` or `pptx`. Anyone with this session tool and machine access can request its attachment operations. Review native tool switches before sharing.
+`forge__office__tools__document` operates on direct children of the current session's machine uploads folder, not arbitrary paths. Use `file` with the exact basename including the upload prefix. `format` is `xlsx`, `docx` or `pptx`. Only the owner and this private session’s authorized worker on This device can use the desk. Unlike 0.1, remote uploads and shared sessions are not supported.
 
 - `status` probes the pinned engine (pass any supported format). `inspect` validates first, then previews `view: "outline"` or `"text"` up to 12,000 characters. Larger CLI output can fail the process limit.
 - `create` or `edit`: supply 1–30 `changes`, each with a literal `value` (1–500 characters on one line, no outer whitespace). No `file` for creation. Outputs have fresh random names. The original is not passed to the engine; it works on a temporary copy.
@@ -19,3 +19,11 @@ Trusted standard documents only. 8 MiB compressed, 32 MiB inflated, 1,500 entrie
 **Structural validation does not verify appearance or totals.** Spreadsheet formula caches can disappear after edits. Recalculate in Excel. A zero warning count does not certify freshness. Check Office formatting, number/date interpretation and layout, especially rich text and shapes, before distribution. Synthetic checks do not replace real Office compatibility testing.
 
 [OfficeCLI 1.0.166](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.166) ([Apache-2.0](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.166/LICENSE)) is downloaded separately only through the operator installer. The worker checks SHA-256 on each call. Requires glibc Linux x64, executable temporary storage, Landlock, seccomp and util-linux with the options in `engine.ts`. No fallback to unrestricted execution. Runs with a minimal environment, invariant globalization, limited write access, blocked network sockets, CPU and output limits; updates and resident mode disabled. Temporary working copies are cleaned up on return, not guaranteed after a crash. Use only with trusted documents and a trusted host.
+
+## Shared panel (0.2)
+
+Open **Office** on the session rail or use **Open Office**. The owner needs machine Use; agents need Work and the Office tool. The active file follows successful agent inspections and new copies. Visible panels poll about every five seconds. Use **Take control** to pause Office tool operations. Upload a trusted file, pick an attachment or create a spreadsheet, paragraph or title slide. An upload adds a copy to session files, accessible to agents with file access. **Read field** loads a sheet/cell, paragraph/run or slide/shape by position. **Save a copy** selects the new file; **Download** saves that version. The preview is text, not an Office rendering or a full grid editor. Formulas are not editable. Session file list: up to 200 entries plus the active item.
+
+**Give control back** releases the desk without sending a message, running a model or granting new permissions. Ask the agent to check `status` for the active basename. No shared keystrokes: unsaved drafts stay in the page and can be lost on navigation, reload or a change from another tab. The selection and lock are per private session, in memory until changed or the plugin/server reloads. Closing the pane alone does not return control. Reopening a session file works after a restart. Control applies to Pi Office only; it does not suspend other agent tools or file access. Use trusted, private sessions only.
+
+The rail and privacy checks build on Pi Browser patterns (MIT: LICENSE.jan and LICENSE.roland).

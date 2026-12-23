@@ -1,0 +1,134 @@
+.desk {
+  box-sizing: border-box;
+  overflow: auto;
+  height: 100%;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+  --edge: color-mix(in srgb, currentColor 19%, transparent);
+}
+.desk > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.head,
+.actions,
+.fields {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.head span,
+.desk small {
+  font-size: 0.85em;
+  opacity: 0.78;
+}
+.head span {
+  flex: 1;
+}
+.desk button,
+.desk select,
+.desk input,
+.desk textarea,
+.desk fieldset,
+.preview {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 7px 9px;
+  min-width: 0;
+}
+.desk button {
+  cursor: pointer;
+  min-height: 36px;
+}
+.desk button:hover,
+.head button,
+.preview h4 {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.desk :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.desk select {
+  flex: 1 1 140px;
+}
+.desk option {
+  color: CanvasText;
+  background: Canvas;
+}
+.desk label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.93em;
+}
+.desk input,
+.desk textarea {
+  width: 100%;
+  display: block;
+  margin: 4px 0 8px;
+  font-size: 16px;
+}
+.desk fieldset {
+  margin: 0;
+  padding: 10px;
+}
+.desk legend {
+  font-weight: 600;
+}
+.desk fieldset button {
+  margin: 4px 6px 4px 0;
+}
+.preview {
+  overflow: auto;
+  padding: 10px;
+}
+.preview h4 {
+  padding: 6px;
+  margin: 0 0 6px;
+}
+.preview p {
+  margin: 6px;
+  white-space: pre-wrap;
+}
+.row {
+  display: flex;
+  width: max-content;
+}
+.row > div {
+  width: 120px;
+  border-bottom: 1px solid var(--edge);
+  padding: 5px;
+}
+.row small {
+  display: block;
+  font-size: 0.75em;
+}
+.desk .upload {
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 7px 9px;
+}
+.desk .upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.upload:focus-within {
+  outline: 2px solid currentColor;
+}

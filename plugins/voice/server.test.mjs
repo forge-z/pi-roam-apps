@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { mkdtemp, copyFile, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import {
+  testServer,
+  testHarness,
+  TEST_MODEL_PROVIDER,
+  owner,
+  person,
+} from "@earendil-works/pi-roam/v1/testing";
+import { Review } from "./contract.ts";
+test(
+  "isolated owner, Vault, manual review, one main-agent reply and disconnect",
+  { timeout: 45000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "voice-"));
+    let h, server;
+    t.after(async () => {
+      try {
+        await h?.close(ctx);
+      } finally {
+        await server?.close(ctx);
+        await rm(dir, { force: true, recursive: true });
+      }
+    });
+    for (const f of [
+      "private.ts",
+      "contract.ts",
+      "server.ts",
+      "plugin.ts",
+      "plugin.json",
+      "package.json",
+    ])
+      await copyFile(fileURLToPath(new URL(f, import.meta.url)), join(dir, f));
+    await writeFile(
+      join(dir, "providers.ts"),
+      `export async function catalog(){return ['synthetic']}export function stream(p,m,k){if(k!=='synthetic-example')throw Error();return {ready:Promise.resolve(true),append:()=> 'Draft',finish:async()=> 'Check the draft',close(){}}}`,
+    );
+    server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
+    h = await testHarness(
+      server,
+      { plugins: [], settings: "agent thing" },
+      ctx,
+    );
+    const admin = await owner(server, ctx),
+      guest = await person(server, { name: "Guest" }, ctx);
+    const call = async (input, who = admin) =>
+      (await server.client(who, ctx)).root(
+        async (root) =>
+          (await root.get(Review, { session: h.session })).change(
+            { provider: "OpenAI", ...input },
+            root,
+          ),
+        ctx,
+      );
+    await assert.rejects(call({ action: "get" }, guest));
+    let s = await call({ action: "get" });
+    assert.equal(s.revision, "");
+    const act = async (action, extra = {}) => {
+      const r = await call({
+        action,
+        id: s.id,
+        revision: s.revision,
+        ...extra,
+      });
+      assert.equal(r.message, "");
+      assert.ok(!JSON.stringify(r).includes("synthetic-example"));
+      return (s = r);
+    };
+    await act("connect", { key: "synthetic-example" });
+    assert.deepEqual(s.models, ["synthetic"]);
+    assert.ok((await call({ action: "remove", revision: "" })).message);
+    assert.match(
+      (
+        await call({
+          action: "start",
+          revision: s.revision,
+          model: "synthetic",
+          binding: "stale",
+        })
+      ).message,
+      /changed/,
+    );
+    assert.ok(
+      (await call({ action: "start", revision: s.revision, model: "other" }))
+        .message,
+    );
+    await act("start", { model: "synthetic" });
+    assert.equal(s.binding.length, 64);
+    assert.ok(
+      (await call({ action: "finish", id: "stale", revision: s.revision }))
+        .message,
+    );
+    await act("audio", { data: "AAAA" });
+    await act("finish");
+    assert.equal(s.phase, "draft");
+    const draft = {
+      id: s.id,
+      revision: s.revision,
+      action: "send",
+      data: "Revised",
+    };
+    await act("send", { data: "Revised" });
+    assert.ok((await call(draft)).message);
+    for (let n = 0; n < 35 && s.phase === "waiting"; n++) {
+      await wait(200);
+      await act("answer");
+    }
+    assert.equal(s.phase, "reply");
+    assert.ok(s.text);
+    await act("remove");
+    assert.equal(s.revision, "");
+  },
+);
+test("real server facet and WebSocket import load without connecting", async () => {
+  const dir = fileURLToPath(new URL("./", import.meta.url));
+  const server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
+  try {
+    const h = await testHarness(
+      server,
+      { plugins: [], settings: "agent thing" },
+      ctx,
+    );
+    try {
+      const admin = await owner(server, ctx);
+      const result = await (
+        await server.client(admin, ctx)
+      ).root(
+        async (root) =>
+          (await root.get(Review, { session: h.session })).change(
+            { action: "get", provider: "Mistral" },
+            root,
+          ),
+        ctx,
+      );
+      assert.deepEqual(result.models, []);
+    } finally {
+      await h.close(ctx);
+    }
+  } finally {
+    await server.close(ctx);
+  }
+});

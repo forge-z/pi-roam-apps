@@ -1,6 +1,6 @@
 {
 	"name": "forge-browser",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"scripts": {
 		"test": "node --test *.test.mjs"
@@ -9,6 +9,9 @@
 	"exports": {
 		"./contract.ts": "./contract.ts",
 		"./contract.web.ts": "./contract.web.ts"
+	},
+	"dependencies": {
+		"playwright-core": "1.66.1"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-roam": "1.10.0"

@@ -6,6 +6,12 @@ Em uma sessão privada do proprietário, abra **Browser** na lateral do Coding, 
 
 Use **Take control** antes de digitar dados sensíveis. As ferramentas do Browser, inclusive capturas, ficam pausadas até **Give control back**. Isso não cancela operações já enviadas nem outras ferramentas. Revise todas as abas e feche páginas sensíveis antes de devolver o controle. Depois, o agente poderá ver o conteúdo e usar contas conectadas. Não coloque segredos no chat, em URLs, seleções ou anexos. Compartilhar a conversa pode revelar mensagens anteriores.
 
+## Instalação do Chromium
+
+O Browser reutiliza o Chromium configurado ou detectado. Se não encontrar nenhum em Linux x64 sem root, o proprietário pode clicar em **Install Chromium** no painel vazio. Ao confirmar, o plugin baixa a versão definida pelo Playwright (Chrome for Testing e FFmpeg, algumas centenas de MB) em um cache separado do usuário no servidor. Depois testa uma aba em branco com o sandbox ativo. Reabrir o painel mostra o andamento. **Check again** repete o teste sem baixar novamente.
+
+Instalar o plugin não dispara o download do navegador. O instalador não usa root, não altera pacotes do sistema nem modifica o container. Bibliotecas ausentes e restrições do sandbox exigem ação do administrador. Preserve o cache do usuário ao substituir o container. O instalador acessa os servidores de distribuição do Playwright fora do proxy de navegação. O plugin controla o Chromium diretamente, sem serviço Playwright. Mantenha o plugin atualizado para receber correções de segurança do navegador.
+
 ## Pi Logins 0.2 opcional
 
 Desligado por padrão. Só após autorização e testes, habilite `logins` em `forge.browser.json`. Assuma o controle em uma página HTTPS confiável, escolha **Fill** e confirme a origem. O site poderá ler os dois valores. Requer um único par visível de usuário e senha em formulário POST da mesma origem, fora de frames. Envie manualmente. Abra uma aba nova e feche a protegida antes de devolver o controle. A nova aba compartilha os cookies da sessão. Não há ferramenta para recuperar credenciais. É preciso confiar no servidor, no código instalado e no site. Não há isolamento contra acesso ao terminal ou plugins maliciosos.

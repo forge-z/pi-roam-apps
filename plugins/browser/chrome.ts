@@ -1,3 +1,4 @@
+import { managedChrome } from "./managed.ts";
 // Finds a Chromium and runs it: headless, sandboxed, on a pipe, in a profile folder of its own made for the run and
 // removed after it. It gets none of the server's environment, which may hold keys.
 
@@ -15,6 +16,8 @@ const STOP_MS = 3_000;
 export async function findChrome(setting: string | undefined, home: string): Promise<string | undefined> {
 	if (setting !== undefined) return (await runs(setting)) ? setting : undefined;
 	for (const path of INSTALLED) if (await runs(path)) return path;
+	const managed = await managedChrome(home);
+	if (managed) return managed;
 	const root = join(home, ".cache", "ms-playwright");
 	const versions = (await readdir(root).catch(() => []))
 		.filter((name) => /^chromium-\d+$/.test(name))
@@ -195,9 +198,11 @@ function killGroup(child: ChildProcess): void {
 }
 
 function startProblem(said: string): string {
-	return /sandbox/i.test(said)
+	if (/error while loading shared libraries|cannot open shared object file/i.test(said))
+		return "Chromium needs additional Linux libraries";
+	return /sandbox|namespace.*operation not permitted/i.test(said)
 		? "Chromium can't start with its sandbox on this machine, and it is not run without it"
-		: `Chromium did not start: ${said.trim().split("\n").at(-1) ?? "it said nothing"}`;
+		: "Chromium did not start. Check runtime libraries and permissions.";
 }
 
 function flags(profile: string, proxyPort: number): string[] {

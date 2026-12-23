@@ -13,7 +13,7 @@ import {
 	SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { Http, type HttpRequest, type WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, Http, type HttpRequest, type WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
 import { agentsHoldWork } from "@earendil-works/pi-roam/v1/server/control";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -22,7 +22,7 @@ import { act } from "./agent-acts.ts";
 import { BROWSER_SWITCHES, BrowserToolsKind } from "./contract.ts";
 import type { BrowserHost } from "./host.ts";
 import { messages } from "./messages.ts";
-import { BrowserTools, BrowserView } from "./own.ts";
+import { Setup, BrowserTools, BrowserView } from "./own.ts";
 import { Pane } from "./pane.ts";
 import { browserPlugin } from "./plugin.ts";
 import { RunningBrowser, runningOr, serveRunning } from "./running.ts";
@@ -35,6 +35,27 @@ export default defineFacet((host) => {
 	serveToolSwitches(host, BrowserToolsKind, BROWSER_SWITCHES, Switches);
 	serveRunning(host);
 	serveLogin(host);
+	host.serve(
+		Setup,
+		({ session }, _principal, _admitted, self) => {
+			const running = self.registry(RunningBrowser);
+			async function installer(ctx: Ctx<PiRoamPrincipal>) {
+				await requirePrivate(session, ctx);
+				const access = await followAccess(session, ctx);
+				try {
+					if (access.access !== "use") throw forbidden("Browser setup requires machine access.");
+				} finally {
+					access.stop();
+				}
+				return runningOr(running.value).installer;
+			}
+			return {
+				status: async (_, ctx) => (await installer(ctx)).status(),
+				install: async ({ download }, ctx) => (await installer(ctx)).install(download),
+			};
+		},
+		{ admit: admitOwner, untraced: true },
+	);
 
 	host.serve(
 		BrowserView,

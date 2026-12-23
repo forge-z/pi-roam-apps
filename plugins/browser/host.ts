@@ -1,3 +1,4 @@
+import { Installer } from "./installer.ts";
 // The one Chromium of this Pi and the sessions' browsers in it. It starts with the first page opened and stops when the
 // last session's browser closed, by a person, an agent or idleness; a crash leaves every session without one, and the
 // next page opened starts it again.
@@ -39,7 +40,9 @@ export class BrowserHost {
 	#stopped = false;
 	readonly #timer: ReturnType<typeof setInterval>;
 
+	readonly installer: Installer;
 	constructor(options: HostOptions) {
+		this.installer = new Installer(options.home, options.executable);
 		this.#options = options;
 		this.#folder = join(options.home, ".local", "state", "forge-browser");
 		this.#timer = setInterval(() => void this.#sweep(), options.sweepMs ?? SWEEP_MS);

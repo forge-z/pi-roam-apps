@@ -54,6 +54,10 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 			(await root.get(Login, { session })).options({ origin: "https://test.example", tab: "t1" }, root),
 		);
 	assert.equal((await options(admin)).items.length, 0);
+	const approve = (who) =>
+		run(who, async (root) => (await root.get(Login, { session })).grant({ ticket: "stale", id: "fake" }, root));
+	await assert.rejects(approve(other));
+	assert.match(await approve(admin), /expired/);
 	await assert.rejects(options(other));
 	const script = async (code) => {
 		h.respond([
@@ -64,6 +68,10 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		return h.results().at(-1).text;
 	};
 	const command = "return await tools.forge__browser__tools__snapshot({})";
+	assert.match(
+		await script(`return await tools.forge__browser__tools__login({origin:"https://example.org"})`),
+		/not submitted/,
+	);
 	assert.match(await script(command), /no page is open/i);
 	await run(admin, async (root) =>
 		withTicks(await root.get(Workspace, { workspace: h.workspace }), "share").setRole(

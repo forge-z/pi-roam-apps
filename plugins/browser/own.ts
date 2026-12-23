@@ -34,6 +34,7 @@ export const Url = str({ min: 1, max: 4_000 });
 
 /** What an agent's tool asks of the session's browser. A tab left out is the one shown. */
 export const Ask = union([
+	obj({ do: lit("login"), origin: Url }),
 	obj({ do: lit("open"), url: opt(Url), viewport: opt(Viewport) }),
 	obj({ do: lit("navigate"), tab: opt(TabName), url: opt(Url), go: opt(oneOf("back", "forward", "reload")) }),
 	obj({ do: lit("snapshot"), tab: opt(TabName) }),
@@ -91,7 +92,7 @@ export type Answer = Static<typeof Answer>;
 
 /** A session's browser for its own agents (the session's worker): each call checks Work on this device. */
 export const BrowserTools = browserPlugin.remote("agents", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -107,15 +108,17 @@ export const BrowserTools = browserPlugin.remote("agents", {
 
 /** Owner-only, never exposed as a worker tool. */
 export const Login = browserPlugin.remote("login", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
 		options: method(
 			obj({ tab: TabName, origin: Url }),
-			obj({ ticket: str(), items: arr(obj({ id: str(), name: str() })) }),
+			obj({ ticket: str(), action: str(), allowed: bool(), items: arr(obj({ id: str(), name: str() })) }),
 		),
+		grant: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
+		revoke: method(obj({ origin: Url }), str()),
 		fill: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
 	},
 });

@@ -5,7 +5,11 @@ import {
   type Ctx,
   type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
+import {
+  callerKey,
+  OwnerAccess,
+  Things,
+} from "@earendil-works/pi-roam/v1/server";
 import { withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { randomUUID } from "node:crypto";
 import {
@@ -46,10 +50,22 @@ const Pending = plugin.table("cleanup", {
   columns: { person: str(), handle: str() },
   key: ["person", "handle"],
 });
-const Index = plugin.local("index", {
+// One expiring capability per owner, session and HTTPS origin. No vault handles in grants.
+const scope = { person: str(), session: str(), origin: str() };
+const binding = { id: str(), revision: str(), url: str(), shape: str() };
+const Grants = plugin.table("browser-grants", {
   version: 1,
+  columns: { ...scope, ...binding, expires: str(), nonce: str() },
+  key: ["person", "session", "origin"],
+});
+const Index = plugin.local("index", {
+  version: 2,
   params: {},
   members: {
+    grant: method(obj({ ...scope, ...binding }), str()),
+    revoke: method(obj(scope), str()),
+    permit: method(obj(scope), obj({ url: str(), shape: str(), nonce: str() })),
+    authorized: method(obj({ ...scope, nonce: str() }), str()),
     list: method(obj({ person: str() }), arr(obj(metadata))),
     matching: method(
       obj({ person: str(), id: str(), revision: str(), origin: str() }),
@@ -95,7 +111,98 @@ export default defineFacet((host) => {
         throw Error("Owner required");
       return who.person;
     }
+    const last = new Map<string, number>();
     const adapter = {
+      async grant(
+        ctx: Page,
+        session: string,
+        choice: {
+          origin: string;
+          id: string;
+          revision: string;
+          url: string;
+          shape: string;
+        },
+      ) {
+        const person = await owner(ctx);
+        const { origin, id, revision, url, shape } = choice;
+        if (
+          !session ||
+          website(url) !== url ||
+          new URL(url).origin !== origin ||
+          !shape ||
+          shape.length > 4096
+        )
+          return false;
+        return (
+          (await index.grant(
+            { person, session, origin, id, revision, url, shape },
+            ctx,
+          )) === "ok"
+        );
+      },
+      async revoke(ctx: Page, session: string, origin: string) {
+        const person = await owner(ctx);
+        await index.revoke({ person, session, origin }, ctx);
+      },
+      async allowed(ctx: Page, session: string, origin: string) {
+        const person = await owner(ctx);
+        return !!(await index.permit({ person, session, origin }, ctx)).nonce;
+      },
+      async submit(
+        ctx: Page,
+        origin: string,
+        url: string,
+        use: (
+          shape: string,
+          username: string,
+          password: string,
+          valid: () => Promise<boolean>,
+        ) => Promise<boolean>,
+      ) {
+        const caller = ctx.principal,
+          thing = seed.value;
+        if (
+          caller?.kind !== "worker" ||
+          !thing ||
+          website(url) !== url ||
+          new URL(url).origin !== origin
+        )
+          return false;
+        const person = await (await ctx.get(Things, {})).owner({}, ctx);
+        const key = { person, session: caller.session, origin };
+        const permit = await index.permit(key, ctx);
+        if (!permit.nonce || permit.url !== url) return false;
+        const check = () =>
+          index.authorized({ ...key, nonce: permit.nonce }, ctx);
+        const token = await check();
+        if (!token) return false;
+        const bucket = JSON.stringify(key),
+          now = Date.now();
+        for (const [key, expires] of last) if (expires <= now) last.delete(key);
+        if (last.has(bucket)) return false;
+        last.set(bucket, now + 60000);
+        return withSecret(
+          vault,
+          { thing, token },
+          async (bytes) => {
+            const item = JSON.parse(new TextDecoder().decode(bytes));
+            if (
+              item.origin !== origin ||
+              typeof item.username !== "string" ||
+              typeof item.password !== "string"
+            )
+              return false;
+            const valid = async () =>
+              !ctx.abortSignal?.aborted && (await check()) === token;
+            return (
+              (await valid()) &&
+              (await use(permit.shape, item.username, item.password, valid))
+            );
+          },
+          ctx,
+        );
+      },
       async choices(ctx: Page, origin: string) {
         const person = await owner(ctx);
         return (await index.list({ person }, ctx))
@@ -152,9 +259,67 @@ export default defineFacet((host) => {
     Index,
     (_, self) => {
       const rows = self.table(Rows),
-        pending = self.table(Pending);
+        pending = self.table(Pending),
+        grants = self.table(Grants);
 
       return {
+        grant: ({ person, session, origin, id, revision, url, shape }, ctx) =>
+          self.tx(async (tx) => {
+            const row = await tx.get(rows, { person, id });
+            if (
+              !row ||
+              row.revision !== revision ||
+              new URL(row.url).origin !== origin
+            )
+              return stale;
+            tx.put(grants, {
+              person,
+              session,
+              origin,
+              id,
+              revision,
+              url,
+              shape,
+              nonce: randomUUID(),
+              expires: String(Date.now() + 7 * 86400000),
+            });
+            return "ok";
+          }, ctx),
+        revoke: (key, ctx) =>
+          self.tx(async (tx) => {
+            tx.delete(grants, key);
+            return "ok";
+          }, ctx),
+        permit: (key, ctx) =>
+          self.tx(async (tx) => {
+            const grant = await tx.get(grants, key);
+            const row =
+              grant &&
+              (await tx.get(rows, { person: key.person, id: grant.id }));
+            return grant &&
+              row?.revision === grant.revision &&
+              Number(grant.expires) > Date.now()
+              ? { url: grant.url, shape: grant.shape, nonce: grant.nonce }
+              : { url: "", shape: "", nonce: "" };
+          }, ctx),
+        authorized: ({ nonce, ...key }, ctx) =>
+          self.tx(async (tx) => {
+            const grant = await tx.get(grants, key);
+            if (
+              !grant ||
+              grant.nonce !== nonce ||
+              !(Number(grant.expires) > Date.now())
+            )
+              return "";
+            const row = await tx.get(rows, {
+              person: key.person,
+              id: grant.id,
+            });
+            return row?.revision === grant.revision &&
+              new URL(row.url).origin === key.origin
+              ? row.handle
+              : "";
+          }, ctx),
         list: ({ person }, ctx) =>
           self.tx(async (tx) => {
             const list: Item[] = [];
@@ -200,6 +365,17 @@ export default defineFacet((host) => {
             }
             if (next && !handle && next.url !== old?.url)
               return "Enter both credentials when changing the URL.";
+            if (old)
+              for await (const grant of tx.rows(
+                grants,
+                query(Grants).where((r) => eq(r.person, person)),
+              ))
+                if (grant.id === id)
+                  tx.delete(grants, {
+                    person,
+                    session: grant.session,
+                    origin: grant.origin,
+                  });
             if (old && (!next || handle))
               tx.put(pending, { person, handle: old.handle });
             if (!next) tx.delete(rows, { person, id });

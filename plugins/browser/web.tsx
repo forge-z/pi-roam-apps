@@ -68,6 +68,7 @@ export default defineFacet((_host, self) => {
 		note: messages.message("toolsNote"),
 		hiddenLine: messages.message("toolsHidden"),
 		labels: {
+			login: { label: messages.message("toolLogin") },
 			open: { label: messages.message("toolOpen") },
 			navigate: { label: messages.message("toolNavigate") },
 			snapshot: { label: messages.message("toolSnapshot") },

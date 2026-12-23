@@ -8,6 +8,7 @@ import { browserPlugin } from "./plugin.ts";
 /** The tools' switches, in the order Settings shows them: each the last part of its tool's name. */
 export const BROWSER_SWITCHES = [
 	"open",
+	"login",
 	"navigate",
 	"snapshot",
 	"click",
@@ -20,7 +21,10 @@ export const BROWSER_SWITCHES = [
 	"close",
 ] as const;
 
-export const BrowserToolsKind = browserPlugin.thing("tools", toolSwitches(BROWSER_SWITCHES, "Browser tools"));
+export const BrowserToolsKind = browserPlugin.thing("tools", {
+	...toolSwitches(BROWSER_SWITCHES, "Browser tools"),
+	version: 2,
+});
 
 /** What a person picked in a page. Its picture stays on the server, found by `pick`. */
 export const PickSubject = obj({

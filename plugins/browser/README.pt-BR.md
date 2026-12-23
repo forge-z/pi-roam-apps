@@ -12,9 +12,15 @@ O Browser reutiliza o Chromium configurado ou detectado. Se não encontrar nenhu
 
 Instalar o plugin não dispara o download do navegador. O instalador não usa root, não altera pacotes do sistema nem modifica o container. No Debian 13 x64, **Check Chromium** pode oferecer **Install libraries** para o navegador gerenciado. Com confirmação separada, o APT baixa pacotes verificados do Debian e Debian Security e o plugin os extrai no cache do navegador, sem executar scripts de instalação. Reserve algumas centenas de MB. Requer as chaves oficiais do Debian, APT e dpkg-deb. As atualizações do sistema não atualizam as bibliotecas privadas; recrie o cache ao atualizar a imagem ou aplicar correções de segurança. Outros sistemas e restrições do sandbox exigem ação do administrador. Preserve o cache do usuário ao substituir o container. O instalador acessa os servidores de distribuição do Playwright fora do proxy de navegação. O plugin controla o Chromium diretamente, sem serviço Playwright. Mantenha o plugin atualizado para receber correções de segurança do navegador.
 
-## Pi Logins 0.2 opcional
+## Pi Logins 0.3 opcional
 
 Desligado por padrão. Só após autorização e testes, habilite `logins` em `forge.browser.json`. Assuma o controle em uma página HTTPS confiável, escolha **Fill** e confirme a origem. O site poderá ler os dois valores. Requer um único par visível de usuário e senha em formulário POST da mesma origem, fora de frames. Envie manualmente. Abra uma aba nova e feche a protegida antes de devolver o controle. A nova aba compartilha os cookies da sessão. Não há ferramenta para recuperar credenciais. É preciso confiar no servidor, no código instalado e no site. Não há isolamento contra acesso ao terminal ou plugins maliciosos.
+
+### Login opcional pelo agente (Logins 0.3)
+
+Na página de login confiável, na **mesma sessão privada** usada no Telegram, escolha **Take control → Allow agent · [login]**. Confira o destino, confirme e clique em **Give control back**. Essa autorização é separada do preenchimento manual. Por sete dias, **todos os agentes dessa sessão** podem usar a conta selecionada nessa página HTTPS e nesse formulário sem nova confirmação, inclusive por solicitação no Telegram. Use apenas com agentes confiáveis e pareamento seguro. Salvar uma conta ou ativar o Logins não concede essa permissão.
+
+Peça ao agente para abrir a página autorizada e usar `login` com a origem HTTPS exata. Uma tentativa por minuto por sessão e origem enquanto o adaptador estiver ativo. Só aceita formulários POST simples da mesma origem. A requisição isolada usa os cookies do site, não grava credenciais nos campos e não segue redirecionamentos do POST. Envio não é confirmação de acesso. Fluxos com JavaScript, CAPTCHA e segundo fator podem exigir controle manual. Os agentes podem ver conteúdo autenticado e agir na conta. O site pode exibir dados de identificação. Use **Take control → Revoke agent access** na origem ou edite/exclua a conta para invalidar a permissão. Saia do site separadamente para encerrar sessões existentes.
 
 ## Limites
 

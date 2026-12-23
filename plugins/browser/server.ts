@@ -1,4 +1,4 @@
-import { serveLogin } from "./login.ts";
+import { serveLogin, submitApproved } from "./login.ts";
 import { requirePrivate } from "./private.ts";
 // The browser on the server: the running host, the live view's socket for people, and the agents' object.
 
@@ -29,7 +29,15 @@ import { RunningBrowser, runningOr, serveRunning } from "./running.ts";
 import { Refused } from "./tab.ts";
 import { CLOSE_ACCESS, CLOSE_FORBIDDEN, CLOSE_RESTART, VIEW_PATH, viewPath } from "./wire.ts";
 
-const Switches = browserPlugin.thingValue(BrowserToolsKind, "switches", switchesValue(BROWSER_SWITCHES));
+const Switches = browserPlugin.thingValue(BrowserToolsKind, "switches", {
+	...switchesValue(BROWSER_SWITCHES),
+	version: 2,
+	migrate: (old, from) => {
+		if (from !== 1 || !Array.isArray(old) || !old.every((x) => typeof x === "string"))
+			throw Error("Unexpected Browser switch state");
+		return old as string[];
+	},
+});
 
 export default defineFacet((host) => {
 	serveToolSwitches(host, BrowserToolsKind, BROWSER_SWITCHES, Switches);
@@ -90,7 +98,10 @@ export default defineFacet((host) => {
 					try {
 						const host = runningOr(running.value);
 						const answer = await host.agentRequest(session, async () => {
-							const result = await act(host, session, ask, ctx.abortSignal);
+							const result =
+								ask.do === "login"
+									? await submitApproved(host, session, ask.origin, ctx, () => work(ctx))
+									: await act(host, session, ask, ctx.abortSignal);
 							await work(ctx);
 							return result;
 						});

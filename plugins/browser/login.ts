@@ -8,11 +8,25 @@ import { Login } from "./own.ts";
 import { requirePrivate } from "./private.ts";
 import { RunningBrowser } from "./running.ts";
 import type { SessionBrowser } from "./session-browser.ts";
+import type { BrowserHost } from "./host.ts";
 import type { Tab } from "./tab.ts";
 
 type Page = Ctx<PiRoamPrincipal>;
 type Choice = { id: string; revision: string; name: string };
 type Adapter = {
+	grant?: (
+		ctx: Page,
+		session: string,
+		choice: { origin: string; id: string; revision: string; url: string; shape: string },
+	) => Promise<boolean>;
+	revoke?: (ctx: Page, session: string, origin: string) => Promise<void>;
+	allowed?: (ctx: Page, session: string, origin: string) => Promise<boolean>;
+	submit?: (
+		ctx: Page,
+		origin: string,
+		url: string,
+		use: (shape: string, user: string, password: string, valid: () => Promise<boolean>) => Promise<boolean>,
+	) => Promise<boolean>;
 	choices(ctx: Page, origin: string): Promise<Choice[]>;
 	fill(
 		ctx: Page,
@@ -35,6 +49,7 @@ type Request = {
 	url: string;
 	generation: number;
 	loader: string;
+	shape: string;
 };
 export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(
@@ -67,7 +82,7 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 					Date.now() < request.expires
 				);
 			};
-			const none = { ticket: "", items: [] };
+			const none = { ticket: "", items: [], action: "", allowed: false };
 			return {
 				options: async ({ tab, origin }, ctx) => {
 					pending = undefined;
@@ -97,16 +112,60 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 							url: active.url,
 							origin,
 							loader: "",
+							shape: "",
 						};
 						if (!ready(req)) return none;
 						req.loader = await active.documentId();
 						if (!req.loader) return none;
 						req.items = await broker.choices(ctx, origin);
+						const allowed = (await broker.allowed?.(ctx, session, origin)) ?? false;
+						const shape =
+							broker.grant && req.items.length ? await active.signIn(req.loader, req.url).catch(() => false) : false;
+						req.shape = typeof shape === "string" ? shape : "";
+						const action = req.shape ? JSON.parse(req.shape)[0] : "";
 						if (!ready(req)) return none;
 						pending = req;
-						return { ticket: req.ticket, items: req.items.map(({ id, name }) => ({ id, name })) };
+						return { ticket: req.ticket, action, allowed, items: req.items.map(({ id, name }) => ({ id, name })) };
 					} catch {
 						return none;
+					}
+				},
+				revoke: async ({ origin }, ctx) => {
+					pending = undefined;
+					const broker = adapter();
+					if (!broker?.revoke || !(await eligible(ctx))) return "Unable to revoke.";
+					await broker.revoke(ctx, session, origin);
+					return "Agent sign-in revoked. Sign out separately to end an existing session.";
+				},
+				grant: async ({ ticket, id }, ctx) => {
+					const req = pending;
+					pending = undefined;
+					const fail = "Approval expired or form changed. Reopen manual control and try again.";
+					try {
+						const item = req?.items.find((x) => x.id === id),
+							broker = adapter();
+						if (
+							!req ||
+							!item ||
+							!broker?.grant ||
+							!req.shape ||
+							req.ticket !== ticket ||
+							!(await eligible(ctx)) ||
+							!ready(req)
+						)
+							return fail;
+						if ((await req.tab.signIn(req.loader, req.url)) !== req.shape || !ready(req)) return fail;
+						return (await broker.grant(ctx, session, {
+							origin: req.origin,
+							url: req.url,
+							shape: req.shape,
+							id,
+							revision: item.revision,
+						}))
+							? "Agent sign-in allowed for 7 days. Give control back to continue."
+							: fail;
+					} catch {
+						return fail;
 					}
 				},
 				fill: async ({ ticket, id }, ctx) => {
@@ -146,4 +205,77 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 		},
 		{ admit: admitOwner, untraced: true },
 	);
+}
+
+/** The worker gets a fixed receipt, never the form, identity, cookies or a proof of authentication. */
+export async function submitApproved(
+	host: BrowserHost,
+	session: string,
+	origin: string,
+	ctx: Page,
+	work: () => Promise<void>,
+) {
+	const refused = {
+		tabs: [],
+		problem:
+			"Sign-in not submitted or unconfirmed. Check the approved login page, permission or manual control. Do not retry automatically.",
+	};
+	try {
+		const browser = host.find(session),
+			broker = adapter(),
+			tab = browser?.active;
+		if (
+			ctx.principal?.kind !== "worker" ||
+			ctx.principal.session !== session ||
+			!host.logins ||
+			!browser ||
+			!tab ||
+			!broker?.submit ||
+			!origin.startsWith("https://") ||
+			new URL(tab.url).origin !== origin ||
+			browser.state().control !== "free" ||
+			tab.loading
+		)
+			return refused;
+		const url = tab.url,
+			generation = browser.generation;
+		const current = () =>
+			host.logins &&
+			host.find(session) === browser &&
+			browser.active === tab &&
+			browser.generation === generation &&
+			browser.state().control === "free" &&
+			!browser.filling &&
+			!tab.loading &&
+			tab.url === url &&
+			!ctx.abortSignal?.aborted;
+		const loader = await tab.documentId();
+		if (!loader || !current()) return refused;
+		const submitted = await broker.submit(ctx, origin, url, async (shape, user, password, valid) => {
+			if (!current()) return false;
+			return (
+				true ===
+				(await tab.signIn(loader, url, {
+					shape,
+					user,
+					password,
+					valid: async () => {
+						await work();
+						return (await valid()) && current();
+					},
+				}))
+			);
+		});
+		if (!submitted || !current() || (await tab.documentId()) !== loader || !current()) return refused;
+		// A fresh GET uses the site's cookies. Never navigate to the POST response or replay its body.
+		await tab.go(url);
+		await tab.settle();
+		return {
+			tabs: [],
+			tab: tab.id,
+			page: "Sign-in submitted. Authentication not verified. Check the current page for access or a human challenge.",
+		};
+	} catch {
+		return refused;
+	}
 }

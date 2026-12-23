@@ -1,4 +1,4 @@
-import { FILL } from "./form.ts";
+import { FILL, SIGN_IN } from "./form.ts";
 // One tab: its state from the page's events, its log, and what can be done in it.
 //
 // A page is several documents: frames from other sites run on DevTools sessions of their own (`#frames`), whose
@@ -307,6 +307,48 @@ export class Tab {
 	async documentId(): Promise<string> {
 		const tree = await this.#send("Page.getFrameTree", {}, this.session);
 		return tree.frameTree.frame.loaderId;
+	}
+	async signIn(
+		loader: string,
+		url: string,
+		auth?: { shape: string; user: string; password: string; valid: () => Promise<boolean> },
+	): Promise<string | boolean> {
+		const {
+			frameTree: { frame },
+		} = await this.#send("Page.getFrameTree", {}, this.session);
+		if (
+			!loader ||
+			frame.loaderId !== loader ||
+			frame.url !== url ||
+			frame.parentId ||
+			!url.startsWith("https://") ||
+			/[?#]/.test(url)
+		)
+			return false;
+		const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
+		if (!executionContextId || (await this.documentId()) !== loader) return false;
+		if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: true }, this.session);
+		try {
+			if (auth && !(await auth.valid())) return false;
+			const args = auth ? [url, auth.shape, auth.user, auth.password] : [url];
+			const answer = await this.#send(
+				"Runtime.callFunctionOn",
+				{
+					executionContextId,
+					functionDeclaration: SIGN_IN,
+					arguments: args.map((value) => ({ value })),
+					awaitPromise: true,
+					returnByValue: true,
+					silent: true,
+				},
+				this.session,
+			);
+			if (answer.exceptionDetails) return false;
+			const value = answer.result?.value;
+			return auth ? value === true : typeof value === "string" && value.length <= 4096 ? value : false;
+		} finally {
+			if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: false }, this.session).catch(() => {});
+		}
 	}
 	async fillLogin(loader: string, url: string, user: string, password: string): Promise<boolean> {
 		const {

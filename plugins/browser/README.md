@@ -12,9 +12,15 @@ Browser reuses configured or detected Chromium. If none is found on non-root Lin
 
 No automatic browser download on plugin installation. No root commands, system packages or container changes. On Debian 13 x64, **Check Chromium** can offer **Install libraries** for a managed browser. A separate confirmation downloads verified packages from Debian and Debian Security using APT, then unpacks them into the browser cache without running package scripts. Allow several hundred MB of free space. Requires the Debian archive keyring, APT and dpkg-deb. These private libraries are not updated by system upgrades; rebuild the managed cache when updating the base image or applying security fixes. Other hosts or sandbox restrictions require operator action. Persist the server user's cache to reuse downloads across container replacements. The installer runs outside the browsing proxy and uses Playwright distribution endpoints. The plugin drives Chromium directly, not via a Playwright service. Keep the plugin updated for browser security fixes.
 
-## Optional Pi Logins 0.2
+## Optional Pi Logins 0.3
 
 Off by default. Only after approval and testing, enable `logins` in `forge.browser.json`. Take control on a trusted HTTPS page, select **Fill** for a matching login and confirm the origin. The site can read both values. The plugin supports a single visible username/password pair in a top-level same-origin POST form. Submit manually. Open a fresh tab, then close the protected tab before releasing control. The new tab shares session cookies. No agent credential retrieval. Trust the machine, installed server code and site; this is not isolation against shell access or a malicious server plugin.
+
+### Optional agent sign-in (Logins 0.3)
+
+On the trusted sign-in page in the **same private session** you use from Telegram, choose **Take control → Allow agent · [login]**. Review the destination, confirm, then **Give control back**. This is separate from manual Fill. For seven days, **all agents in that session** can use the selected account on this exact HTTPS page and form without further approval, including when the request arrives over Telegram. Only enable it for trusted agents and a secure pairing. No login is delegated just by saving it or enabling Logins.
+
+Ask the agent to open that sign-in page and use `login` with the exact HTTPS origin. One attempt per minute per session and origin while the adapter is running. Only simple same-origin POST forms are supported. The isolated request uses the site's cookies, never writes credentials into form fields and does not follow POST redirects. Submission does not confirm success. JavaScript-only flows, CAPTCHA, MFA and other challenges may need manual takeover. Agents can see signed-in content and act on the account. A site can display identity information. **Take control → Revoke agent access** on the origin or edit/delete the login to invalidate the grant. Sign out separately to end existing sessions.
 
 ## Boundaries
 

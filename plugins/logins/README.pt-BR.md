@@ -10,3 +10,7 @@ O adaptador opcional do servidor permite preencher dados no [Pi Browser](../brow
 - **Edit**: para renomear, deixe usuário e senha em branco. Para trocar as credenciais ou a URL, informe ambos. **Delete** exclui após confirmação. Use Refresh para ver mudanças feitas em outra aba. Uma edição antiga não sobrescreve outra mais recente.
 - O serviço só admite proprietários, sem rastreamento das chamadas. Usuário e senha são armazenados juntos no cofre nativo, vinculados ao item fixo Logins. O painel não permite revelar os valores gravados. Mantenha uma cópia de recuperação. O administrador do servidor e os plugins instalados precisam ser confiáveis.
 - Verifique a persistência dos dados e da chave separada do cofre ao recriar o container. Siga a orientação de recuperação do Vault: o backup sozinho não inclui a chave. Remover o plugin não apaga os dados. Para descartá-los, exclua os registros primeiro.
+
+## Acesso delegado opcional
+
+Com o Pi Browser 0.4, o proprietário pode autorizar separadamente uma conta por origem HTTPS e sessão privada por sete dias. Todos os agentes dessa sessão podem entrar sem nova confirmação, inclusive pelo Telegram. A página, o destino e os nomes dos campos ficam como metadados no servidor, sem a senha. O site recebe as credenciais; o agente recebe um aviso de envio, não as credenciais. Agentes podem ver e usar a conta conectada. Use **Take control → Revoke agent access** no Browser ou edite/exclua o login salvo para impedir novos envios. Saia do site para encerrar sessões ativas.

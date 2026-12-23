@@ -101,11 +101,59 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     );
   });
   const rename = { ...first, name: "Renamed", username: "", password: "" };
+  const session = crypto.randomUUID();
+  const worker = { kind: "worker", session };
+  const choice = {
+    id: first.id,
+    revision: first.revision,
+    origin,
+    url: fixture.url,
+    shape: "synthetic-form",
+  };
+  const grant = (who) =>
+    inspect(who, (root) => adapter.grant(root, session, choice));
+  const use = (who, url, fn = () => assert.fail()) =>
+    inspect(who, (root) => adapter.submit(root, origin, url, fn));
+  await assert.rejects(grant(worker));
+  await assert.rejects(grant(other));
+  assert.equal(await use(worker, fixture.url), false);
+  assert.equal(await grant(admin), true);
+  assert.equal(
+    await use({ ...worker, session: crypto.randomUUID() }, fixture.url),
+    false,
+  );
+  assert.equal(await use(worker, fixture.url + "2"), false);
+  assert.equal(await use(worker, "https://other.example/login"), false);
+  assert.equal(
+    await inspect(admin, (root) => adapter.allowed(root, session, origin)),
+    true,
+  );
+  await inspect(admin, (root) => adapter.revoke(root, session, origin));
+  assert.equal(await use(worker, fixture.url), false);
+  assert.equal(await grant(admin), true);
+  assert.equal(
+    await use(
+      worker,
+      fixture.url,
+      async (shape, user, password, valid) =>
+        shape === choice.shape &&
+        user === fixture.username &&
+        password === fixture.password &&
+        (await valid()),
+    ),
+    true,
+  );
+  assert.equal(await use(worker, fixture.url), false);
   assert.notEqual(
     await save({ ...rename, url: "https://elsewhere.example/" }),
     "ok",
   );
   assert.equal(await save(rename), "ok");
+  assert.equal(
+    await inspect(admin, (root) => adapter.allowed(root, session, origin)),
+    false,
+  );
+  assert.equal(await grant(admin), false);
   assert.notEqual(await save({ ...fixture, ...first }), "ok");
   await inspect(admin, async (root) =>
     assert.equal(

@@ -55,6 +55,7 @@ export const messages = browserPlugin.messages({
 		toolsNote: "Agents use the same pages you see in the session's Browser pane.",
 		toolsHidden: "Disabled here: agents here and below get no browser tools.",
 		toolOpen: "Open pages",
+		toolLogin: "Use approved sign-ins",
 		toolNavigate: "Go to other pages",
 		toolSnapshot: "Read pages",
 		toolClick: "Click",

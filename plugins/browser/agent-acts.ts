@@ -10,7 +10,7 @@ import { pause, Refused, type Tab } from "./tab.ts";
 export async function act(
 	host: BrowserHost,
 	session: string,
-	ask: Ask,
+	ask: Exclude<Ask, { do: "login" }>,
 	signal: AbortSignal | undefined,
 ): Promise<Answer> {
 	if (ask.do === "open") {
@@ -110,7 +110,7 @@ async function waited(
 	const until = Date.now() + (timeout ?? 10) * 1_000;
 	const met = async () => {
 		if (tab.loading) return false;
-		if (url !== undefined && !tab.url.includes(url)) return false;
+		if (url !== undefined && !publicUrl(tab.url).includes(url)) return false;
 		if (text !== undefined && !(await tab.shows(text).catch(() => false))) return false;
 		return gone === undefined || !(await tab.shows(gone).catch(() => true));
 	};

@@ -29,6 +29,7 @@ const command = obj({
     "cancel",
     "send",
     "answer",
+    "render",
   ),
   key: opt(str({ max: 512 })),
   model: opt(str({ max: 100 })),
@@ -44,12 +45,13 @@ const state = obj({
   binding: opt(str({ max: 64 })),
   id: opt(str()),
   text: opt(str()),
+  clip: opt(str({ max: 960000 })),
   phase: opt(oneOf("draft", "listening", "waiting", "reply")),
 });
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = voice.remote("voice", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

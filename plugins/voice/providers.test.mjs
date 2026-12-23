@@ -32,6 +32,7 @@ test("authenticated provider-specific allowlist, no fallback or arbitrary endpoi
   assert.deepEqual(await catalog("OpenAI", key, get), [
     live,
     "gpt-realtime-whisper",
+    "gpt-live-1.2",
   ]);
   assert.deepEqual(await catalog("Mistral", key, get), [other]);
   await assert.rejects(catalog("Mistral", "", get));

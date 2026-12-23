@@ -1,8 +1,9 @@
+import { LIVE, liveSession } from "./live.ts";
 import { WebSocket } from "@earendil-works/pi-roam/v1/server";
 import type { Command } from "./contract.ts";
 type Provider = Command["provider"];
 const models = {
-  OpenAI: ["gpt-live-transcribe", "gpt-realtime-whisper"],
+  OpenAI: ["gpt-live-transcribe", "gpt-realtime-whisper", LIVE],
   Mistral: ["voxtral-mini-transcribe-realtime-3"],
 };
 export async function catalog(p: Provider, key: string, http = fetch) {
@@ -42,6 +43,7 @@ export function stream(
   Socket = WebSocket,
 ) {
   if (!models[provider].includes(model)) throw Error();
+  if (model === LIVE) return liveSession(key, undefined, Socket);
   const open = provider === "OpenAI";
   const socket = new Socket(
     open

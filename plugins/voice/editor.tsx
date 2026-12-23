@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command, State } from "./contract.ts";
-import { microphone } from "./audio.ts";
+import { microphone, player } from "./audio.ts";
 import css from "./web.module.css";
 type Send = (input: Command) => Promise<State>;
 const blank: State = { revision: "", models: [], message: "" };
@@ -20,6 +20,9 @@ export function Editor({ send }: { send: Send }) {
     [calling, callMode] = useState(false),
     [speaking, speak] = useState(false),
     [available, voices] = useState(false);
+  const native = model === "gpt-live-1.2",
+    renderRef = useRef<(() => void) | undefined>(undefined),
+    [canRender, allowRender] = useState(false);
   const key = useRef<HTMLInputElement>(null),
     run = useRef(0),
     cleanup = useRef<() => void>(() => {}),
@@ -27,6 +30,8 @@ export function Editor({ send }: { send: Send }) {
     talk = useRef(false);
   function reset() {
     run.current++;
+    allowRender(false);
+    renderRef.current = undefined;
     callMode(false);
     cleanup.current();
     cleanup.current = () => {};
@@ -87,6 +92,7 @@ export function Editor({ send }: { send: Send }) {
     status("Connecting");
     const n = run.current;
     const base = { binding, provider, revision: state.revision, model };
+    let output: ReturnType<typeof player> | undefined;
     let audio = "";
     function flush() {
       if (!audio) return;
@@ -121,6 +127,7 @@ export function Editor({ send }: { send: Send }) {
     cleanup.current = () => {
       clearInterval(timer);
       clearTimeout(poll);
+      output?.close();
       mic?.stop();
       cancel();
     };
@@ -133,14 +140,62 @@ export function Editor({ send }: { send: Send }) {
       }
       return s;
     }
+    function next() {
+      if (!live()) return;
+      talk.current = false;
+      if (turns > 1 && !document.hidden && binding) {
+        poll = setTimeout(() => {
+          if (live() && !document.hidden) void start(turns - 1, binding);
+        }, 500);
+      } else {
+        callMode(false);
+        status("Reply");
+      }
+    }
+    async function render() {
+      if (!live() || !id || document.hidden) return;
+      allowRender(false);
+      status("Checking audio");
+      try {
+        output ??= player();
+        const s = await send({ ...base, id, action: "render" });
+        if (!live() || document.hidden) return;
+        if (!s.clip) throw Error();
+        id = "";
+        status("Speaking");
+        await output.play(s.clip, next);
+      } catch {
+        if (live()) {
+          warn(
+            "Live playback unavailable or transcript mismatch. Read the reply below.",
+          );
+          status("Reply");
+          callMode(false);
+        }
+      }
+    }
     async function answer() {
       try {
         const s = await call("answer");
         if (s.phase === "waiting") poll = setTimeout(() => void answer(), 1500);
         else if (s.phase === "reply") {
-          id = "";
           write(s.text ?? "");
           status("Reply");
+          if (native) {
+            if (s.id && s.id === id) {
+              if (turns) await render();
+              else {
+                allowRender(true);
+                renderRef.current = () => void render();
+              }
+            } else {
+              id = "";
+              callMode(false);
+              warn("Live playback is limited to short replies.");
+            }
+            return;
+          }
+          id = "";
           if (turns && s.text) {
             const voice = localVoice();
             if (!voice || document.hidden) {
@@ -159,19 +214,7 @@ export function Editor({ send }: { send: Send }) {
                 warn("Playback unavailable. Call ended.");
               }
             };
-            line.onend = () => {
-              if (!live()) return;
-              talk.current = false;
-              if (turns > 1 && !document.hidden && binding) {
-                poll = setTimeout(() => {
-                  if (live() && !document.hidden)
-                    void start(turns - 1, binding);
-                }, 500);
-              } else {
-                callMode(false);
-                status("Reply");
-              }
-            };
+            line.onend = next;
             talk.current = true;
             speechSynthesis.speak(line);
           }
@@ -215,6 +258,7 @@ export function Editor({ send }: { send: Send }) {
       }
     }
     try {
+      if (native && turns) output = player();
       mic = microphone();
       await mic.prepare();
       if (!live()) return;
@@ -305,15 +349,24 @@ export function Editor({ send }: { send: Send }) {
           {state.revision ? (
             <>
               <label>
-                Realtime transcription
+                Voice model
                 <select
                   value={model}
                   onChange={(e) => pick(e.target.value)}
                   disabled={!!stage || !model}
                 >
-                  {state.models.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
+                  {state.models.includes("gpt-live-1.2") && (
+                    <optgroup label="Realtime Voice">
+                      <option value="gpt-live-1.2">gpt-live-1.2</option>
+                    </optgroup>
+                  )}
+                  <optgroup label="Transcription">
+                    {state.models
+                      .filter((m) => m !== "gpt-live-1.2")
+                      .map((m) => (
+                        <option key={m}>{m}</option>
+                      ))}
+                  </optgroup>
                 </select>
               </label>
               <button
@@ -327,7 +380,15 @@ export function Editor({ send }: { send: Send }) {
                 Up to 55 s. Audio goes to {provider} for live transcription.
                 Charges may apply. Review before sending to your main agent.
               </small>
-              {available ? (
+              {native && (
+                <small>
+                  GPT-Live · Beta. The main agent answers. Spontaneous model
+                  audio is muted. Live playback sends short replies (up to 240
+                  characters) to OpenAI for a separate, billable AI voice
+                  session. Playback waits for a transcript match.
+                </small>
+              )}
+              {available || native ? (
                 <details>
                   <summary>Hands-free call · Beta</summary>
                   <p>
@@ -341,7 +402,9 @@ export function Editor({ send }: { send: Send }) {
                     onClick={() => {
                       if (
                         window.confirm(
-                          "Send transcribed speech automatically for up to five turns and play replies aloud?",
+                          native
+                            ? "Send transcribed speech automatically, share each short main-agent reply with OpenAI for paid voice playback, and play it aloud? Up to five turns. Avoid private information."
+                            : "Send transcribed speech automatically for up to five turns and play replies aloud?",
                         )
                       )
                         void start(5);
@@ -404,7 +467,7 @@ export function Editor({ send }: { send: Send }) {
               </form>
               <small>
                 Stored in Pi Secrets for your private sessions. Only supported
-                streaming transcription models are listed. Your main agent
+                voice and transcription models are listed. Your main agent
                 generates every reply.
               </small>
             </>
@@ -440,15 +503,27 @@ export function Editor({ send }: { send: Send }) {
               Finish
             </button>
           )}
+          {stage === "Reply" && canRender && !speaking && (
+            <button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Send this reply to OpenAI to generate AI voice? A separate Live session is billed.",
+                  )
+                )
+                  renderRef.current?.();
+              }}
+            >
+              Play with GPT-Live · Marin
+            </button>
+          )}
           {stage === "Reply" &&
             (available ? (
               <button onClick={play}>
                 {speaking ? "Stop playback" : "Play reply · PT-BR"}
               </button>
             ) : (
-              <small>
-                No local Brazilian Portuguese voice available. Text only.
-              </small>
+              <small>No local Brazilian Portuguese voice available.</small>
             ))}
           <button onClick={reset}>
             {calling

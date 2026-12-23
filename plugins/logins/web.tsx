@@ -13,7 +13,14 @@ import {
   type RailModel,
 } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState, type FormEvent } from "react";
-import { Logins, Account, labels, view, type Item } from "./contract.ts";
+import {
+  Logins,
+  Account,
+  labels,
+  view,
+  MAX_EXTRA,
+  type Item,
+} from "./contract.ts";
 import { loginsPlugin } from "./plugin.ts";
 import styles from "./web.module.css";
 
@@ -165,7 +172,9 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
   }
   const q = filter.trim().toLowerCase();
   const matches = entries?.filter((row) =>
-    `${row.name} ${row.url}`.toLowerCase().includes(q),
+    `${row.name} ${row.url} ${(row.websites ?? []).join(" ")}`
+      .toLowerCase()
+      .includes(q),
   );
   return (
     <div className={styles.root}>
@@ -200,7 +209,7 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                 />
               </label>
               <label>
-                Website
+                Primary website
                 <input
                   name="website"
                   type="url"
@@ -211,14 +220,66 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                   data-sensitive=""
                 />
               </label>
+              {draft.websites?.map((website, i) => (
+                <div className={styles.website} key={i}>
+                  <label>
+                    Website {i + 2}
+                    <input
+                      type="url"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      data-sensitive=""
+                      maxLength={2048}
+                      required
+                      value={website}
+                      placeholder="https://www.example.com"
+                      onChange={(e) =>
+                        edit({
+                          ...draft,
+                          websites: draft.websites?.map((url, j) =>
+                            i === j ? e.target.value : url,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Remove website ${i + 2}`}
+                    onClick={() =>
+                      edit({
+                        ...draft,
+                        websites: draft.websites?.filter((_, j) => i !== j),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {(draft.websites?.length ?? 0) < MAX_EXTRA && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    edit({
+                      ...draft,
+                      websites: [...(draft.websites ?? []), ""],
+                    })
+                  }
+                >
+                  + Add website
+                </button>
+              )}
               <small>
-                HTTPS only. Name and URL are stored as metadata. Never include
-                tokens or passwords.
+                HTTPS only. Each listed origin can receive this login. Include
+                www and other subdomains explicitly. Names and URLs are
+                metadata; never include tokens or passwords.
               </small>
               {draft.id && (
                 <p>
                   Leave both fields blank to keep your credentials. To replace
-                  them or change the URL, enter both again.
+                  them, change the primary URL or add a new origin, enter both
+                  again. Saving revokes previous agent approvals.
                 </p>
               )}
               <label>
@@ -297,6 +358,9 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                 <div>
                   <b>{item.name}</b>
                   <small>{item.url}</small>
+                  {item.websites?.map((site) => (
+                    <small key={site}>{site}</small>
+                  ))}
                 </div>
                 <button
                   disabled={busy}

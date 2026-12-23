@@ -29,7 +29,7 @@ export const messages = browserPlugin.messages({
 		added: "Added to your message.",
 		takeControl: "Take control",
 		giveBack: "Give control back",
-		taken: "You have control. Agent browser tools are paused.",
+		taken: "You have control. Giving it back notifies the agent.",
 		acting: "You're using the page. Agents wait until you pause.",
 		takenByOther: "A person has control. Agents wait.",
 		free: "You and the agent share this page.",

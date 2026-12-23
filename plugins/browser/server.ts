@@ -1,3 +1,4 @@
+import { notifyHandback } from "./handback.ts";
 import { serveLogin, submitApproved } from "./login.ts";
 import { requirePrivate } from "./private.ts";
 // The browser on the server: the running host, the live view's socket for people, and the agents' object.
@@ -13,7 +14,14 @@ import {
 	SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { admitOwner, Http, type HttpRequest, type WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
+import { type Host } from "@earendil-works/pi-roam/v1";
+import {
+	ServerRuntime,
+	admitOwner,
+	Http,
+	type HttpRequest,
+	type WebSocketHandle,
+} from "@earendil-works/pi-roam/v1/server";
 import { agentsHoldWork } from "@earendil-works/pi-roam/v1/server/control";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -123,9 +131,13 @@ export default defineFacet((host) => {
 	);
 
 	contribute(host, browserPlugin.id("view-socket"), (self) => {
+		const runtime = self.registry(ServerRuntime);
 		const running = self.registry(RunningBrowser);
 		self.contribute(Http, {
-			sockets: { [`${VIEW_PATH}/:session`]: (socket, request, ctx) => attach(socket, request, running.value, ctx) },
+			sockets: {
+				[`${VIEW_PATH}/:session`]: (socket, request, ctx) =>
+					attach(socket, request, running.value, ctx, runtime.value.host),
+			},
 		});
 	});
 });
@@ -136,6 +148,7 @@ async function attach(
 	request: HttpRequest,
 	browser: BrowserHost | null,
 	ctx: Ctx,
+	host: Pick<Host<PiRoamPrincipal>, "root">,
 ): Promise<void> {
 	const { session } = request.params;
 	if (session === undefined || checkValue(SessionId, session) !== undefined || ctx.principal?.kind !== "person")
@@ -163,5 +176,8 @@ async function attach(
 		now === "none" ? socket.close(CLOSE_FORBIDDEN, "forbidden") : socket.close(CLOSE_ACCESS, "access"),
 	);
 	socket.once("close", () => followed.stop());
-	new Pane(socket, browser, session, followed.access === "use");
+	const principal = ctx.principal as PiRoamPrincipal;
+	new Pane(socket, browser, session, followed.access === "use", (current) =>
+		notifyHandback(host, session as SessionId, principal, ctx, current),
+	);
 }

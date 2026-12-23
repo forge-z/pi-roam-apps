@@ -1,0 +1,9 @@
+# Tasks
+
+O Pi Tasks acompanha um objetivo com até 20 etapas em ordem por sessão. Não inicia trabalho em segundo plano, não agenda tarefas e não precisa de outro serviço. [English](README.md) · [Instalação](SKILL.md)
+
+Peça: “Acompanhe a preparação do relatório em três etapas: roteiro, redação e revisão.” O agente cria o painel **Tasks** na sessão quando necessário. Abaixo do campo de mensagem aparecem a contagem e a próxima etapa. Expanda para ver a lista, a última nota e **Draft continuation**, que insere um pedido de retomada para você revisar, sem enviar. O painel mostra também o estado final. Pelo Telegram já vinculado à mesma sessão, peça o progresso ou a retomada em linguagem natural. Não há novos menus nem mensagens automáticas.
+
+O agente coordenador usa `forge__tasks__board__plan` para consultar, iniciar, avançar, registrar um impedimento, pausar, retomar ou cancelar. O agente marca cada etapa concluída; o plugin não verifica o trabalho. Cada alteração confere a versão atual. Um novo objetivo substitui o concluído ou cancelado, sem arquivo histórico. Mantenha um painel local por sessão. Se houver vários, a ferramenta não escolhe entre eles. Painéis de níveis superiores são ignorados. O agente principal e os subagentes compartilham o painel. O lembrete no contexto inclui apenas estado e contagem, sem instruções da tarefa.
+
+**Pause tracking** e **Cancel tracking** alteram apenas a lista. Use Stop no chat para interromper o agente. Gerencie agendamentos separadamente. A tarefa e o pedido de retomada não autorizam ações sensíveis. Use sessões de confiança: valem as permissões nativas, inclusive em compartilhamentos. Leitores podem consultar e editores podem alterar. Não inclua segredos. Excluir o painel não apaga mensagens anteriores.

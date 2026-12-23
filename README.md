@@ -12,6 +12,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Memory](plugins/memory/) | Notes, conversational checkpoints, project recall, local BM25 search and revision history. | 1.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.11.0 | Pi Roam 1.10.0 | [Installation skill](plugins/telegram/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders and approved AI schedules. | 0.3.0 | Pi Roam 1.10.0 | [Installation skill](plugins/scheduler/SKILL.md) |
+| [Pi Tasks](plugins/tasks/) | A live session checklist with a saved checkpoint for the next step. | 0.1.0 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.0 | Pi Roam 1.10.0 | [Installation skill](plugins/exa/SKILL.md) |
 
 ## Get started

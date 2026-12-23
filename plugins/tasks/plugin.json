@@ -1,0 +1,7 @@
+{
+  "name": "forge.tasks",
+  "title": "Tasks",
+  "description": "Track a goal and its current step in a session, without running a background agent.",
+  "version": "0.1.0",
+  "requires": ["pi.transcript", "pi.harness"]
+}

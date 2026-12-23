@@ -20,7 +20,7 @@ Desligado por padrão. Só após autorização e testes, habilite `logins` em `f
 
 ### Login opcional pelo agente (Logins 0.3)
 
-Na página de login confiável, na **mesma sessão privada** usada no Telegram, escolha **Take control → Allow agent · [login]**. Confira o destino, confirme e clique em **Give control back**. Essa autorização é separada do preenchimento manual. Por sete dias, **todos os agentes dessa sessão** podem usar a conta selecionada nessa página HTTPS e nesse formulário sem nova confirmação, inclusive por solicitação no Telegram. Use apenas com agentes confiáveis e pareamento seguro. Salvar uma conta ou ativar o Logins não concede essa permissão.
+Na página de login confiável, na **mesma sessão privada** usada no Telegram, escolha **Take control → Allow agent · [login]**. Confira o destino, confirme e clique em **Give control back**. Essa autorização é separada do preenchimento manual. Por 30 dias, **todos os agentes dessa sessão** podem usar a conta selecionada nessa página HTTPS e nesse formulário sem nova confirmação, inclusive por solicitação no Telegram. Use apenas com agentes confiáveis e pareamento seguro. Salvar uma conta ou ativar o Logins não concede essa permissão.
 
 Peça ao agente para abrir a página autorizada e usar `login` com a origem HTTPS exata. Uma tentativa por minuto por sessão e origem enquanto o adaptador estiver ativo. Só aceita formulários POST simples da mesma origem. A requisição isolada usa os cookies do site, não grava credenciais nos campos e não repete o POST. Só abre uma página GET após um redirecionamento 301, 302 ou 303 correspondente com destino simples da mesma origem. Nos demais casos, para sem reabrir a página de login. Envio não é confirmação de acesso. Fluxos com JavaScript, CAPTCHA e segundo fator podem exigir controle manual. Os agentes podem ver conteúdo autenticado e agir na conta. O site pode exibir dados de identificação. Use **Take control → Revoke agent access** na origem ou edite/exclua a conta para invalidar a permissão. Saia do site separadamente para encerrar sessões existentes.
 
@@ -31,3 +31,5 @@ Peça ao agente para abrir a página autorizada e usar `login` com a origem HTTP
 - Testes isolados e sintéticos não validam o Chromium, a interface ao vivo nem o login real. Faça o teste local e valide com dados fictícios antes de usar.
 
 Base: [Jan Bureš](https://github.com/jan-bures/pi-roam-plugins/tree/main/browser) (MIT, LICENSE). Verificações de privacidade adaptadas de [Roland Kákonyi](https://github.com/rolandkakonyi/pi-roam-browser) (MIT, LICENSE.roland).
+
+O prazo de 30 dias exige Browser 0.4.3 e Logins 0.5 ou posteriores. Autorizações anteriores mantêm o vencimento original. Para renovar, revogue e autorize novamente.

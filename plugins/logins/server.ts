@@ -19,6 +19,7 @@ import {
   str,
   obj,
   method,
+  lit,
   arr,
   opt,
   type Context,
@@ -80,10 +81,10 @@ function sealedFor(
   );
 }
 const Index = plugin.local("index", {
-  version: 3,
+  version: 4,
   params: {},
   members: {
-    grant: method(obj({ ...scope, ...binding }), str()),
+    grant: method(obj({ ...scope, ...binding, days: lit(30) }), str()),
     revoke: method(obj(scope), str()),
     permit: method(obj(scope), obj({ url: str(), shape: str(), nonce: str() })),
     authorized: method(obj({ ...scope, nonce: str() }), str()),
@@ -139,10 +140,12 @@ export default defineFacet((host) => {
     }
     const last = new Map<string, number>();
     const adapter = {
+      grantDays: 30,
       async grant(
         ctx: Page,
         session: string,
         choice: {
+          days: 30;
           origin: string;
           id: string;
           revision: string;
@@ -153,6 +156,7 @@ export default defineFacet((host) => {
         const person = await owner(ctx);
         const { origin, id, revision, url, shape } = choice;
         if (
+          choice.days !== 30 ||
           !session ||
           website(url) !== url ||
           new URL(url).origin !== origin ||
@@ -162,7 +166,16 @@ export default defineFacet((host) => {
           return false;
         return (
           (await index.grant(
-            { person, session, origin, id, revision, url, shape },
+            {
+              person,
+              session,
+              origin,
+              id,
+              revision,
+              url,
+              shape,
+              days: choice.days,
+            },
             ctx,
           )) === "ok"
         );
@@ -290,7 +303,10 @@ export default defineFacet((host) => {
         grants = self.table(Grants);
 
       return {
-        grant: ({ person, session, origin, id, revision, url, shape }, ctx) =>
+        grant: (
+          { person, session, origin, id, revision, url, shape, days },
+          ctx,
+        ) =>
           self.tx(async (tx) => {
             const row = await tx.get(rows, { person, id });
             if (
@@ -312,7 +328,7 @@ export default defineFacet((host) => {
               url,
               shape,
               nonce: randomUUID(),
-              expires: String(Date.now() + 7 * 86400000),
+              expires: String(Date.now() + days * 86400000),
             });
             return "ok";
           }, ctx),

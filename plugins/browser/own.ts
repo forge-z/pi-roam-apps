@@ -108,7 +108,7 @@ export const BrowserTools = browserPlugin.remote("agents", {
 
 /** Owner-only, never exposed as a worker tool. */
 export const Login = browserPlugin.remote("login", {
-	version: 2,
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -117,7 +117,7 @@ export const Login = browserPlugin.remote("login", {
 			obj({ tab: TabName, origin: Url }),
 			obj({ ticket: str(), action: str(), allowed: bool(), items: arr(obj({ id: str(), name: str() })) }),
 		),
-		grant: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
+		grant: method(obj({ days: lit(30), ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
 		revoke: method(obj({ origin: Url }), str()),
 		fill: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
 	},

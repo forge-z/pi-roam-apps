@@ -1,8 +1,8 @@
-[English](README.md) · Português
-
-# Pi Exa 0.2.0
+# Exa
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
+
+[English](README.md) · Português · 0.3.0
 
 ## Conectar
 
@@ -33,3 +33,7 @@ Em **Extract**, cole URLs públicas, uma por linha. Selecione texto, destaques o
 Após autorização explícita, `request` aceita `subscribe` com `confirm:1` e JSON `{"body":{"search":{"query":"tema público"},"trigger":{"type":"interval","period":"1d"}},"telegram":false}`. Não informe webhook. Há cobrança recorrente. `feed` lista os monitores locais ou aceita `{"id":"…"}` para o histórico (quatro execuções recentes para o agente). `alerts`, com `confirm:1` e `{"id":"…","enabled":true}`, habilita avisos de contagem ou falha, sem garantia de entrega, em um único chat correspondente verificado do Pi Telegram 0.10.1. Não há chamadas autônomas de modelo. O agente pode ler trechos não confiáveis a pedido.
 
 Atualize o painel manualmente. Configuração, última previsão, resumos, links e trechos ficam armazenados localmente (20 eventos finais, até oito prévias cada, 512 identificadores recentes por monitor). Excluir na Exa preserva o histórico. O custo soma apenas chamadas que informam total desde a conexão/atualização, não a fatura. Confira List Monitors antes de repetir uma criação interrompida. **Pause ou exclua os trabalhos remotos antes de substituir/desconectar a chave ou apagar o painel**: essas operações apagam registros e chaves locais, não a cobrança remota. Se mudar o domínio público, atualize os destinos na Exa.
+
+## Padrão opcional entre projetos
+
+Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do servidor com o ID do painel Exa conectado pelo proprietário (não a chave). Remova a opção para desativar. Agentes em sessões privadas exclusivas do proprietário sem painel local podem usar `search`, `getContents`, `answer` e `findSimilar` em qualquer projeto. As consultas consomem créditos da conta selecionada. Use apenas consultas públicas. O atalho, a configuração, as tarefas, os monitores e a gestão da conta continuam na sessão de origem. A chave não é copiada. Um painel local tem prioridade; sessões compartilhadas não podem usar a conexão padrão. Desconectar o painel interrompe as chamadas. Ao reconectá-lo, a nova chave vinculada pelo proprietário ficará disponível até a remoção da opção.

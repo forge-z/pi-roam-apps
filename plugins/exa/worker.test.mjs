@@ -1,3 +1,7 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { person } from "@earendil-works/pi-roam/v1/testing";
 import { Panel } from "./contract.ts";
 import { owner } from "@earendil-works/pi-roam/v1/testing";
 import test from "node:test";
@@ -16,8 +20,8 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 const ROOT = fileURLToPath(new URL("./", import.meta.url));
 test(
-  "Pi Roam agent creates a session panel; search refuses before setup",
-  { timeout: 35000 },
+  "Owner panel, private cross-session research, sharing refusal and opt-out",
+  { timeout: 65000 },
   async (t) => {
     const server = await testServer(
       { plugins: [ROOT, TEST_MODEL_PROVIDER] },
@@ -76,6 +80,44 @@ test(
       ),
       /confirmation required/,
     );
+    // An opt-in, panel-less worker uses the source vault binding, never the source inbox.
+    const source = h;
+    const second = await testHarness(server, { plugins: [ROOT] }, ctx);
+    try {
+      h = second;
+      const probe = `return await tools.forge__exa__panel__request({operation:'search',json:'{}'})`;
+      assert.match(await ask(probe), /Connect an Exa key/);
+      const config = join(server.dataDir, "forge.exa.json");
+      await writeFile(config, JSON.stringify({ privatePanel: panel }));
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.match(await ask(probe), /JSON body is required/);
+      assert.match(
+        await ask(
+          `return await tools.forge__exa__panel__request({operation:'feed'})`,
+        ),
+        /original Exa panel/,
+      );
+      const other = await person(server, { name: "Guest" }, ctx);
+      await server.host.root(
+        async (root) =>
+          withTicks(
+            await root.get(Workspace, { workspace: h.workspace }),
+            "share",
+          ).setRole(
+            { party: { kind: "person", person: other.person }, role: "viewer" },
+            root,
+          ),
+        ctx,
+        { principal },
+      );
+      assert.match(await ask(probe), /Private owner session required/);
+      await writeFile(config, "{}");
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      assert.match(await ask(probe), /Connect an Exa key/);
+    } finally {
+      h = source;
+      await second.close(ctx);
+    }
     assert.equal(await connect(""), "ok");
   },
 );

@@ -52,3 +52,12 @@ export const Panel = exa.thing("panel", {
   },
 });
 export const panel = str<IdOf<typeof Panel>>();
+import { Server } from "@earendil-works/pi-roam/v1";
+export const Research = exa.remote("research", {
+  version: 1,
+  params: {},
+  hostAddress: () => Server(),
+  admission: obj({}),
+  state: { configured: bool() },
+  methods: { call: method(input, result) },
+});

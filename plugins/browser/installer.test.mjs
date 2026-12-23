@@ -40,7 +40,7 @@ test("private cache is reusable; explicit settings take precedence", async (t) =
 		probe: assert.fail,
 		supported: () => true,
 	});
-	assert.equal(await installer.install(true), "present");
+	assert.equal(await installer.status(), (await findChrome(undefined, home)) === exe ? "managed" : "present");
 });
 test("one opt-in download, blank-tab probe and retry without redownloading", async (t) => {
 	const { home, exe, download } = await fixture(t);
@@ -92,4 +92,39 @@ test("pinned CLI, fixed arguments, no inherited secrets or elevated dependency i
 	const preview = execFileSync(process.execPath, [...args, "--dry-run"], { env, encoding: "utf8" });
 	assert.match(preview, /chromium-1260/);
 	assert.doesNotMatch(preview, /headless.shell/i);
+});
+
+test("libraries need a separate approval; retry cannot change the sandbox", async (t) => {
+	const { home, download } = await fixture(t);
+	await download();
+	let count = 0;
+	const installer = new Installer(home, () => undefined, {
+		find: managedChrome,
+		download: assert.fail,
+		supported: () => true,
+		probe: async () => (count ? "sandbox" : "libraries"),
+		canInstallLibraries: async () => true,
+		installLibraries: async () => {
+			count++;
+		},
+	});
+	assert.equal(await installer.install(false, true), "managed");
+	await installer.install(false);
+	assert.equal(await finished(installer), "local");
+	await installer.install(true, true);
+	assert.equal(count, 0);
+	await installer.install(false, true);
+	assert.equal(await finished(installer), "sandbox");
+	await installer.install(false, true);
+	assert.equal(count, 1);
+});
+test("private runtime is scoped to the managed executable, never inherited by other binaries", async (t) => {
+	const { home, exe } = await fixture(t);
+	const { libraryEnv } = await import("./libraries.ts");
+	assert.deepEqual(await libraryEnv(exe, home), {});
+	const root = join(dirname(dirname(exe)), "runtime-trixie");
+	await mkdir(root, { recursive: true });
+	await writeFile(join(root, "fonts.conf"), "");
+	assert.equal((await libraryEnv(exe, home)).LD_LIBRARY_PATH, join(root, "usr/lib/x86_64-linux-gnu"));
+	assert.deepEqual(await libraryEnv(join(home, "chrome"), home), {});
 });

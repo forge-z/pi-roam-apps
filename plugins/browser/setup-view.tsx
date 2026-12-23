@@ -6,10 +6,13 @@ import { Setup } from "./own.ts";
 const none = [] as const;
 const labels: Record<string, string> = {
 	starting: "Starting setup…",
+	managed: "Chromium is installed. Check that it can start.",
+	local: "Chromium needs additional Linux libraries.",
+	localFailed: "Library setup failed. Check Debian repository access and disk space.",
 	missing: "Chromium is not installed on this machine.",
 	configured: "Check the executable in forge.browser.json.",
 	unsupported: "Install Chromium on the host. Automatic setup requires non-root Linux x64.",
-	installing: "Downloading and checking Chromium…",
+	installing: "Preparing Chromium…",
 	download: "Installation failed. Check plugin dependencies, network and disk space.",
 	libraries: "Chromium needs additional Linux libraries. Ask the server operator.",
 	sandbox: "Chromium could not start with its sandbox. Check host permissions.",
@@ -44,11 +47,12 @@ export function SetupView({ session }: { session: SessionId }) {
 	}, [api, status]);
 	if (!api || !labels[status]) return null;
 	const download = status === "missing" || status === "download";
-	const retry = ["sandbox", "libraries", "failed"].includes(status);
+	const libraries = status === "local" || status === "localFailed";
+	const retry = ["managed", "sandbox", "libraries", "failed"].includes(status);
 	return (
 		<>
 			<Text role="status">{labels[status]}</Text>
-			{(download || retry) && (
+			{(download || retry || libraries) && (
 				<Button
 					hierarchy="secondary"
 					onClick={async () => {
@@ -59,12 +63,25 @@ export function SetupView({ session }: { session: SessionId }) {
 							)
 						)
 							return;
+						if (
+							libraries &&
+							!confirm(
+								"Download and unpack signed Debian runtime packages into the local browser cache? Allow several hundred MB. No system packages or permissions will be changed.",
+							)
+						)
+							return;
 						set("starting");
-						const result = await action.run((ctx) => api.install({ download }, ctx));
+						const result = await action.run((ctx) => api.install({ download, libraries }, ctx));
 						set(result.kind === "done" ? result.value : "unavailable");
 					}}
 				>
-					{download ? "Install Chromium" : "Check again"}
+					{libraries
+						? "Install libraries"
+						: download
+							? "Install Chromium"
+							: status === "managed"
+								? "Check Chromium"
+								: "Check again"}
 				</Button>
 			)}
 		</>

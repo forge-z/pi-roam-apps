@@ -1,3 +1,4 @@
+import { libraryEnv } from "./libraries.ts";
 import { managedChrome } from "./managed.ts";
 // Finds a Chromium and runs it: headless, sandboxed, on a pipe, in a profile folder of its own made for the run and
 // removed after it. It gets none of the server's environment, which may hold keys.
@@ -83,7 +84,13 @@ export class Chrome {
 		const profile = await mkdtemp(join(options.folder, "run-"));
 		// Its lock is a socket in the temporary folder, and a socket's path has room for 107 characters.
 		const temporary = profile.length > 60 ? "/tmp" : profile;
-		const env = { PATH: "/usr/bin:/bin", HOME: profile, LANG: process.env.LANG ?? "C.UTF-8", TMPDIR: temporary };
+		const env = {
+			...(await libraryEnv(options.executable, profile)),
+			PATH: "/usr/bin:/bin",
+			HOME: profile,
+			LANG: process.env.LANG ?? "C.UTF-8",
+			TMPDIR: temporary,
+		};
 		const command = [options.executable, ...flags(profile, options.proxyPort)];
 		// The scope's program becomes `env`, then Chromium: one process, with this one's pipes and group. Chromium gets
 		// `env` alone, not the address of the user manager, through which it could start programs outside its sandbox.

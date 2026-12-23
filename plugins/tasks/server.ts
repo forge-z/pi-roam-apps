@@ -1,3 +1,5 @@
+import { offerTasks } from "./attention.ts";
+import { contribute, untilAborted } from "@earendil-works/pi-roam/v1";
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Board, state, empty } from "./contract.ts";
@@ -9,6 +11,16 @@ const Checkpoint = tasks.thingValue(Board, "checkpoint", {
   empty,
 });
 export default defineFacet((host) => {
+  contribute(host, tasks.id("attention"), (self) =>
+    self.onLive(async (ctx) => {
+      const stop = offerTasks();
+      try {
+        await untilAborted(ctx);
+      } finally {
+        stop();
+      }
+    }),
+  );
   thingServer(host, Board, {
     values: [Checkpoint],
     implement: ({ self, thing }) => {

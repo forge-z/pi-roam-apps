@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState } from "react";
+import type { Command, State } from "./contract.ts";
+import css from "./web.module.css";
+const time = (s: string) =>
+  new Date(s).toLocaleString(undefined, {
+    timeZone: "America/Sao_Paulo",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const hints: Record<string, string> = {
+  deadline: "Review the deadline and decide what needs to happen next.",
+  reply: "Check the original conversation for a reply before following up.",
+  blocked: "Check what is blocking this task in Tasks.",
+  stalled: "No progress observed for 24h. Resume or pause it in Tasks.",
+};
+export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
+  const [s, set] = useState<State>(),
+    [message, say] = useState("Loading…"),
+    [title, label] = useState(""),
+    [due, when] = useState(""),
+    [reply, toggle] = useState(false),
+    [busy, wait] = useState(false);
+  const rpc = useRef(send);
+  rpc.current = send;
+  const lock = useRef(false);
+  async function act(action: Command["action"], id?: string) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    try {
+      const data = await rpc.current({
+        action,
+        ...(action !== "get" && s ? { revision: s.revision } : {}),
+        ...(id ? { id } : {}),
+        ...(action === "add"
+          ? { title, due, topic: reply ? "reply" : "deadline" }
+          : {}),
+      });
+      set(data);
+      say(data.message);
+      if ((action === "add" || action === "clear") && !data.message) {
+        label("");
+        when("");
+      }
+    } catch {
+      set(undefined);
+      say("Open Proactive in a private owner session.");
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    void act("get");
+    const timer = setInterval(() => {
+      if (!document.hidden) void act("get");
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const ready = s?.items.filter((i) => i.ready) ?? [];
+  function card(i: State["items"][number]) {
+    const task = i.kind === "blocked" || i.kind === "stalled";
+    return (
+      <article key={i.id}>
+        <small>
+          {task ? "Tasks" : "Manual"} · {i.kind} · {time(i.due)}{" "}
+          {i.snoozed ? " · Snoozed" : ""}
+        </small>
+        <strong>{i.title}</strong>
+        <p>{hints[i.kind]}</p>
+        {i.ready && (
+          <button onClick={() => act("snooze", i.id)}>Snooze 4h</button>
+        )}
+        <button onClick={() => act(task ? "dismiss" : "done", i.id)}>
+          {task ? "Dismiss" : "Done"}
+        </button>
+      </article>
+    );
+  }
+  return (
+    <section className={css.panel}>
+      <fieldset disabled={busy}>
+        <header>
+          <strong>Proactive</strong>
+          <button onClick={() => act("get")}>Refresh</button>
+        </header>
+        <div role="status">{message}</div>
+        {s && !s.enabled && (
+          <>
+            <p>
+              Keep a private list of deadlines and pending replies in this
+              session. No transcript scanning, AI calls or automatic follow-up
+              messages.
+            </p>
+            <button onClick={() => act("enable")}>
+              Enable for this session
+            </button>
+          </>
+        )}
+        {s?.enabled && (
+          <>
+            <p>
+              <button onClick={() => act(s.paused ? "resume" : "pause")}>
+                {s.paused ? "Resume" : "Pause"}
+              </button>{" "}
+              {s.paused ? "Checks paused" : `${ready.length} to review`} · São
+              Paulo time
+            </p>
+            {ready.slice(0, 3).map(card)}
+            {ready.length > 3 && (
+              <details>
+                <summary>More to review</summary>
+                {ready.slice(3).map(card)}
+              </details>
+            )}
+            <details>
+              <summary>Upcoming & snoozed</summary>
+              {s.items.filter((i) => !i.ready).map(card)}
+            </details>
+            <details>
+              <summary>New follow-up</summary>
+              <label>
+                Topic
+                <select
+                  value={reply ? "reply" : "deadline"}
+                  onChange={(e) => toggle(e.target.value === "reply")}
+                >
+                  <option value="deadline">Deadline</option>
+                  <option value="reply">Waiting for reply</option>
+                </select>
+              </label>
+              <label>
+                Title
+                <input
+                  value={title}
+                  maxLength={120}
+                  placeholder="No secrets"
+                  onChange={(e) => label(e.target.value)}
+                />
+              </label>
+              <label>
+                Due · São Paulo
+                <input
+                  type="datetime-local"
+                  value={due}
+                  onChange={(e) => when(e.target.value)}
+                />
+              </label>
+              <small>
+                Review starts 24 hours before this time. This is not a precise
+                reminder.
+              </small>
+              <br />
+              <button
+                disabled={!title.trim() || !due}
+                onClick={() => act("add")}
+              >
+                Track
+              </button>
+            </details>
+            <details>
+              <summary>Sources & alerts</summary>
+              <p>Tasks · {s.source}</p>
+              <small>
+                Read this session’s current goal and status. Surface blockers
+                and tasks unchanged for 24 hours. Dismissing never changes
+                Tasks.
+              </small>
+              <br />
+              <button onClick={() => act(s.tasks ? "tasksOff" : "tasksOn")}>
+                {s.tasks ? "Disconnect Tasks" : "Connect Tasks"}
+              </button>
+              <p>Telegram · {s.alerts ? "On" : "Off"}</p>
+              <small>
+                Send a count only to the single verified private pairing,
+                08:00–20:00. At most once every four hours. Background checks
+                require Scheduler 0.3.1+.
+              </small>
+              <br />
+              <button
+                onClick={() => {
+                  if (
+                    s.alerts ||
+                    confirm(
+                      "Allow count-only alerts to this session’s paired Telegram chat?",
+                    )
+                  )
+                    void act(s.alerts ? "alertsOff" : "alertsOn");
+                }}
+              >
+                {s.alerts ? "Turn off alerts" : "Enable alerts"}
+              </button>
+              <hr />
+              <button
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Stop checks and delete this session’s follow-ups and settings?",
+                    )
+                  )
+                    void act("clear");
+                }}
+              >
+                Disable & clear
+              </button>
+            </details>
+          </>
+        )}
+      </fieldset>
+    </section>
+  );
+}

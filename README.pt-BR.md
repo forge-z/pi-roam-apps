@@ -10,9 +10,10 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 | [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.5.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/README.pt-BR.md) | Tokens de saída por segundo da última requisição ao lado do custo. | 0.1.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/README.pt-BR.md) | Notas, revisão opcional Dream, retomada de conversas, memória de projeto, busca BM25 local e histórico de revisões. | 1.2.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.11.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
+| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.11.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/README.pt-BR.md) | Lembretes sem IA e tarefas agendadas com aprovação. | 0.3.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/scheduler/SKILL.md) |
-| [Pi Tasks](plugins/tasks/README.pt-BR.md) | Checklist por sessão com progresso ao vivo e retomada da etapa pendente. | 0.1.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
+| [Pi Tasks](plugins/tasks/README.pt-BR.md) | Checklist por sessão com progresso ao vivo e retomada da etapa pendente. | 0.1.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
+| [Pi Proactive](plugins/proactive/README.pt-BR.md) | Pendências privadas e alertas opcionais só com a contagem. | 0.1.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/proactive/SKILL.md) |
 | [Pi Office](plugins/office/README.pt-BR.md) | Painel Office para pessoas e agentes, com controle manual e cópias validadas. Linux x64. | 0.2.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/office/SKILL.md) |
 | [Pi Exa](plugins/exa/README.pt-BR.md) | Busca, extração, Agent, Websets e monitores com eventos assinados. | 0.3.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/exa/SKILL.md) |
 

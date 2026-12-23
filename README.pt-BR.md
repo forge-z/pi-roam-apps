@@ -6,7 +6,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
-| [Pi Browser](plugins/browser/README.pt-BR.md) | Aba ao vivo com controle manual em sessões privadas. Instalador opcional do Chromium. | 0.4.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/browser/SKILL.md) |
+| [Pi Browser](plugins/browser/README.pt-BR.md) | Aba ao vivo com controle manual em sessões privadas. Instalador opcional do Chromium. | 0.4.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/browser/SKILL.md) |
 | [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.4.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/README.pt-BR.md) | Tokens de saída por segundo da última requisição ao lado do custo. | 0.1.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/README.pt-BR.md) | Notas, retomada de conversas, memória de projeto, busca BM25 local e histórico de revisões. | 1.1.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/memory/SKILL.md) |

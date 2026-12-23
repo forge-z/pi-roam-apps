@@ -6,6 +6,8 @@ Em uma sessão privada do proprietário, abra **Browser** na lateral do Coding, 
 
 Use **Take control** antes de digitar dados sensíveis. As ferramentas do Browser, inclusive capturas, ficam pausadas até **Give control back**. Isso não cancela operações já enviadas nem outras ferramentas. Revise todas as abas e feche páginas sensíveis antes de devolver o controle. Depois, o agente poderá ver o conteúdo e usar contas conectadas. Não coloque segredos no chat, em URLs, seleções ou anexos. Compartilhar a conversa pode revelar mensagens anteriores.
 
+Ao clicar em **Give control back**, o Pi Browser avisa o agente no chat principal da sessão privada. Isso pode iniciar uma resposta ou colocá-la na fila sem outra mensagem sua. O aviso não inclui dados da página ou da conta, não confirma login e não autoriza nova tentativa. Não há alerta separado pelo Telegram.
+
 ## Instalação do Chromium
 
 O Browser reutiliza o Chromium configurado ou detectado. Se não encontrar nenhum em Linux x64 sem root, o proprietário pode clicar em **Install Chromium** no painel vazio. Ao confirmar, o plugin baixa a versão definida pelo Playwright (Chrome for Testing e FFmpeg, algumas centenas de MB) em um cache separado do usuário no servidor. Depois testa uma aba em branco com o sandbox ativo. Reabrir o painel mostra o andamento. **Check again** repete o teste sem baixar novamente.

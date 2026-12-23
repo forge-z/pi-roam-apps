@@ -6,7 +6,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
-| [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.4.0 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
+| [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.4.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.4.0 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Notes, conversational checkpoints, project recall, local BM25 search and revision history. | 1.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |

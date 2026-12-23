@@ -48,4 +48,5 @@ export async function requirePrivate(
 		}
 	}
 	ctx.abortSignal?.throwIfAborted();
+	return answer;
 }

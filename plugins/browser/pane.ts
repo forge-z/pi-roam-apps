@@ -23,6 +23,7 @@ export class Pane implements Watcher {
 	readonly #socket: WebSocketHandle;
 	readonly #host: BrowserHost;
 	readonly #session: string;
+	readonly #handback: (current: () => boolean) => Promise<void>;
 	readonly #unwatch: () => void;
 	readonly #ping: ReturnType<typeof setInterval>;
 	/** Whether the last picture sent was drawn, and the newest that waits for it. */
@@ -33,10 +34,17 @@ export class Pane implements Watcher {
 	#waiting = 0;
 	#list: { readonly tab: Tab; readonly at: NodeAt } | undefined;
 
-	constructor(socket: WebSocketHandle, host: BrowserHost, session: string, acts: boolean) {
+	constructor(
+		socket: WebSocketHandle,
+		host: BrowserHost,
+		session: string,
+		acts: boolean,
+		handback: (current: () => boolean) => Promise<void>,
+	) {
 		this.#socket = socket;
 		this.#host = host;
 		this.#session = session;
+		this.#handback = handback;
 		this.acts = acts;
 		this.#unwatch = host.watch(session, this);
 		this.#ping = setInterval(() => this.#send({ type: "ping" }), PING_MS);
@@ -149,7 +157,22 @@ export class Pane implements Watcher {
 
 		if (browser.taken && (message.type === "pick" || message.type === "shot" || message.type === "probe"))
 			throw new Refused("sharing is off during manual control");
-		if (message.type === "control") return browser.control(message.take);
+		if (message.type === "control") {
+			// Only an explicit, successful taken -> free transition. Ignore stale clicks across panes.
+			if (browser.taken === message.take) return;
+			browser.control(message.take);
+			if (!message.take) {
+				const generation = browser.generation;
+				const current = () =>
+					this.#open && this.#browser === browser && !browser.taken && browser.generation === generation;
+				// Never block the input queue: the person can immediately take control again.
+				void this.#handback(current).catch(() => {
+					if (current())
+						this.#refused(new Refused("control returned but chat notification failed; tell the agent manually"));
+				});
+			}
+			return;
+		}
 		const tab = browser.active;
 		if (message.type === "diagnostics") {
 			if (this.visible && tab !== undefined) {

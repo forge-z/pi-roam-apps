@@ -1,3 +1,4 @@
+import { notifyHandback } from "./handback.ts";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { viewPath } from "./wire.ts";
 import assert from "node:assert/strict";
@@ -80,6 +81,7 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		),
 	);
 	await closed;
+	await assert.rejects(notifyHandback(server.host, session, admin, ctx, () => true));
 	await assert.rejects(setup(admin, "install"));
 	await assert.rejects(attach(other));
 	await assert.rejects(attach(admin));

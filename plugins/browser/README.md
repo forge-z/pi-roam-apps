@@ -6,6 +6,8 @@ Open **Browser** in Coding's sidebar, mobile drawer or **+** menu in a private o
 
 **Take control** before entering sensitive information. This pauses Browser tools, including screenshots, until **Give control back**. It does not cancel requests already sent or stop other tools. Review all tabs and close sensitive pages before resuming. Agents can then see page content and use signed-in accounts. Never put secrets in chat, URLs, selections or attachments. Sharing a conversation can disclose earlier messages.
 
+After an explicit **Give control back**, Pi Browser posts a short notice to this private session’s main chat. This can start an agent turn (or queue a follow-up) without another message from you. The notice includes no page or account details and does not confirm a login or authorize a retry. No separate Telegram alert is sent.
+
 ## Chromium setup
 
 Browser reuses configured or detected Chromium. If none is found on non-root Linux x64, the owner can choose **Install Chromium** in the empty pane. Confirm to download the pinned Playwright build (Chrome for Testing and FFmpeg, several hundred MB) into a dedicated user cache on the server. The plugin then checks a blank tab with sandboxing enabled. Reopening the pane shows progress. **Check again** retries a failed launch without repeating the download.

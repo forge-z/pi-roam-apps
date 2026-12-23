@@ -1,3 +1,4 @@
+import { LIVE, liveSession } from "./live.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   defineFacet,
@@ -42,8 +43,19 @@ type Turn = {
   provider: string;
   revision: string;
   main: ConversationKey;
+  live: boolean;
+  reply?: string;
+  renderer?: ReturnType<typeof liveSession>;
   link?: ReturnType<typeof stream>;
-  phase: "starting" | "listening" | "ending" | "draft" | "sending" | "waiting";
+  phase:
+    | "starting"
+    | "listening"
+    | "ending"
+    | "draft"
+    | "sending"
+    | "waiting"
+    | "review"
+    | "rendering";
   timer?: ReturnType<typeof setTimeout>;
 };
 export default defineFacet((host) => {
@@ -90,6 +102,7 @@ export default defineFacet((host) => {
     if (!t) return;
     clearTimeout(t.timer);
     t.link?.close();
+    t.renderer?.close();
     if (t === current) current = undefined;
   }
   function expire(t: Turn, seconds: number) {
@@ -223,6 +236,7 @@ export default defineFacet((host) => {
             if (!model || !old.handle || !old.models.includes(model))
               return fail("Choose a listed model.");
             const t: Turn = {
+              live: model === LIVE && provider === "OpenAI",
               id: randomUUID(),
               person,
               session,
@@ -275,6 +289,40 @@ export default defineFacet((host) => {
             if (action === "cancel") {
               stop(t);
               return state;
+            }
+            if (
+              action === "render" &&
+              t.phase === "review" &&
+              t.live &&
+              t.reply
+            ) {
+              t.phase = "rendering";
+              expire(t, 50);
+              try {
+                const clip = await use(async (key) => {
+                  if (
+                    current !== t ||
+                    (await main(ctx)) !== t.main ||
+                    current !== t ||
+                    !t.reply
+                  )
+                    throw Error();
+                  t.renderer = liveSession(key, t.reply);
+                  return t.renderer.result;
+                });
+                if (
+                  current !== t ||
+                  (await main(ctx)) !== t.main ||
+                  current !== t ||
+                  !clip
+                )
+                  throw Error();
+                return { ...state, clip, phase: "reply" };
+              } catch {
+                return fail("Live audio not confirmed. Use the text reply.");
+              } finally {
+                stop(t);
+              }
             }
             if (action === "audio" && t.phase === "listening" && t.link)
               return {
@@ -340,6 +388,18 @@ export default defineFacet((host) => {
                 last.author.plugin === voice.name &&
                 last.author.name === tag
               ) {
+                if (t.phase !== "waiting") return fail("Already answered.");
+                if (t.live && last.text.trim() && last.text.length <= 240) {
+                  t.phase = "review";
+                  t.reply = last.text;
+                  expire(t, 90);
+                  return {
+                    ...state,
+                    id: t.id,
+                    text: last.text,
+                    phase: "reply",
+                  };
+                }
                 stop(t);
                 return { ...state, text: last.text, phase: "reply" };
               }

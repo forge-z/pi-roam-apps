@@ -91,3 +91,34 @@ export function detector(rate: number) {
     return "listen";
   };
 }
+// Open on a foreground gesture; the server returns a complete checked PCM clip, never a live speaker track.
+export function player() {
+  const context = new AudioContext();
+  const ready = context.resume();
+  ready.catch(() => {});
+  return {
+    close() {
+      void context.close().catch(() => {});
+    },
+    async play(clip: string, done: () => void) {
+      if (context.state !== "running") throw Error();
+      await ready;
+      const bytes = atob(clip);
+      if (!bytes.length || bytes.length % 2 || bytes.length > 720000)
+        throw Error();
+      const buffer = context.createBuffer(1, bytes.length / 2, 24000);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++)
+        samples[i] =
+          (((bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8)) <<
+            16) >>
+            16) /
+          32768;
+      const src = context.createBufferSource();
+      src.buffer = buffer;
+      src.connect(context.destination);
+      src.onended = done;
+      src.start();
+    },
+  };
+}

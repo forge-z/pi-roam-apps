@@ -1,6 +1,6 @@
 # Pi Voice
 
-0.1 · Beta web
+0.2 · Beta web
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.10.0
 
@@ -8,14 +8,24 @@ Converse com o **mesmo agente principal**, sem um segundo assistente. Em sessão
 
 1. Escolha OpenAI ou Mistral e insira a chave correspondente apenas no campo protegido. **Connect & list models** consulta `/v1/models` no provedor e filtra os identificadores compatíveis com os protocolos abaixo. Sem correspondência, a chave nova não é salva. A lista não garante cota nem acesso ao streaming. **Connection → Refresh models** repete a consulta. A chave em Pi Secrets e os identificadores compatíveis ficam disponíveis nas sessões privadas do mesmo dono. Use **Disconnect** antes de trocar a chave ou desinstalar. Em caso de dúvida sobre a remoção, revogue a chave no provedor.
 2. Selecione o modelo, clique em **Start talking**, permita o microfone e espere **Listening**. **Finish** ou 55 segundos encerram a gravação. Revise e edite a transcrição. No modo padrão, só **Send to main agent** envia. O rascunho expira em três minutos. O remetente é o plugin Pi Voice, não a pessoa autenticada. As regras de aprovação continuam valendo.
-3. **Play reply** usa uma voz local em português brasileiro, se o navegador oferecer. Caso contrário, leia o texto. Com voz local, **Hands-free call → Start call** pede confirmação separada para enviar automaticamente após pausas e ler as respostas. Use em local silencioso e privado, não para instruções sensíveis. Outras vozes, ruído e erros de transcrição podem gerar pedidos indevidos. A chamada alterna escuta e fala por até cinco turnos, sem falar e ouvir simultaneamente. Cerca de 12 segundos sem fala ou 55 segundos sem uma pausa encerram a chamada sem enviar a última gravação. A detecção usa volume, não identifica a pessoa. Reprodução, novas permissões de microfone e saída de áudio variam por dispositivo, especialmente no celular.
+3. **Play reply** usa uma voz local em português brasileiro, se o navegador oferecer. Caso contrário, leia o texto ou use a reprodução opcional do Live. Com voz local ou GPT-Live, **Hands-free call → Start call** pede confirmação separada para enviar automaticamente após pausas e ler as respostas. Use em local silencioso e privado, não para instruções sensíveis. Outras vozes, ruído e erros de transcrição podem gerar pedidos indevidos. A chamada alterna escuta e fala por até cinco turnos, sem falar e ouvir simultaneamente. Cerca de 12 segundos sem fala ou 55 segundos sem uma pausa encerram a chamada sem enviar a última gravação. A detecção usa volume, não identifica a pessoa. Reprodução, novas permissões de microfone e saída de áudio variam por dispositivo, especialmente no celular.
 4. **End call**, ocultar a página ou fechar o painel interrompem a captura. Parar não desfaz um envio nem cancela o trabalho em curso. Confira a conversa antes de repetir. Só a resposta final correspondente é reproduzida. Após quatro minutos, veja o chat. Mudança de conversa principal, expiração ou perda de acesso interrompem o fluxo.
 
 ## Dados e custos
 
-O áudio passa pelo Pi Roam e segue para o provedor via WebSocket do servidor em PCM mono. O plugin não grava arquivos de áudio nem salva rascunhos. Valem as políticas do provedor. Texto enviado e respostas ficam no histórico normal. A transcrição e o agente podem gerar custos, mesmo ao cancelar após começar a gravar. Defina limites no provedor. Não há teto em dólares no plugin. Nunca envie a chave no chat. Não há destinos personalizados, troca automática de provedor ou respostas geradas pelo modelo de voz.
+O áudio passa pelo Pi Roam e segue para o provedor via WebSocket do servidor em PCM mono. O plugin não grava arquivos de áudio nem salva rascunhos. Valem as políticas do provedor. Texto enviado e respostas ficam no histórico normal. A transcrição e o agente podem gerar custos, mesmo ao cancelar após começar a gravar. Defina limites no provedor. Não há teto em dólares no plugin. Nunca envie a chave no chat. Não há destinos personalizados nem troca automática de provedor.
 
 - [OpenAI](https://developers.openai.com/api/docs/guides/realtime-transcription): `gpt-live-transcribe`, `gpt-realtime-whisper`.
 - [Mistral](https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-in-realtime): `voxtral-mini-transcribe-realtime-3`.
 
-Só esses adaptadores foram implementados. Modelos que respondem por conta própria ficam fora da lista para manter um único agente. Interface e verificações de acesso adaptadas do Pi Browser (licenças MIT incluídas).
+Somente os adaptadores listados são compatíveis. O agente principal redige a resposta. Interface e verificações de acesso adaptadas do Pi Browser (licenças MIT incluídas).
+
+## Realtime Voice · OpenAI GPT-Live 1.2
+
+**Voice model** agrupa os modelos acima em **Transcription**. Se o catálogo da OpenAI incluir `gpt-live-1.2`, aparece também **Realtime Voice**. Atualize a lista ao trocar de versão. O Live usa WebSocket próprio, sem vídeo. A conversa alterna escuta e fala para preservar o agente principal; não é uma ligação simultânea irrestrita.
+
+- Cada captura abre uma sessão Live com delegação ao cliente e `store: false`. Só os fragmentos da transcrição da entrada formam o rascunho. O Pi descarta a voz espontânea e ignora pedidos de delegação do Live. O Live não indica o fim da transcrição. O plugin acrescenta um segundo de silêncio e aguarda confirmação do encerramento. Pode faltar texto. Revise antes de enviar quando a precisão importar.
+- Para a resposta correspondente do agente principal de até 240 caracteres, **Play with GPT-Live · Marin** pede confirmação antes de compartilhá-la com a OpenAI. A opção expira em 90 segundos. No modo sem as mãos, a confirmação inicial autoriza até cinco turnos. Cada leitura solicitada abre uma **segunda sessão Live cobrada separadamente**, mesmo se a reprodução falhar. Ela recebe a resposta curta, instruções de leitura e silêncio, sem microfone ou histórico adicional. Evite informações sigilosas.
+- O plugin guarda em memória até 15 segundos de voz gerada por IA. Exige fala, 600 ms finais de silêncio, transcrição de saída igual ao texto (sem espaços externos) e encerramento confirmado. Divergências, eventos ausentes ou fala tardia bloqueiam a reprodução. Há espera, e até pontuação diferente pode resultar em texto apenas. A conferência da transcrição não verifica o áudio de forma independente. Confira dados importantes no chat. Fechar o painel interrompe a reprodução, mas não desfaz o envio. Uma desconexão pode deixar a cobrança final incerta.
+
+[WebSocket Live](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) · [Delegação ao cliente](https://developers.openai.com/api/docs/guides/live-delegation) · [Controle de reprodução](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live#check-speech-before-playback)

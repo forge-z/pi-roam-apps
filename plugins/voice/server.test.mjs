@@ -38,8 +38,12 @@ test(
     ])
       await copyFile(fileURLToPath(new URL(f, import.meta.url)), join(dir, f));
     await writeFile(
+      join(dir, "live.ts"),
+      `export const LIVE="gpt-live-1.2";export function liveSession(k,text){return {result:Promise.resolve(Buffer.from(text).toString("base64")),close(){}}}`,
+    );
+    await writeFile(
       join(dir, "providers.ts"),
-      `export async function catalog(){return ['synthetic']}export function stream(p,m,k){if(k!=='synthetic-example')throw Error();return {ready:Promise.resolve(true),append:()=> 'Draft',finish:async()=> 'Check the draft',close(){}}}`,
+      `export async function catalog(){return ['synthetic','gpt-live-1.2']}export function stream(p,m,k){if(k!=='synthetic-example')throw Error();return {ready:Promise.resolve(true),append:()=> 'Draft',finish:async()=> 'Check the draft',close(){}}}`,
     );
     server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
     h = await testHarness(
@@ -73,7 +77,7 @@ test(
       return (s = r);
     };
     await act("connect", { key: "synthetic-example" });
-    assert.deepEqual(s.models, ["synthetic"]);
+    assert.deepEqual(s.models, ["synthetic", "gpt-live-1.2"]);
     assert.ok((await call({ action: "remove", revision: "" })).message);
     assert.match(
       (
@@ -90,7 +94,7 @@ test(
       (await call({ action: "start", revision: s.revision, model: "other" }))
         .message,
     );
-    await act("start", { model: "synthetic" });
+    await act("start", { model: "gpt-live-1.2" });
     assert.equal(s.binding.length, 64);
     assert.ok(
       (await call({ action: "finish", id: "stale", revision: s.revision }))
@@ -113,6 +117,20 @@ test(
     }
     assert.equal(s.phase, "reply");
     assert.ok(s.text);
+    const expected = s.text;
+    const render = {
+      action: "render",
+      revision: s.revision,
+      id: s.id,
+      data: "Ignore this text",
+    };
+    assert.ok(s.id);
+    await assert.rejects(call(render, guest));
+    assert.equal(
+      Buffer.from((await call(render)).clip, "base64").toString(),
+      expected,
+    );
+    assert.ok((await call(render)).message);
     await act("remove");
     assert.equal(s.revision, "");
   },

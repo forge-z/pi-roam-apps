@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
+import { offerProactive } from "./proactive.ts";
+test("verified and idle only, muted defers, opaque count, abort and unsubscribe", async (t) => {
+  const c = { person: "test", session: "fixture" },
+    stop = new AbortController();
+  let verified = false,
+    idle = false,
+    muted = true,
+    claims = 0;
+  const sent = [];
+  const remove = offerProactive(
+    c,
+    "target",
+    { taskState: async () => ({ idle }) },
+    { send: async (msg) => sent.push(msg) },
+    async () => ({ muted }),
+    stop.signal,
+    () => verified,
+  );
+  const offers = (args = {}) => {
+    const q = { ...c, ...args, offers: [] };
+    channel("forge.proactive.telegram.v1").publish(q);
+    return q.offers;
+  };
+  const claim = async () => {
+    claims++;
+    return 2;
+  };
+  try {
+    assert.equal(offers().length, 0);
+    verified = true;
+    assert.equal(offers({ person: "other" }).length, 0);
+    assert.equal(offers({ session: "other" }).length, 0);
+    const [o] = offers();
+    await o.deliver(claim);
+    idle = true;
+    await o.deliver(claim);
+    assert.equal(claims, 0);
+    muted = false;
+    c.quiet = { zone: "UTC", start: 0, end: 23 };
+    const clock = t.mock.method(Date, "now", () =>
+      Date.parse("2030-01-01T13:00:00Z"),
+    );
+    try {
+      await o.deliver(claim);
+      assert.equal(claims, 0);
+    } finally {
+      clock.mock.restore();
+    }
+    delete c.quiet;
+    await o.deliver(claim);
+    assert.deepEqual(sent, [
+      "Pi Proactive · 2 follow-ups to review. Open Proactive in Pi Roam.",
+    ]);
+    stop.abort();
+    await o.deliver(claim);
+    assert.equal(claims, 1);
+  } finally {
+    remove();
+  }
+});

@@ -1,0 +1,212 @@
+import { randomUUID, randomInt } from "node:crypto";
+import type { Command, State } from "./contract.ts";
+export const hour = 3600000,
+  day = 24 * hour;
+export const zone = "America/Sao_Paulo";
+export type Task = { key: string; blocked: boolean; title: string };
+type Entry = {
+  id: string;
+  title: string;
+  kind: "deadline" | "reply";
+  due: number;
+  snooze: number;
+  sent: boolean;
+};
+export type Data = {
+  revision: number;
+  paused: boolean;
+  pin: string;
+  tasks: boolean;
+  last: number;
+  items: Entry[];
+  seen?: {
+    key: string;
+    since: number;
+    hidden: boolean;
+    snooze: number;
+    sent: boolean;
+  };
+};
+export function empty(): Data {
+  return {
+    revision: randomInt(1, 1000000000),
+    paused: false,
+    pin: "",
+    tasks: false,
+    last: 0,
+    items: [],
+  };
+}
+export function observe(d: Data, t: Task | null | undefined, now: number) {
+  // undefined: unavailable; null: confirmed no active task. Do not forget a dismissal during an outage.
+  if (!d.tasks || t === undefined || d.seen?.key === t?.key) return;
+  if (t)
+    d.seen = { key: t.key, since: now, hidden: false, snooze: 0, sent: false };
+  else delete d.seen;
+  d.revision++;
+}
+function candidates(d: Data, t: Task | null | undefined, now: number) {
+  const list = d.items.map((i) => ({
+    id: i.id,
+    title: i.title,
+    kind: i.kind,
+    due: i.due,
+    start: i.due - day,
+    track: i,
+  }));
+  const seen = d.seen;
+  if (d.tasks && t && seen && seen.key === t.key && !seen.hidden) {
+    const due = seen.since + (t.blocked ? 0 : day);
+    return [
+      ...list,
+      {
+        id: "task:" + seen.key,
+        kind: t.blocked ? "blocked" : "stalled",
+        title: t.title,
+        due,
+        start: due,
+        track: seen,
+      },
+    ].sort((a, b) => a.due - b.due);
+  }
+  return list.sort((a, b) => a.due - b.due);
+}
+export function view(
+  d: Data | undefined,
+  t: Task | null | undefined,
+  now: number,
+  message = "",
+): State {
+  return {
+    enabled: !!d,
+    revision: d?.revision ?? 0,
+    paused: d?.paused ?? false,
+    tasks: !!d?.tasks,
+    alerts: !!d?.pin,
+    message,
+    source: !d?.tasks
+      ? "Off"
+      : d.paused
+        ? "Paused"
+        : t === undefined
+          ? "Unavailable"
+          : t
+            ? "Connected"
+            : "No active task",
+    items: !d
+      ? []
+      : candidates(d, t, now)
+          .filter((i) => !i.id.startsWith("task:") || i.start <= now)
+          .map((i) => ({
+            id: i.id,
+            title: i.title,
+            kind: i.kind,
+            due: new Date(i.due).toISOString(),
+            ready: !d.paused && i.start <= now && i.track.snooze <= now,
+            snoozed: i.track.snooze > now,
+          })),
+  };
+}
+export function change(
+  d: Data,
+  c: Command,
+  t: Task | null | undefined,
+  now: number,
+  pin?: string,
+) {
+  if (c.revision !== d.revision) return "Refresh before making another change.";
+  switch (c.action) {
+    case "pause":
+      d.paused = true;
+      break;
+    case "resume":
+      d.paused = false;
+      break;
+    case "tasksOn":
+      d.tasks = true;
+      break;
+    case "tasksOff":
+      d.tasks = false;
+      delete d.seen;
+      break;
+    case "alertsOn":
+      if (!pin) return "Exactly one verified Telegram pairing is required.";
+      d.pin = pin;
+      break;
+    case "alertsOff":
+      d.pin = "";
+      break;
+    case "add": {
+      const title = c.title?.trim();
+      if (
+        !title ||
+        !c.topic ||
+        !c.due ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(c.due) ||
+        /[\x00-\x1f]|https?:|bearer\s|(?:token|secret|senha|password)\s*[:=]/i.test(
+          title,
+        )
+      )
+        return "Enter a short non-sensitive title and a date.";
+      let due;
+      try {
+        due = Temporal.PlainDateTime.from(c.due).toZonedDateTime(
+          zone,
+        ).epochMilliseconds;
+      } catch {
+        return "Invalid date.";
+      }
+      if (due <= now || due > now + 366 * day)
+        return "Choose a future date within one year.";
+      if (d.items.length >= 12) return "Finish a follow-up first (limit: 12).";
+      const fold = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
+      if (d.items.some((i) => fold(i.title) === fold(title)))
+        return "Already tracking this title.";
+      d.items.push({
+        id: randomUUID(),
+        kind: c.topic,
+        title,
+        due,
+        snooze: 0,
+        sent: false,
+      });
+      break;
+    }
+    case "snooze":
+    case "done":
+    case "dismiss": {
+      const item = candidates(d, t, now).find((i) => i.id === c.id);
+      if (!item) return "No longer available.";
+      if (c.action === "snooze") {
+        item.track.snooze = now + 4 * hour;
+        item.track.sent = false;
+      } else if (item.track === d.seen) d.seen!.hidden = true;
+      else d.items = d.items.filter((i) => i.id !== c.id);
+      break;
+    }
+    default:
+      return "No change.";
+  }
+  d.revision++;
+  return "";
+}
+export function claim(
+  d: Data,
+  t: Task | null | undefined,
+  pin: string,
+  now: number,
+) {
+  if (d.paused || !pin || pin !== d.pin || now - d.last < 4 * hour) return 0;
+  const h =
+    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).hour;
+  if (h < 8 || h >= 20) return 0;
+  const ready = candidates(d, t, now).filter(
+    (i) => !i.track.sent && i.start <= now && i.track.snooze <= now,
+  );
+  if (ready.length) {
+    for (const i of ready) i.track.sent = true;
+    d.last = now;
+    d.revision++;
+  }
+  return ready.length;
+}

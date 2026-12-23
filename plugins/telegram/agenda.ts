@@ -1,3 +1,4 @@
+import { offerProactive } from "./proactive.ts";
 import { taskTick } from "./tasks.ts";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
@@ -120,6 +121,15 @@ export async function reminders(
     signal,
   );
   alerts.subscribe(offer);
+  const stopProactive = offerProactive(
+    c,
+    target,
+    pi,
+    api,
+    read,
+    signal,
+    verified,
+  );
   bindings.subscribe(bind);
   try {
     while (!signal.aborted) {
@@ -133,6 +143,7 @@ export async function reminders(
     }
   } finally {
     alerts.unsubscribe(offer);
+    stopProactive();
     bindings.unsubscribe(bind);
   }
 }

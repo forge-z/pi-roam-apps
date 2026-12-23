@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -117,6 +118,17 @@ test(
       guest = await person(server, { name: "Guest" }, ctx);
     const client = async (who, fn) =>
       (await server.client(who, ctx)).root(fn, ctx);
+    const query = { offers: [] };
+    channel("forge.tasks.attention.v1").publish(query);
+    assert.equal(query.offers.length, 1);
+    const attention = await server.host.root(
+      (root) => query.offers[0](h.session, root),
+      ctx,
+      { principal: { kind: "person", person: admin.person, name: "Test" } },
+    );
+    assert.equal(attention.title, start.goal);
+    assert.equal(attention.blocked, false);
+    assert.equal(attention.note, undefined);
     const id = await client(admin, async (root) => {
       const rows = await root.get(ThingsList, {
         workspace: h.workspace,

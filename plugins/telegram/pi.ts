@@ -10,9 +10,11 @@ import {
   type PersonId,
   type SessionId,
   callerKeyOf,
+  NO_THING,
+  ShareList,
   until,
 } from "@earendil-works/pi-roam/v1";
-import { SessionAccess } from "@earendil-works/pi-roam/v1/server";
+import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import {
   SessionControl,
   SessionHere,
@@ -52,7 +54,39 @@ export function adapter(
       return fn(root, main, agent, rights.ticks.includes("configure"));
     }, context);
   }
+  async function privateSession(root: Ctx<PiRoamPrincipal>) {
+    const owner = await (await root.get(Things, {})).owner({}, root);
+    if (owner !== person) throw Error("Owner required");
+    const link = await root.get(SessionAccess, { session, callerKey });
+    const rights = await until(link.answer, (v) => v !== undefined, root);
+    if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
+      throw Error("Access denied");
+    for (const thing of [NO_THING, rights.agentThing]) {
+      const share = await root.get(ShareList, { workspace: session, thing });
+      const { rows } = await until(share.list, (v) => v !== undefined, root);
+      if (
+        !rows.some(
+          (r) =>
+            r.owner && r.party.kind === "person" && r.party.person === owner,
+        ) ||
+        rows.some(({ party }) =>
+          party.kind === "person"
+            ? party.person !== owner
+            : party.kind !== "agent" || party.session !== session,
+        )
+      )
+        throw Error("Private session required");
+    }
+  }
   return {
+    taskState: () =>
+      access(async (root, main) => {
+        await privateSession(root);
+        const info = await (
+          await root.get(SessionControl, { session })
+        ).answer({ conversation: main, entries: 1 }, root);
+        return { main, idle: info.state === "idle" };
+      }),
     models: (pick) =>
       access(async (root, main, agent, configure) => {
         if (!configure || !agent.setModel)
@@ -127,8 +161,9 @@ export function adapter(
         };
       }),
     main: () => access(async (_, main) => main),
-    send: ({ conversation, id, text, tag }) =>
+    send: ({ conversation, id, text, tag, task }) =>
       access(async (root, main) => {
+        if (task) await privateSession(root);
         if (main !== conversation) throw Error("Main changed");
         await (
           await root.get(SessionControl, { session })
@@ -142,7 +177,7 @@ export function adapter(
           root,
         );
       }),
-    inspect: ({ conversation, tag, started }) =>
+    inspect: ({ conversation, tag, started, task }) =>
       access(async (root, main) => {
         if (main !== conversation) return { kind: "skip" as const };
         const answer = await (
@@ -159,6 +194,7 @@ export function adapter(
           return last && last.at >= started
             ? { kind: "skip" as const }
             : { kind: "wait" as const };
+        if (task) await privateSession(root);
         const present = await root.get(SessionHere, { session });
         const list = await until(present.list, (v) => v !== undefined, root);
         return {

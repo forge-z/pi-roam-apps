@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.10.1
+# Pi Telegram 0.11.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.2.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.3.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -55,3 +55,5 @@ Por padrão, só `/menu` aparece no chat privado vinculado. A opção `"menu":"c
 **Model e Thinking** ficam no topo de `/menu`. Escolha um provedor (se houver vários) e o modelo. Thinking mostra os esforços suportados. Um toque altera a conversa principal e o padrão da sessão, inclusive na web. A cobrança pode mudar conforme o provedor. Exige Configure, além de Read e Send. Reabra o seletor se a conversa ou a escolha mudar. `/model` e `/thinking` também funcionam. Os botões não contêm credenciais do provedor.
 
 Avisos opcionais do Pi Exa 0.2.0: habilite por monitor no Exa. O pareamento privado verificado recebe apenas contagens e falhas, respeitando silêncio e horários configurados. Ao trocar de chat ou tópico, reative a opção. Sem novo comando, encaminhamento de artigos ou chamada de modelo.
+
+Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Só **Enable AI task** ativa uma tarefa. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 15 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.

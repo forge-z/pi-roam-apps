@@ -15,6 +15,8 @@ type Row = {
   clock: string;
   zone: string;
   paused: number;
+  remaining?: number | null;
+  target?: string | null;
 };
 export function next(now: number, mode: Repeat, clock: string, zone: string) {
   const start =
@@ -49,6 +51,15 @@ export function openAgenda(file: string) {
     CREATE INDEX IF NOT EXISTS upcoming ON reminders(scope,paused,due);
     CREATE TABLE IF NOT EXISTS history(scope TEXT,id INTEGER,at INTEGER,status TEXT);
     CREATE TABLE IF NOT EXISTS receipts(scope TEXT,request INTEGER,answer TEXT,PRIMARY KEY(scope,request));`);
+  // Keep AI prompts outside legacy reminder scopes, even on downgrade.
+  const taskScope = (scope: string) => "task:" + scope;
+  const columns = db.prepare("PRAGMA table_info(reminders)").all();
+  for (const [name, type] of [
+    ["remaining", "INTEGER"],
+    ["target", "TEXT"],
+  ])
+    if (!columns.some((c) => c.name === name))
+      db.exec("ALTER TABLE reminders ADD COLUMN " + name + " " + type);
   function first(scope: string, now: number) {
     return db
       .prepare(
@@ -57,9 +68,9 @@ export function openAgenda(file: string) {
       .get(scope, now) as Row | undefined;
   }
   function describe(r: Row) {
-    return `#${r.id} · ${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? "Paused" : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
+    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.target ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
   }
-  function command(scope: string, text: string, now: number) {
+  function command(scope: string, text: string, now: number): string {
     const input = text
       .trim()
       .replace(/^\/agenda\b/, "")
@@ -85,11 +96,20 @@ export function openAgenda(file: string) {
       const r = rows.find((item) => item.id === Number(edit[2]));
       if (!r) return "Reminder not found.";
       if (edit[1] === "cancelar") {
-        db.prepare("DELETE FROM reminders WHERE scope=? AND id=?").run(
+        db.prepare("DELETE FROM reminders WHERE scope IN (?,?) AND id=?").run(
           scope,
+          taskScope(scope),
           r.id,
         );
         return `Deleted #${r.id}.`;
+      }
+      if (r.remaining) {
+        if (edit[1] !== "pausar")
+          return "Review and enable this AI task in Tools → Crons.";
+        db.prepare(
+          "UPDATE reminders SET paused=1,target=NULL WHERE scope=? AND id=?",
+        ).run(taskScope(scope), r.id);
+        return "Paused #" + r.id + ".";
       }
       if (r.mode === "em") return "One-time reminders cannot be paused.";
       r.paused = Number(edit[1] === "pausar");
@@ -126,9 +146,9 @@ export function openAgenda(file: string) {
   function rowsFor(scope: string) {
     return db
       .prepare(
-        "SELECT id,body,due,mode,clock,zone,paused FROM reminders WHERE scope=? ORDER BY due",
+        "SELECT id,body,due,mode,clock,zone,paused,remaining,target FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
       )
-      .all(scope) as Row[];
+      .all(scope, taskScope(scope)) as Row[];
   }
   function manage(
     scope: string,
@@ -138,10 +158,15 @@ export function openAgenda(file: string) {
       text?: string;
       when?: string;
       zone?: string;
+      runs?: number;
     },
     now: number,
   ) {
-    const { action, id } = input;
+    const proposed = input.action === "propose";
+    const action = proposed ? "create" : input.action,
+      id = input.id;
+    if (!proposed && input.runs !== undefined)
+      return "Only proposals accept runs.";
     const rows = rowsFor(scope);
     if (action === "list")
       return rows.map(describe).join("\n") || "No reminders.";
@@ -160,8 +185,14 @@ export function openAgenda(file: string) {
     if (action !== "create" && action !== "update")
       return "Unsupported action.";
     if (action === "create" && (id !== undefined || rows.length >= 16))
-      return "Cannot create: omit id and keep at most 16 reminders.";
+      return "Cannot create: omit id and keep at most 16 scheduled items.";
+    if (old?.remaining) return "Delete and propose a replacement for AI tasks.";
     const body = (input.text ?? old?.body ?? "").trim();
+    if (
+      proposed &&
+      /[\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/u.test(body)
+    )
+      return "Remove control characters from the task.";
     if (!body || body.length > 1000) return "Provide 1–1000 characters.";
     let { mode, clock, due, zone, paused } = old ?? {
       mode: "em",
@@ -213,6 +244,30 @@ export function openAgenda(file: string) {
       return "Invalid time or zone.";
     }
     let key = id;
+    if (proposed) {
+      const count = input.runs ?? 1;
+      if (
+        !Number.isSafeInteger(count) ||
+        count < 1 ||
+        count > 30 ||
+        (mode === "em" && count !== 1)
+      )
+        return "Use 1–30 runs (one for a one-time task).";
+      const result = db
+        .prepare(
+          "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
+        )
+        .run(taskScope(scope), body, due, mode, clock, zone, count);
+      return (
+        "Pending AI task #" +
+        result.lastInsertRowid +
+        " · " +
+        stamp(due, zone) +
+        " · " +
+        count +
+        " run(s). Not active. Review and enable in Telegram /menu → Tools → Crons."
+      );
+    }
     if (old)
       db.prepare(
         "UPDATE reminders SET body=?,due=?,mode=?,clock=?,zone=?,paused=? WHERE scope=? AND id=?",
@@ -230,15 +285,43 @@ export function openAgenda(file: string) {
       describe(rowsFor(scope).find((r) => r.id === key)!)
     );
   }
+  function record(scope: string, id: number, now: number, status: string) {
+    const ticket = Number(
+      db
+        .prepare("INSERT INTO history VALUES(?,?,?,?)")
+        .run(scope, id, now, status).lastInsertRowid,
+    );
+    db.prepare(
+      "DELETE FROM history WHERE scope=? AND rowid NOT IN (SELECT rowid FROM history WHERE scope=? ORDER BY rowid DESC LIMIT 50)",
+    ).run(scope, scope);
+    return ticket;
+  }
   function handle(q: any, now = Date.now()) {
     const scope = q.scope;
     if (q.op === "rows") return rowsFor(scope);
     if (q.op === "manage") return manage(scope, q.input, now);
-    if (q.op === "due") return !!first(scope, now);
+    if (q.op === "enableTask") {
+      const r = rowsFor(scope).find((r) => r.id === q.id);
+      if (
+        !r?.remaining ||
+        !r.paused ||
+        !q.target ||
+        JSON.stringify(r) !== q.snapshot
+      )
+        return false;
+      if (r.due <= now && r.mode === "em") return false;
+      const due = r.due > now ? r.due : next(now, r.mode, r.clock, r.zone);
+      return !!db
+        .prepare(
+          "UPDATE reminders SET target=?,paused=0,due=? WHERE scope=? AND id=? AND paused=1",
+        )
+        .run(q.target, due, taskScope(scope), q.id).changes;
+    }
+    if (q.op === "due") return !!first(q.task ? taskScope(scope) : scope, now);
     if (q.op === "finish")
       return db
         .prepare("UPDATE history SET status=? WHERE rowid=? AND scope=?")
-        .run(q.ok ? "sent" : "failed", q.ticket, scope).changes;
+        .run(q.status ?? (q.ok ? "sent" : "failed"), q.ticket, scope).changes;
     db.exec("BEGIN IMMEDIATE");
     try {
       if (q.op === "command") {
@@ -256,6 +339,23 @@ export function openAgenda(file: string) {
         );
         return answer;
       }
+      if (q.op === "claimTask") {
+        const r = first(taskScope(scope), now);
+        if (!r?.remaining || !r.target) return null;
+        const skip = r.target !== q.target || now - r.due > 3600000;
+        if (r.target !== q.target)
+          db.prepare(
+            "UPDATE reminders SET paused=1,target=NULL WHERE id=?",
+          ).run(r.id);
+        else if (r.remaining === 1 || r.mode === "em")
+          db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
+        else
+          db.prepare(
+            "UPDATE reminders SET remaining=remaining-1,due=? WHERE id=?",
+          ).run(next(now, r.mode, r.clock, r.zone), r.id);
+        const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
+        return { ticket, id: r.id, prompt: r.body, skip };
+      }
       if (q.op !== "claim") throw Error("Unknown operation");
       const r = first(scope, now);
       if (!r) return null;
@@ -266,14 +366,7 @@ export function openAgenda(file: string) {
           next(now, r.mode, r.clock, r.zone),
           r.id,
         );
-      const ticket = Number(
-        db
-          .prepare("INSERT INTO history VALUES(?,?,?,?)")
-          .run(scope, r.id, now, "unknown").lastInsertRowid,
-      );
-      db.prepare(
-        "DELETE FROM history WHERE scope=? AND rowid NOT IN (SELECT rowid FROM history WHERE scope=? ORDER BY rowid DESC LIMIT 50)",
-      ).run(scope, scope);
+      const ticket = record(scope, r.id, now, "unknown");
       return { ticket, text: `⏰ Reminder #${r.id}\n${r.body}` };
     } catch (e) {
       db.exec("ROLLBACK");

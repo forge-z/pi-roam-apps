@@ -146,6 +146,7 @@ async function listen(
             api,
             store.read,
             AbortSignal.any([signal, timerStop.signal]),
+            () => ready,
           );
           ready = true;
           console.info("Pi Telegram: bot verified, polling");

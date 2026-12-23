@@ -13,12 +13,14 @@ export type BridgeConfig = Options & {
   token: string;
 };
 export type Request = {
+  task?: true;
   conversation: string;
   id: string;
   tag: string;
   started: number;
 };
 export type Pi = {
+  taskState?(): Promise<{ main: string; idle: boolean }>;
   models?(pick?: Selection): Promise<Catalog | string>;
   main(): Promise<string>;
   send(req: Request & { text: string }): Promise<void>;

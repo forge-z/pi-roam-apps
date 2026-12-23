@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.10.1 — Optional Pi Scheduler 0.2.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.11.0 — Optional Pi Scheduler 0.3.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -59,3 +59,5 @@ The paired private chat shows only `/menu` by default. Optional `"menu":"complet
 **Model and Thinking** are at the top of `/menu`. Select a provider (if more than one), then a model. Thinking lists the supported effort levels. A tap changes the paired main conversation and session default, including on the web; changing provider may change billing. Requires Configure as well as Read and Send. If the main conversation or choice changed, reopen the picker. Typed `/model` and `/thinking` also work. The bot never receives provider credentials in a button.
 
 Optional Pi Exa 0.2.0 alerts: enable per managed monitor in Exa. The verified private pairing receives counts and failure notices only, respecting mute and quiet hours. Changing the chat or topic requires opting in again. No new command, forwarding of articles or model call.
+
+With Scheduler 0.3, **Tools → Crons** also reviews AI proposals. Only **Enable AI task** activates one. Review the prompt, time and count. Each run uses the private session's model and tools, may cost money and sends its matching final reply to this chat even when Pi is open. Pause withdraws approval for future runs. A 15-minute timeout stops waiting, not the run. Never approve secrets or sensitive actions.

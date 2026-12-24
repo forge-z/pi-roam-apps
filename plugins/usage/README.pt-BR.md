@@ -1,6 +1,6 @@
 # Pi Usage
 
-[English](README.md) · 0.1.0 · Pi Roam 1.10.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
+[English](README.md) · 0.1.1 · Pi Roam 1.10.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
 
 Abra o custo para ver barras monocromáticas, horário da leitura e renovações na hora do navegador. A integração depende da estrutura do painel do Pi 1.10 e pode sumir se ela mudar. Só o proprietário acessa a consulta web. Com o Pi Telegram 0.14.0, Status (`/status` ou menu) mostra as cotas disponíveis e renovações em horário de São Paulo. Ao ativar uma fonte, os indicadores também ficam disponíveis nos chats privados verificados do proprietário. O Telegram mantém as mensagens enviadas. Sem novos botões ou ferramentas do agente.
 
@@ -12,3 +12,5 @@ Abra o custo para ver barras monocromáticas, horário da leitura e renovações
 4. Crie `~/.pi-usage/enabled.json` (0600) com `{"codex":true,"claude":true}` apenas para as fontes desejadas. Omita uma fonte ou use false para desativá-la. Apague o arquivo para desativar ambas. Remova o comando do Claude à parte para interromper as gravações; se desejar, apague a leitura salva. Reabra o custo ou atualize o Status. Janelas ausentes, expiradas ou incompatíveis ficam ocultas.
 
 Execute `node --test *.test.mjs` com o pacote Pi correspondente e `tests/usage.test.mjs` a partir da raiz do repositório. Os testes usam dados e executável simulados. Confira as cotas reais em cada cliente autenticado.
+
+**0.1.1** · Uma leitura pendente é descartada se a configuração das fontes for removida durante a consulta. Isso não ativa nenhum dos clientes.

@@ -58,8 +58,18 @@ export function safeStatement(text: string) {
     !/^pi memory/i.test(text)
   );
 }
+export function telegramCommand(input: string) {
+  return /^(?:pi memory: telegram (on|off)|(?:ativar|desativar) mem[óo]ria do telegram)[.!]?$/iu.exec(
+    input.trim(),
+  );
+}
 export function eligible(text: string) {
-  return safeStatement(text) && !extract(text) && !saveRequest(text);
+  return (
+    safeStatement(text) &&
+    !telegramCommand(text) &&
+    !extract(text) &&
+    !saveRequest(text)
+  );
 }
 // Deliberately narrow: a standalone, explicit request, not an inferred decision.
 export function saveRequest(input: string) {
@@ -194,6 +204,12 @@ export async function review(
   const memo = `forge.memory.review.${record.id}`;
   if ((await api.memo(memo, ctx)) !== undefined) return;
   await api.memo(memo, true, ctx);
+  // Consent can change during either memo operation, before provider dispatch.
+  if (
+    withTicks(held.ref, "write")?.data.value !== data ||
+    ctx.abortSignal?.aborted
+  )
+    return;
   const key = await classify(api, setting, text, ctx);
   if (!key) return;
   const next = proposal(notes, author.person, Number(record.id), key, text);

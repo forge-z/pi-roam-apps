@@ -197,3 +197,30 @@ test("blocked tasks lead overdue reviews; tomorrow follows São Paulo date and k
   assert.ok(view(d, task, target).items.every((i) => i.ready));
   assert.equal(d.items[0].due, now + day);
 });
+test("dismiss cannot delete a manual item; done cannot hide Tasks", () => {
+  const d = empty();
+  d.tasks = true;
+  const task = { key: "v1", blocked: true, title: "Example" };
+  observe(d, task, now);
+  change(d, { ...follow, revision: d.revision }, task, now);
+  const before = structuredClone(d);
+  for (const command of [
+    { action: "dismiss", id: d.items[0].id },
+    { action: "done", id: "task:v1" },
+  ]) {
+    assert.ok(change(d, { ...command, revision: d.revision }, task, now));
+    assert.deepEqual(d, before);
+  }
+});
+test("a rejected owner mismatch cannot appear to save a new review", () => {
+  const db = store(":memory:");
+  try {
+    const original = empty();
+    db.put("session", "first", original);
+    assert.throws(() => db.put("session", "other", empty()), /Unavailable/);
+    assert.deepEqual(db.get("session", "first"), original);
+    assert.equal(db.get("session", "other"), undefined);
+  } finally {
+    db.close();
+  }
+});

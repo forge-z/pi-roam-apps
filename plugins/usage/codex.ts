@@ -63,7 +63,7 @@ export function codex(
       }
     });
     send("initialize", 1, {
-      clientInfo: { name: "pi_usage", title: "Pi Usage", version: "0.1.0" },
+      clientInfo: { name: "pi_usage", title: "Pi Usage", version: "0.1.1" },
     });
   });
 }

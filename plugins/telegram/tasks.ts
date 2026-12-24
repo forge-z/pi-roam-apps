@@ -10,13 +10,14 @@ export function taskTick(
   ask: (data: object) => any,
   notify: (text: string) => Promise<void>,
   signal: AbortSignal,
+  verified = () => true,
 ) {
   let running: { request: Request; ticket: number; id: number } | undefined;
   return async (now = Date.now()) => {
-    if (signal.aborted || !pi.taskState) return;
+    if (signal.aborted || !verified() || !pi.taskState) return;
     if (!running && !ask({ op: "due", task: true })) return;
     const state = await pi.taskState();
-    if (signal.aborted) return;
+    if (signal.aborted || !verified()) return;
     const finish = async (status: string, message?: string) => {
       const run = running!;
       running = undefined;
@@ -59,6 +60,7 @@ export function taskTick(
           `No confirmed answer after ${trackingMinutes} minutes. Check Pi Roam.`,
         );
       const result = await pi.inspect(request);
+      if (signal.aborted || !verified()) return;
       if (result.kind === "wait") return;
       if (result.kind !== "reply" || !result.text.trim())
         return finish("unconfirmed", "No matching answer. Check Pi Roam.");

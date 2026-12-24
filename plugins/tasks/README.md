@@ -11,3 +11,5 @@ The coordinating agent uses `forge__tasks__board__plan` to `get`, `start`, `adva
 Version 0.1.1 lets the optional Pi Proactive panel read one session-local task through its owner’s read access. No writes, titles in Telegram, steps or notes are passed by this integration.
 
 Version 0.1.2 adds a separate trusted local read adapter for Pi Goals. It returns the current session checklist without the note under the owner’s read grant. It never starts work by itself.
+
+**0.1.3** · When several local boards make the source ambiguous, Proactive treats Tasks as unavailable rather than clearing a previous dismissal.

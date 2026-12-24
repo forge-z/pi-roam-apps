@@ -54,6 +54,7 @@ export async function act(
 		case "screenshot": {
 			await tab.settle();
 			const clip = ask.ref === undefined ? undefined : browser.clip(await tab.boxOf(ask.ref));
+			if (ask.ref !== undefined && clip === undefined) throw new Refused("that element is not visible");
 			const data = await browser.picture(tab, clip);
 			return { ...answer(browser, tab), image: { type: "image", data, mimeType: "image/jpeg" } };
 		}

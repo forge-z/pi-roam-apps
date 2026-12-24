@@ -199,14 +199,17 @@ export function liveSession(key: string, reply?: string, Socket = WebSocket) {
       if (rendering || phase !== "active" || size < 4800) throw Error();
       phase = "draining";
       clearTimeout(timer);
-      pump = setInterval(feed, 100);
-      timer = setTimeout(() => {
+      // Count PCM frames: a separate 1 s timeout can beat the tenth tick.
+      let remaining = 10;
+      pump = setInterval(() => {
+        feed();
+        if (--remaining) return;
         try {
           end();
         } catch {
           close();
         }
-      }, 1000);
+      }, 100);
       return final.promise;
     },
   };

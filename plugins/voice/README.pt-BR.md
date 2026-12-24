@@ -33,3 +33,5 @@ Somente os adaptadores listados são compatíveis. O agente principal redige a r
 - O plugin guarda em memória até 15 segundos de voz gerada por IA. Exige fala, 600 ms finais de silêncio, transcrição de saída igual ao texto (sem espaços externos) e encerramento confirmado. Divergências, eventos ausentes ou fala tardia bloqueiam a reprodução. Há espera, e até pontuação diferente pode resultar em texto apenas. A conferência da transcrição não verifica o áudio de forma independente. Confira dados importantes no chat. Fechar o painel interrompe a reprodução, mas não desfaz o envio. Uma desconexão pode deixar a cobrança final incerta.
 
 [WebSocket Live](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) · [Delegação ao cliente](https://developers.openai.com/api/docs/guides/live-delegation) · [Controle de reprodução](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live#check-speech-before-playback)
+
+**0.3.1** · A entrada Live termina após dez blocos de silêncio de 100 ms, sem um segundo temporizador concorrente. Isso não confirma a reprodução no aparelho.

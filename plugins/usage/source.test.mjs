@@ -77,3 +77,30 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
   assert.deepEqual(await codex(bin, home, 80), []);
   assert.deepEqual(await codex(join(dir, "absent"), home), []);
 });
+test("removing consent during a pending read discards that result and cache", async (t) => {
+  const { home, dir } = await fixture(t);
+  const config = join(dir, "enabled.json");
+  const enable = () =>
+    writeFile(config, JSON.stringify({ codex: true }), { mode: 0o600 });
+  await enable();
+  const started = Promise.withResolvers(),
+    released = Promise.withResolvers();
+  let calls = 0;
+  const load = source(home, async () => {
+    calls++;
+    started.resolve();
+    await released.promise;
+    return [{ label: "5h", used: calls }];
+  });
+  const pending = load();
+  await started.promise;
+  await rm(config);
+  released.resolve();
+  assert.deepEqual(await pending, []);
+  await enable();
+  assert.equal((await load())[0].rows[0].used, 2);
+  await rm(config);
+  assert.deepEqual(await load(), []);
+  await enable();
+  assert.equal((await load())[0].rows[0].used, 3);
+});

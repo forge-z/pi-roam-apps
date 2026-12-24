@@ -198,7 +198,12 @@ export function change(
     case "done":
     case "dismiss": {
       const item = candidates(d, t, now).find((i) => i.id === c.id);
-      if (!item) return "No longer available.";
+      if (
+        !item ||
+        (c.action === "dismiss" && item.track !== d.seen) ||
+        (c.action === "done" && item.track === d.seen)
+      )
+        return "No longer available.";
       if (c.action === "snooze") {
         if (d.paused || item.start > now || item.track.snooze > now)
           return "Not ready for review.";

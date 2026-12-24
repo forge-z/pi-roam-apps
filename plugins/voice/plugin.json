@@ -1,7 +1,7 @@
 {
   "name": "forge.voice",
   "title": "Pi Voice",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Live transcription and local playback for the current main agent.",
   "requires": ["pi.coding", "pi.transcript", "pi.secrets"]
 }

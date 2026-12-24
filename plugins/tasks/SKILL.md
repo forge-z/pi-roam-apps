@@ -10,3 +10,5 @@ description: Install and check the session checklist on Pi Roam 1.10.0.
 For 0.1.1 verify the optional Proactive read adapter with synthetic tasks. Do not turn on tracking or alerts.
 
 For 0.1.2 also test the read-only Goals integration in the repository checkout. Do not install Goals or start any autonomous work without separate owner approval.
+
+0.1.3 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. When several local boards make the source ambiguous, Proactive treats Tasks as unavailable rather than clearing a previous dismissal.

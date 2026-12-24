@@ -11,12 +11,14 @@ test("Exa count-only alerts require exact active identity and honor mute", async
   };
   const stop = new AbortController(),
     messages = [];
+  let verified = true;
   const timer = reminders(
     c,
     { main: async () => true },
     { send: async (...args) => messages.push(args) },
     async () => ({ muted: true }),
     stop.signal,
+    () => verified,
   );
   const offers = (patch = {}) => {
     const q = { session: c.session, person: c.person, ...patch, offers: [] };
@@ -31,6 +33,11 @@ test("Exa count-only alerts require exact active identity and honor mute", async
     assert.deepEqual(messages, [
       ["Exa · 2 new results. Open Exa → Monitors.", true],
     ]);
+    verified = false;
+    assert.equal(offers().length, 0);
+    await client.send(3, false);
+    assert.equal(messages.length, 1);
+    verified = true;
     stop.abort();
     await client.send(3, false);
     assert.equal(messages.length, 1);

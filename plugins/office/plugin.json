@@ -1,7 +1,7 @@
 {
   "name": "forge.office",
   "title": "Pi Office",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Preview session Office attachments as images or text and create validated copies locally.",
   "requires": ["pi.coding", "pi.transcript", "pi.harness", "pi.environments"]
 }

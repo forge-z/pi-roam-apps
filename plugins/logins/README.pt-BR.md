@@ -17,3 +17,5 @@ O adaptador opcional do servidor permite preencher dados no [Pi Browser](../brow
 Com o Pi Browser 0.4.3, o proprietário pode autorizar separadamente uma conta por origem HTTPS e sessão privada por 30 dias. Todos os agentes dessa sessão podem entrar sem nova confirmação, inclusive pelo Telegram. A página, o destino e os nomes dos campos ficam como metadados no servidor, sem a senha. O site recebe as credenciais; o agente recebe um aviso de envio, não as credenciais. Agentes podem ver e usar a conta conectada. Use **Take control → Revoke agent access** no Browser ou edite/exclua o login salvo para impedir novos envios. Saia do site para encerrar sessões ativas.
 
 O prazo de 30 dias exige Browser 0.4.3 e Logins 0.5 ou posteriores. Autorizações anteriores mantêm o vencimento original. Para renovar, revogue e autorize novamente.
+
+**0.5.1** · O preenchimento manual confere novamente a revisão e o site após ler o segredo. Se o login mudou, atualize as opções e confira o site antes de confirmar.

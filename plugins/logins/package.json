@@ -1,8 +1,10 @@
 {
   "name": "forge-logins",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
+  "exports": { "./contract.ts": "./contract.ts" },
+  "devDependencies": { "@earendil-works/pi-roam": "1.10.0" },
   "peerDependencies": {
     "@earendil-works/pi-roam": "1.10.0"
   },

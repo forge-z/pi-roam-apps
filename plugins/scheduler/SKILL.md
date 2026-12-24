@@ -1,16 +1,14 @@
-# Install Pi Scheduler 0.6.1
+---
+name: install-pi-scheduler
+description: Install the local scheduler for private Telegram reminders and approved AI tasks.
+---
 
-With consent, verify Pi Roam 1.10.0, Node 26.15 and Pi Telegram 0.16.1. Review code and run `node --test *.test.mjs` with the Pi package resolvable. Install only the scheduler folder. Check loaded status. Ask before reloading an active bridge. Check the reminders tool using action list, then `/menu` → Tools → Crons privately; do not send a real reminder without permission. See README for retention and delivery limits.
+# Install Pi Scheduler 0.6.2
 
-For optional AI schedules use Scheduler 0.3 with Telegram 0.11. Explain model/tool access, potential charges and Telegram result delivery. Check that a proposal stays paused until the person reviews and enables it via the inline card or Tools → Crons. Never approve one on their behalf. Ask before any live test.
+With consent, verify Pi Roam 1.10.0, Node 26.15 and Pi Telegram 0.18.1. Review code and run `node --test *.test.mjs` with the Pi package resolvable. Install only the scheduler folder. Check loaded status. Ask before reloading an active bridge. Check the reminders tool using action list, then `/menu` → Tools → Crons privately; do not send a real reminder without permission. See README for retention and delivery limits.
 
-The local maintenance tick is independent of Telegram and carries no data. Do not enable Memory Dream as part of Scheduler installation.
-Pi Telegram 0.11.2 tracks each dispatched AI task for 30 minutes (15 in 0.11.0–0.11.1). This is not a hard execution limit.
+Run `node --test tests/agenda.test.mjs tests/cron*.test.mjs` at the repository root. Verify history, stale edits, inline approvals and private binding checks with synthetic fixtures. Explain model and tool access, possible charges, fresh conversations versus legacy main, retained Pi history, 24-hour report references and Clear report context. Only the owner may activate proposals. A 30-minute tracking timeout does not end an agent run. Check that silent runs count without sending reports and that literal reminders still deliver.
 
-For inline approval, pair Telegram 0.11.4 with Scheduler 0.3.2. Run `node --test tests/cron-approval.test.mjs` at repository root. Never click Activate for the owner.
+The maintenance tick is independent of Telegram and carries no data. Do not enable Dream, grant memory consent, change schedules or interrupt running tasks or pending approvals. Ask before live tests or restarting.
 
-Cron continuity: pair Telegram 0.12 and Scheduler 0.4; optional Memory 1.3 requires private local opt-in and personal Telegram pairing. Run `node --test tests/cron*.test.mjs` at repository root. Explain fresh conversations, shared tools, retained Pi history, 24h report references and Clear report context. Existing approvals keep main mode. Never enable schedules or set a pin on behalf of the owner. Ask before live tests or interrupting a running bridge.
-
-For Telegram 0.15 + Scheduler 0.5, run the repository's `tests/agenda.test.mjs` with both plugins. Verify counts, filtered history, time previews and stale-save rejection in isolation. Check Active, Paused, Pending and History in the private menu only with consent. Never activate proposals for the owner. Ask before updating each plugin; avoid interrupting tasks or invalidating open approvals.
-
-Install Telegram 0.16.1 and Scheduler 0.6.1 together. Run the agenda, cron-approval and cron-continuity integration tests. Silence is an agent outcome, not an owner setting. Never rewrite schedules or activate proposals. Check that silent runs count without sending reports and literal reminders still deliver.
+0.6.2 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Choose the first occurrence within 365 days. Details return the full body once. List previews use up to 90 Unicode code points. Verify AI delivery after 50 intervening reminders in a synthetic agenda.

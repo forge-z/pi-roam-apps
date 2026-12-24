@@ -56,6 +56,10 @@ test("Live capture: no spontaneous output or delegated request can become a user
     }
   };
   assert.equal(await a.finish(), "Real words");
+  const tail = s.sent.slice(2, -1);
+  assert.equal(tail.length, 10);
+  for (const event of tail)
+    assert.deepEqual(Buffer.from(event.audio, "base64"), Buffer.alloc(4800));
   assert.ok(s.ended);
   assert.ok(
     s.sent.every((e) =>

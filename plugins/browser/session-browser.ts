@@ -146,6 +146,7 @@ export class SessionBrowser {
 		const tab = [...this.tabs.values()].find((each) => each.target === targetId);
 		if (tab === undefined) throw new Error("the tab closed");
 		await this.#starting.get(tab);
+		if (this.#closed || this.tabs.get(tab.id) !== tab) throw new Error("the tab closed");
 		this.show(tab);
 		return tab;
 	}
@@ -171,7 +172,7 @@ export class SessionBrowser {
 				.catch(() => {})
 				.then(() => {
 					this.#starting.delete(tab);
-					if (popup && this.tabs.has(tab.id)) this.show(tab);
+					if (popup && !this.#closed && this.tabs.has(tab.id)) this.show(tab);
 				}),
 		);
 		this.changed();

@@ -12,3 +12,5 @@ description: Install the owner-only website login panel using Pi Secrets.
 5. Pi Browser 0.4.3 supports separate 30-day grants per private session and site. Never grant access on behalf of an owner. Explain account access, revocation, and the need to sign out separately.
 
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
+
+0.5.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.

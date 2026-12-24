@@ -1,8 +1,10 @@
 {
   "name": "forge-memory",
   "type": "module",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
+  "exports": { "./contract.ts": "./contract.ts" },
+  "devDependencies": { "@earendil-works/pi-roam": "1.10.0" },
   "peerDependencies": {
     "@earendil-works/pi-roam": "1.10.0"
   },

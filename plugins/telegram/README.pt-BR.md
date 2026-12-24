@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.18.0
+# Pi Telegram 0.18.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.6.1 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.6.2 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -24,7 +24,7 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 
 - Quem controla a conta Telegram vinculada pode interagir com as ferramentas da sessão. A mensagem é identificada como entrada do plugin. O Pi verifica se a pessoa configurada pode ler e enviar. Não há login adicional pelo Telegram. Bots não usam criptografia de ponta a ponta.
 - O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
-- Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovações. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
+- Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovação de permissões do agente. O dono pode ativar propostas de Crons com IA pelos botões próprios. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
 
 ## Digitando e reações
@@ -58,7 +58,7 @@ Por padrão, só `/menu` aparece no chat privado vinculado. A opção `"menu":"c
 
 Avisos opcionais do Pi Exa 0.2.0: habilite por monitor no Exa. O pareamento privado verificado recebe apenas contagens e falhas, respeitando silêncio e horários configurados. Ao trocar de chat ou tópico, reative a opção. Sem novo comando, encaminhamento de artigos ou chamada de modelo.
 
-Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Toque em **Ativar** na proposta ou use **Enable AI task** no menu. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 30 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.
+Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Toque em **Ativar** na proposta ou use **Enable AI task** no menu. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente, salvo em caso de silêncio, a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 30 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.
 
 A versão 0.11.3 aceita alertas opcionais do Pi Proactive apenas com a contagem. O dono autoriza o vínculo verificado no painel Proactive. Sem novos comandos. Em silêncio ou com a sessão ocupada, os avisos ainda não registrados ficam para depois.
 
@@ -87,7 +87,7 @@ Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quanti
 
 **Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.
 
-## Entrega decidida pelo agente · Telegram 0.16.1 + Scheduler 0.6.1
+## Entrega decidida pelo agente · Telegram 0.18.1 + Scheduler 0.6.2
 
 A cada execução de um Cron com IA, o agente decide se há algo a comunicar. Não é preciso marcar uma opção ou recriar tarefas existentes. Descreva na tarefa o que merece atenção. Relatórios solicitados e informações relevantes devem ser entregues. As colunas antigas de entrega são ignoradas. Lembretes comuns e `/quiet` não mudam.
 
@@ -104,3 +104,5 @@ Com um único vínculo privado verificado, **Telegram: completion or blocker onl
 Use **Responder** no Telegram em uma sessão privada do dono. O agente principal recebe o texto ou a legenda de referência como contexto não confiável, separado da nova mensagem. Se houver seleção, só o trecho correspondente à posição UTF-16 informada pelo Telegram é repassado. Aceita apenas a mensagem diretamente citada, do próprio usuário ou bot, no mesmo chat privado e tópico, desde o vínculo. Não busca o histórico, não baixa mídias citadas nem inclui encaminhamentos, conteúdo protegido ou citações encadeadas. Se a referência não puder ser verificada, o agente pode pedir esclarecimentos. O trecho pode entrar no histórico do Pi e chegar ao modelo. Respostas com citação não entram em lotes nem recebem a marca de processamento automático do Pi Memory. Só a mensagem nova pode acionar comandos da ponte. O bot continua respondendo sem citar a mensagem de origem.
 
 Relatórios de Crons com IA chegam diretamente com a resposta. Avisos de falha, tempo esgotado ou execução ignorada mantêm o número da tarefa. O silêncio e o contexto de relatórios confirmados continuam funcionando.
+
+**0.18.1** · Sem vínculo verificado, o bot não reserva lembretes, não inicia tarefas agendadas e não envia alertas do Exa.

@@ -31,6 +31,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Account, Logins, metadata, type Item } from "./contract.ts";
+import { fillCurrent } from "./fill.ts";
 import { loginsPlugin as plugin } from "./plugin.ts";
 
 const Rows = plugin.table("logins", {
@@ -257,14 +258,9 @@ export default defineFacet((host) => {
           thing = seed.value;
         const { origin, id, revision } = choice;
         if (!thing || !origin.startsWith("https://")) return false;
-        const token = await index.matching(
-          { person, origin, id, revision },
-          ctx,
-        );
-        if (!token) return false;
-        return withSecret(
-          vault,
-          { thing, token },
+        return fillCurrent(
+          () => index.matching({ person, origin, id, revision }, ctx),
+          (token, deliver) => withSecret(vault, { thing, token }, deliver, ctx),
           async (bytes) => {
             const item = JSON.parse(new TextDecoder().decode(bytes));
             if (
@@ -276,7 +272,6 @@ export default defineFacet((host) => {
             ctx.abortSignal?.throwIfAborted();
             return apply(item.username, item.password);
           },
-          ctx,
         );
       },
     };

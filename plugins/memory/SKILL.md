@@ -30,3 +30,5 @@ Memory 1.5: Dream shows live guided suggestions only in opted-in books. Explain 
 Memory 1.5.1: verify the English Notes, Dream, Telegram and Settings sections on mobile and desktop. Dream is per notebook, not a bot account switch. Telegram management requires owner access. Data controls and advanced settings are collapsed. Never change consent just to test the interface.
 
 Memory 1.6: verify repeated personal episodes, distinct manual keys, escaped context limits and opposite-state/time-unit Dream hints with synthetic fixtures. No migration, permission changes or review activation required. Never resolve a possible conflict on behalf of the owner.
+
+1.6.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.

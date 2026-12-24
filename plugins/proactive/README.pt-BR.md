@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.2.0 · Pi Roam 1.10.0
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.2.1 · Pi Roam 1.10.0
 
 Abra **Proactive** na barra da sessão ou use **Open Proactive**. Só o dono, em sessão privada, pode selecionar **Enable for this session**. As duas conexões opcionais em **Sources & alerts** vêm desligadas. Não lê conversas nem caixa de entrada, não aciona IA, não fornece ferramenta ao agente, não cria rascunhos e não realiza ações externas por conta própria.
 
@@ -12,3 +12,5 @@ Abra **Proactive** na barra da sessão ou use **Open Proactive**. Só o dono, em
 Configurações, títulos manuais, horários, identificação opaca do vínculo e versão observada ficam em SQLite local, sem criptografia, em pasta privada. O objetivo da tarefa não é salvo ali. Não inclua segredos. A limpeza não apaga backups ou mensagens enviadas. Plugins locais confiáveis usam canais internos. Trate títulos como dados. Interface e verificações de privacidade adaptadas do Pi Browser (licenças MIT incluídas). Referência: [OpenBot](https://github.com/openbot-hub/openbot/blob/main/docs/architecture/agents.md#personal-follow-ups).
 
 Com alertas ativos, ao criar uma pendência manual com revisão antecipada, você pode pedir **um único aviso extra se o prazo vencer**, só com a contagem. Vem desligado, inclusive nos registros existentes. Se a primeira verificação atrasar, os dois avisos viram um. Valem os mesmos horários, agrupamento e limites. **Cancel overdue alert**, concluir o item ou desligar os alertas cancela o aviso extra ainda não registrado para envio. Adiar muda a revisão, não o prazo.
+
+**0.2.1** · Done vale para acompanhamentos manuais e Dismiss para avisos do Tasks. Uma gravação recusada não confirma a alteração.

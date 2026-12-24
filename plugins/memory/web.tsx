@@ -1,6 +1,7 @@
+import { DreamPanel } from "./dream-panel.tsx";
 import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useMe, useAction } from "@earendil-works/pi-roam/v1/web";
 import { exportNotes } from "./transfer.ts";
 import { history, manualKey, recall, type Note } from "./core.ts";
@@ -84,8 +85,11 @@ function Notebook({ held, workspace }: Props) {
       go(0);
     }
   }
-  const pairs = audit(data),
-    aged = stale(data);
+  const pairs = useMemo(
+      () => (held.data.dream ? [] : audit(data)),
+      [data, held.data.dream],
+    ),
+    aged = held.data.dream ? [] : stale(data);
   const review = held.can.review;
   const control = useAction(review);
   const last: Report | undefined = held.data.dream
@@ -114,7 +118,7 @@ function Notebook({ held, workspace }: Props) {
       <style>{`.pm1 button,.pm1 input,.pm1 textarea{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:7px;padding:6px 10px;max-width:100%;box-sizing:border-box}.pm1 button,.pm1 summary{cursor:pointer}.pm1 button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.pm1 button:disabled{opacity:.45}.pm1 details,.pm1 article{border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent);padding:12px 0}.pm1 small{opacity:.75}.pm1 p{margin:8px 0}.pm1 button{margin:3px}.pm1 textarea{width:100%}`}</style>
       <div className="pm1">
         <small>
-          PI MEMORY · 1.4 · {notes.length}/100 ·{" "}
+          PI MEMORY · 1.5 · {notes.length}/100 ·{" "}
           {write ? l("Editor", "Editor") : l("Read only", "Somente leitura")}
         </small>
         <h2>{l("Notebook", "Caderno")}</h2>
@@ -179,106 +183,106 @@ function Notebook({ held, workspace }: Props) {
             <code>Pi Memory: IA off</code>
           </p>
         </details>
-        <details>
-          <summary>Dream · {last ? "On" : "Off"}</summary>
-          <p>
-            Review manual notes locally at 03:00 (São Paulo) with Pi Scheduler
-            0.3.1+. No model, transcript access or automatic edits. Readers see
-            counts only in this report.
-          </p>
-          {last && (
-            <>
-              <small>Last review · {new Date(last.at).toLocaleString()}</small>
-              <p>
-                {last.notes} notes · {last.duplicates} duplicate pairs ·{" "}
-                {last.conflicts} possible conflicts · {last.similar} similar
-                pairs · {last.aged} aged 90+ days
-              </p>
-              <small>
-                Open Review below for current candidates. Counts can change
-                after edits.
-              </small>
-              <br />
-            </>
-          )}
-          {review &&
-            (last ? (
-              <>
-                <button onClick={() => run("run")}>Review now</button>
-                <button onClick={() => run("disable")}>
-                  Turn off & clear report
-                </button>
-              </>
-            ) : (
-              <button onClick={() => run("enable")}>Enable & review</button>
-            ))}
-        </details>
-        <details>
-          <summary>
-            {l("Review", "Revisão")} · {pairs.length} {l("pairs", "pares")} ·{" "}
-            {aged.length} ≥ 90d
-          </summary>
-          {pairs.slice(0, 20).map((p) => {
-            const a = get(p.keep)!,
-              b = get(p.drop)!;
-            return (
-              <details
-                key={JSON.stringify([a.key, a.revision, b.key, b.revision])}
-              >
-                <summary>
-                  {a.key} ↔ {b.key} · {p.reason}
-                </summary>
-                <p>
-                  <b>{a.key}</b> · {a.text}
-                </p>
-                <p>
-                  <b>{b.key}</b> · {b.text}
-                </p>
-                {write && a.text === b.text && (
-                  <button
-                    onClick={async () => {
-                      if (
-                        !confirm(
-                          "Keep " +
-                            a.key +
-                            " and permanently remove " +
-                            b.key +
-                            " and its history? The kept text will be: " +
-                            a.text,
+        <DreamPanel
+          data={data}
+          last={last}
+          l={l}
+          run={person && review ? run : undefined}
+          onEdit={person && write && review ? edit : undefined}
+          apply={
+            person && write && review
+              ? async ({ keep, drop, text }) => {
+                  const r = await action.run((ctx) =>
+                    write.merge(
+                      {
+                        keep: keep.key,
+                        drop: drop.key,
+                        keepRevision: keep.revision,
+                        dropRevision: drop.revision,
+                        text,
+                        revision: crypto.randomUUID(),
+                        date: new Date().toISOString(),
+                      },
+                      ctx,
+                    ),
+                  );
+                  const s = r.kind === "done" ? r.value : "failed";
+                  report(s);
+                  return s;
+                }
+              : undefined
+          }
+        />
+        {!last && (
+          <details>
+            <summary>
+              {l("Review", "Revisão")} · {pairs.length} {l("pairs", "pares")} ·{" "}
+              {aged.length} ≥ 90d
+            </summary>
+            {pairs.slice(0, 20).map((p) => {
+              const a = get(p.keep)!,
+                b = get(p.drop)!;
+              return (
+                <details
+                  key={JSON.stringify([a.key, a.revision, b.key, b.revision])}
+                >
+                  <summary>
+                    {a.key} ↔ {b.key} · {p.reason}
+                  </summary>
+                  <p>
+                    <b>{a.key}</b> · {a.text}
+                  </p>
+                  <p>
+                    <b>{b.key}</b> · {b.text}
+                  </p>
+                  {write && a.text === b.text && (
+                    <button
+                      onClick={async () => {
+                        if (
+                          !confirm(
+                            "Keep " +
+                              a.key +
+                              " and permanently remove " +
+                              b.key +
+                              " and its history? The kept text will be: " +
+                              a.text,
+                          )
                         )
-                      )
-                        return;
-                      const result = await action.run((ctx) =>
-                        write.merge(
-                          {
-                            keep: a.key,
-                            drop: b.key,
-                            keepRevision: a.revision,
-                            dropRevision: b.revision,
-                            text: a.text,
-                            revision: crypto.randomUUID(),
-                            date: new Date().toISOString(),
-                          },
-                          ctx,
-                        ),
-                      );
-                      report(
-                        result.kind === "done" ? result.value : "Merge failed",
-                      );
-                    }}
-                  >
-                    Keep {a.key} only
-                  </button>
-                )}
-              </details>
-            );
-          })}
-          {aged.map((a) => (
-            <p key={a.key}>
-              {a.key} · {a.days}d
-            </p>
-          ))}
-        </details>
+                          return;
+                        const result = await action.run((ctx) =>
+                          write.merge(
+                            {
+                              keep: a.key,
+                              drop: b.key,
+                              keepRevision: a.revision,
+                              dropRevision: b.revision,
+                              text: a.text,
+                              revision: crypto.randomUUID(),
+                              date: new Date().toISOString(),
+                            },
+                            ctx,
+                          ),
+                        );
+                        report(
+                          result.kind === "done"
+                            ? result.value
+                            : "Merge failed",
+                        );
+                      }}
+                    >
+                      Keep {a.key} only
+                    </button>
+                  )}
+                </details>
+              );
+            })}
+            {aged.map((a) => (
+              <p key={a.key}>
+                {a.key} · {a.days}d
+              </p>
+            ))}
+          </details>
+        )}
         <details>
           <summary>
             JSON · {l("manual notes only", "somente notas manuais")}

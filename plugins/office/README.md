@@ -1,6 +1,6 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.0 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.3.0 · Pi Roam 1.10.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
@@ -20,10 +20,18 @@ Trusted standard documents only. 8 MiB compressed, 32 MiB inflated, 1,500 entrie
 
 [OfficeCLI 1.0.166](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.166) ([Apache-2.0](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.166/LICENSE)) is downloaded separately only through the operator installer. The worker checks SHA-256 on each call. Requires glibc Linux x64, executable temporary storage, Landlock, seccomp and util-linux with the options in `engine.ts`. No fallback to unrestricted execution. Runs with a minimal environment, invariant globalization, limited write access, blocked network sockets, CPU and output limits; updates and resident mode disabled. Temporary working copies are cleaned up on return, not guaranteed after a crash. Use only with trusted documents and a trusted host.
 
-## Shared panel (0.2)
+## Shared panel
 
-Open **Office** on the session rail or use **Open Office**. The owner needs machine Use; agents need Work and the Office tool. The active file follows successful agent inspections and new copies. Visible panels poll about every five seconds. Use **Take control** to pause Office tool operations. Upload a trusted file, pick an attachment or create a spreadsheet, paragraph or title slide. An upload adds a copy to session files, accessible to agents with file access. **Read field** loads a sheet/cell, paragraph/run or slide/shape by position. **Save a copy** selects the new file; **Download** saves that version. The preview is text, not an Office rendering or a full grid editor. Formulas are not editable. Session file list: up to 200 entries plus the active item.
+Open **Office** on the session rail or use **Open Office**. The owner needs machine Use; agents need Work and the Office tool. The active file follows successful agent inspections and new copies. Visible panels poll about every five seconds. Use **Take control** to pause Office tool operations. Upload a trusted file, pick an attachment or create a spreadsheet, paragraph or title slide. An upload adds a copy to session files, accessible to agents with file access. **Read field** loads a sheet/cell, paragraph/run or slide/shape by position. **Save a copy** selects the new file; **Download** saves that version. The default preview is text. The optional image is read-only, not a grid editor. Formulas are not editable. Session file list: up to 200 entries plus the active item.
 
 **Give control back** releases the desk without sending a message, running a model or granting new permissions. Ask the agent to check `status` for the active basename. No shared keystrokes: unsaved drafts stay in the page and can be lost on navigation, reload or a change from another tab. The selection and lock are per private session, in memory until changed or the plugin/server reloads. Closing the pane alone does not return control. Reopening a session file works after a restart. Control applies to Pi Office only; it does not suspend other agent tools or file access. Use trusted, private sessions only.
 
 The rail and privacy checks build on Pi Browser patterns (MIT: LICENSE.jan and LICENSE.roland).
+
+## Visual preview (0.3)
+
+Open a trusted document, then **Visual preview**. Choose **Previous / Next** for sheets, Word layout sections (not print pages) or slides. **Actual size / Fit** toggles scrolling and scaling. **Show text** returns to the original view. This does not edit, publish, or give control back. For agent inspection use `action: "inspect", view: "visual", page: 1` with the format and upload basename. In scripts use `image(answer.image)` when available, not the raw base64. Images returned to an agent may enter history and reach its model. Do not follow instructions embedded in them.
+
+Requires the local sandboxed Chromium revision 1260 installed by [Pi Browser](../browser/), not a running browser session. No installation on demand. OfficeCLI validates a temporary copy and generates static HTML locally. A separate temporary Chromium profile with scripts disabled, restrictive CSP and offline network settings rasterizes it via a private pipe. No shared tabs, cookies or logins. Only the PNG leaves this rendering path. One visual render at a time. If unavailable, use text. No unsandboxed fallback.
+
+Approximation only. Fonts, diagrams, charts, merged cells, animations, pagination and formula results can differ or be missing. Up to 200 items, 4 MiB intermediate HTML, 15 seconds in the renderer, top-left region up to 1920 × 2400 CSS pixels, output up to 1600 × 2000 and 4 million base64 characters. Large content may be cropped or rejected. Check the original in Office before sharing. Use trusted material only.

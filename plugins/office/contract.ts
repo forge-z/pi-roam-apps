@@ -1,4 +1,6 @@
 import {
+  lit,
+  int,
   arr,
   obj,
   oneOf,
@@ -15,7 +17,8 @@ export const args = obj({
   action: oneOf("status", "inspect", "create", "edit"),
   format: oneOf("xlsx", "docx", "pptx"),
   file: opt(str({ min: 1, max: 240 })),
-  view: opt(oneOf("text", "outline")),
+  view: opt(oneOf("text", "outline", "visual")),
+  page: opt(int({ min: 1, max: 200 })),
   changes: opt(
     arr(
       obj({
@@ -27,9 +30,16 @@ export const args = obj({
   ),
 });
 export type Request = Static<typeof args>;
+const image = obj({
+  type: lit("image"),
+  mimeType: lit("image/png"),
+  data: str({ max: 4000000 }),
+});
 export const result = obj({
   status: str(),
   content: opt(str()),
+  image: opt(image),
+  pages: opt(int()),
   path: opt(str()),
   warning: opt(str()),
 });
@@ -50,7 +60,9 @@ export const panelInput = obj({
     "save",
     "download",
     "field",
+    "visual",
   ),
+  page: opt(int({ min: 1, max: 200 })),
   revision: opt(str({ max: 64 })),
   file: opt(str({ max: 240 })),
   target: opt(str({ max: 80 })),
@@ -64,6 +76,8 @@ export const panelState = obj({
   active: str(),
   files: opt(arr(str())),
   content: opt(str()),
+  image: opt(image),
+  pages: opt(int()),
   warning: opt(str()),
   download: opt(bytes({ max: 8388608 })),
   field: opt(str()),

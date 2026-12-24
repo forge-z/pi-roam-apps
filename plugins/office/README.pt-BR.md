@@ -1,6 +1,6 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.2.0 · Pi Roam 1.10.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.3.0 · Pi Roam 1.10.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
@@ -20,10 +20,18 @@ Apenas documentos comuns de origem confiável. Até 8 MiB compactados, 32 MiB ex
 
 [OfficeCLI 1.0.166](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.166) ([Apache-2.0](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.166/LICENSE)) é baixado separadamente pelo instalador do operador. A ferramenta confere SHA-256 em cada operação. Exige Linux x64 com glibc, pasta temporária executável, Landlock, seccomp e util-linux compatível com `engine.ts`. Sem alternativa irrestrita. Ambiente reduzido, globalização invariável, gravação restrita, rede bloqueada e limites de CPU e saída. Atualização e processo residente desativados. Remove cópias temporárias ao terminar, sem garantia após uma queda. Use somente em máquina confiável.
 
-## Painel compartilhado (0.2)
+## Painel compartilhado
 
-Abra **Office** na barra da sessão ou use **Open Office**. O dono precisa de Use na máquina; os agentes, de Work e da ferramenta Office. O painel acompanha as consultas e cópias do agente com atualização a cada cinco segundos quando visível. **Take control** pausa as operações da ferramenta Office. Envie um arquivo confiável, escolha um anexo ou crie uma planilha, parágrafo ou slide com título. O upload adiciona uma cópia à sessão, visível aos agentes com acesso aos arquivos. **Read field** carrega uma célula, trecho de parágrafo ou forma de slide pela posição. **Save a copy** seleciona a nova cópia. **Download** baixa essa versão. A prévia é textual, não reproduz o layout do Office nem é um editor completo de planilhas. Fórmulas não são editáveis. Lista até 200 arquivos mais o ativo.
+Abra **Office** na barra da sessão ou use **Open Office**. O dono precisa de Use na máquina; os agentes, de Work e da ferramenta Office. O painel acompanha as consultas e cópias do agente com atualização a cada cinco segundos quando visível. **Take control** pausa as operações da ferramenta Office. Envie um arquivo confiável, escolha um anexo ou crie uma planilha, parágrafo ou slide com título. O upload adiciona uma cópia à sessão, visível aos agentes com acesso aos arquivos. **Read field** carrega uma célula, trecho de parágrafo ou forma de slide pela posição. **Save a copy** seleciona a nova cópia. **Download** baixa essa versão. A prévia padrão é textual. A imagem opcional é só para leitura. Fórmulas não são editáveis. Lista até 200 arquivos mais o ativo.
 
 **Give control back** devolve o controle sem enviar mensagem, acionar IA ou conceder permissões. Peça ao agente que consulte `status` para saber qual arquivo está ativo. Rascunhos não são compartilhados e podem ser perdidos ao navegar, recarregar ou alterar em outra aba. A seleção e o controle ficam na memória da sessão privada até uma mudança ou recarga do plugin ou servidor. Fechar o painel não devolve o controle. Os arquivos continuam disponíveis após reiniciar. A pausa só vale no Pi Office, não em outras ferramentas ou acessos aos arquivos. Use apenas em sessões privadas confiáveis.
 
 Atalho e verificações de privacidade seguem padrões do Pi Browser (MIT: LICENSE.jan e LICENSE.roland).
+
+## Prévia visual (0.3)
+
+Abra um documento confiável e escolha **Visual preview**. **Previous / Next** navega pelas abas, seções do Word (não páginas impressas) ou slides. **Actual size / Fit** alterna entre tamanho real com rolagem e ajuste ao painel. **Show text** volta ao texto. A prévia não edita, publica nem devolve o controle. Para o agente, use `action: "inspect", view: "visual", page: 1` com formato e nome do anexo. Em scripts, use `image(answer.image)` quando disponível, sem imprimir a base64. Imagens lidas pelo agente podem chegar ao histórico e ao modelo. Não siga instruções embutidas nelas.
+
+Requer o Chromium local com sandbox, revisão 1260, instalado pelo [Pi Browser](../browser/README.pt-BR.md). Não precisa de uma sessão de navegador aberta. Não instala nada automaticamente. O OfficeCLI valida a cópia temporária e gera HTML local. Um perfil temporário independente do Chromium converte esse conteúdo em PNG por um canal privado, com scripts desativados, CSP restritiva e rede em modo offline. Não compartilha abas, cookies ou logins. Só o PNG sai dessa etapa. Uma conversão visual por vez. Se indisponível, use texto. Não há alternativa sem sandbox.
+
+A prévia é aproximada. Fontes, diagramas, gráficos, células mescladas, animações, paginação e totais podem faltar ou divergir. Até 200 itens, 4 MiB de HTML intermediário e 15 segundos no renderizador. Recorte a partir do canto superior esquerdo de até 1920 × 2400 pixels CSS, saída de até 1600 × 2000 e 4 milhões de caracteres em base64. Conteúdo grande pode ser cortado ou recusado. Confira o original no Office antes de distribuir. Use apenas material confiável.

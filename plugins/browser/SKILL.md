@@ -11,3 +11,5 @@ description: Check prerequisites and install the native shared browser in Pi Roa
 4. Keep Logins disabled unless explicitly authorized. Review and install `forge.logins` 0.5 separately. Validate opt-in on a trusted synthetic HTTPS form, including wrong-origin refusal, manual submit, protected-form refusal and same-tab handback after a safe GET with form history cleared. With permission run `node check-login.mjs` for a sandboxed synthetic form. Never grant access on the owner’s behalf. Explain the 30-day scope, revocation and existing session cookies. Never ask for real credentials.
 
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
+
+Browser 0.5: with synthetic data, check Phone/Tablet/Desktop, zoom, local panning without page input, Interact and Fit. Pan is not Take control. Check that Refresh logins only requests options and that expiry never repeats fill, grant or submission. Test with synthetic forms only. Distinguish simulated mobile checks from a real device. Do not reload a browser with active tabs or human control without coordinating first.

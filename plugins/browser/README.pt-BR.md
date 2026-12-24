@@ -33,3 +33,9 @@ Peça ao agente para abrir a página autorizada e usar `login` com a origem HTTP
 Base: [Jan Bureš](https://github.com/jan-bures/pi-roam-plugins/tree/main/browser) (MIT, LICENSE). Verificações de privacidade adaptadas de [Roland Kákonyi](https://github.com/rolandkakonyi/pi-roam-browser) (MIT, LICENSE.roland).
 
 O prazo de 30 dias exige Browser 0.4.3 e Logins 0.5 ou posteriores. Autorizações anteriores mantêm o vencimento original. Para renovar, revogue e autorize novamente.
+
+## Controles no celular · 0.5
+
+Em telas estreitas, escolha **Phone**, **Tablet** ou **Desktop** para mudar o tamanho da página compartilhada. **+ / −** amplia apenas a sua visualização até 3×. Ao ampliar, arraste a imagem sem clicar no site. Toque em **Interact** para clicar ou rolar no site, **Pan** para mover a imagem de novo ou no número do zoom para ajustar à tela. Teclado e seletor de elementos também saem do modo Pan. Trocar de aba, endereço ou tamanho da página redefine o zoom. Pan não bloqueia o agente: use **Take control** antes de digitar dados sensíveis.
+
+Com a conexão opcional ao Logins e controle manual em página HTTPS correspondente, **Refresh logins** consulta novamente as opções sem recarregar o site. As opções temporárias de preenchimento e autorização expiram no painel em cerca de 40 segundos. Atualizar não preenche, não envia o formulário, não renova a autorização nem repete o login. Confira o site e o formulário antes de confirmar cada ação. Trocar de aba limpa o endereço ainda não enviado.

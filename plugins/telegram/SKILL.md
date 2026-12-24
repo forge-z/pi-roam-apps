@@ -23,3 +23,5 @@ AI task tracking ends after 30 minutes without stopping the agent. Ordinary Tele
 Version 0.11.3 adds a best-effort 👀 receipt. Set `"receipts":false` to opt out. Test with synthetic updates before any authorized live reload.
 
 For inline approval, pair Telegram 0.11.4 with Scheduler 0.3.2. Run `node --test tests/cron-approval.test.mjs` at repository root. Never click Activate for the owner.
+
+0.11.5: configure the optional account-specific memory default only with explicit consent as described in README. Keep all identifiers private. Verify explicit false wins. Never grant notebook pairing on behalf of the person.

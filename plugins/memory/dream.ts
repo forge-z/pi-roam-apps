@@ -11,7 +11,7 @@ export type Report = {
   aged: number;
 };
 export function summarize(data: string, now: number): Report {
-  const pairs = audit(data);
+  const pairs = audit(data, true);
   return {
     at: now,
     notes: parse(data).filter((n) => manualKey(n.key)).length,

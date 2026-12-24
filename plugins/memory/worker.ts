@@ -102,7 +102,7 @@ export default defineFacet((_, self) => {
       defineTool({
         name: "audit",
         description:
-          "List manual notes aged 90+ days and possible duplicate or conflicting manual notes. Includes lastDream as JSON counts when enabled in the notebook by a human editor. Check both notes with recall; ask before merging.",
+          "List manual notes aged 90+ days and possible duplicate or conflicting manual notes. Includes local topic matches, number and negation checks, and lastDream as JSON counts when enabled in the notebook by a human editor. Check both notes with recall; ask before merging.",
         parameters: obj({ book, offset: opt(int({ min: 0, max: 5000 })) }),
         structuredOutputSchema: obj({
           total: int(),
@@ -117,7 +117,7 @@ export default defineFacet((_, self) => {
             await chord(async (ctx) => {
               const ref = await getThingWith(Book, book, "read", ctx);
               const data = ref.data.value;
-              const pairs = audit(data);
+              const pairs = audit(data, !!ref.dream.value);
               const aged = stale(data);
               return {
                 total: pairs.length,

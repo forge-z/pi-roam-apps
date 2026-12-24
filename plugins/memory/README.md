@@ -100,13 +100,15 @@ Ask **Where did we leave off?** or **Onde paramos?** to bring up to three of you
 
 The same local rules work for individual texts from the explicitly linked Telegram account. Send `Pi Memory: Telegram on` as a standalone message directly in this Pi Roam web chat. Exactly one verified, memory-enabled listener must match the person and session. The stored link pins the resolved bot and account, not future replacements. Use `Pi Memory: Telegram off` here to unlink. The bot cannot grant itself access. Unlinking stops automatic recall from Telegram; it does not erase the book.
 
-## Dream · optional local review (1.2)
+## Dream · optional guided review (1.5)
 
 A human editor selects **Dream → Enable & review** in a notebook. This runs once immediately. With Pi Scheduler 0.3.1 or later loaded, it runs again on the first five-minute maintenance tick at or after 03:00 São Paulo time each day, even with Telegram disconnected. Missed days are not replayed. Without Scheduler, use **Review now**. **Turn off & clear report** stops it and removes the report.
 
-Dream stores only the most recent time and counts of current manual notes, duplicate pairs, possible conflicts, similar pairs and notes aged 90+ days. Readers can see the report (including via `audit`); the live Review list may differ after edits. No transcript, history, preferences, episodes, procedure or other notebook is included. No model calls, notification or automatic note changes. Weekly context review and paid AI remain separate.
+Dream stores only the most recent time and counts of current manual notes, duplicate pairs, possible conflicts, similar pairs and notes aged 90+ days. Readers can see the report (including via `audit`); the live suggestions may differ after edits. No transcript, history, preferences, episodes, procedure or other notebook is included. No model calls, notification or automatic note changes. Weekly context review and paid AI remain separate.
 
-Open Review to compare both current texts. Identical text can have different meanings under different keys. Only confirm **Keep … only** if you want to permanently remove the other key and its history. Both revisions are checked. Dream never confirms a merge.
+When enabled, open Dream for current suggestions. Filter or page through candidate pairs; possible conflicts come first. In addition to wording, local heuristics compare a small Portuguese/English technical vocabulary, negations and numeric differences. Hints can be wrong. Notes untouched for 90 days can be opened for normal editing; age is not evidence of error. With Dream off, the original Review list is still available.
+
+Editors can choose the retained key and edit the final text. Identical text is offered once. Related notes may be joined verbatim with a separator, never truncated. Potential conflicts, case variants and oversized combinations start blank. Drafts are temporary and lost when navigating or switching filters. **Review merge…** requires explicit confirmation of the final text and both keys. A merge checks both revisions and permanently removes the other key and its history. No undo. Dream never confirms a merge. No new tool permissions or automatic access to bot stores.
 
 ### Separate AI runs and follow-up context
 

@@ -80,13 +80,15 @@ Pergunte **Onde paramos?** ou **O que decidimos?** para incluir até três dos s
 
 As mesmas regras locais valem para textos individuais da conta vinculada do Telegram. Envie `Ativar memória do Telegram` em uma mensagem isolada no chat web do Pi Roam. É preciso haver exatamente um vínculo verificado com memória habilitada para a pessoa e a sessão. O vínculo fica restrito ao bot e à conta atuais, sem acompanhar trocas futuras. Para desfazer, envie `Desativar memória do Telegram` aqui. O bot não pode conceder acesso a si mesmo. Desvincular interrompe a recuperação automática pelo Telegram sem apagar o caderno.
 
-## Dream · revisão local opcional (1.2)
+## Dream · revisão guiada opcional (1.5)
 
-Uma pessoa com permissão de edição ativa **Dream → Enable & review** no caderno para revisar imediatamente. Com o Pi Scheduler 0.3.1 ou superior ativo, a revisão diária ocorre na primeira verificação de cinco minutos a partir das 3h de São Paulo, mesmo sem Telegram. Não repete dias perdidos. Sem Scheduler, use **Review now**. **Turn off & clear report** desativa e apaga o relatório.
+Uma pessoa com permissão de edição ativa **Dream → Ativar e revisar** no caderno para revisar imediatamente. Com o Pi Scheduler 0.3.1 ou superior ativo, a revisão diária ocorre na primeira verificação de cinco minutos a partir das 3h de São Paulo, mesmo sem Telegram. Não repete dias perdidos. Sem Scheduler, use **Revisar agora**. **Desativar e apagar relatório** desativa e apaga o relatório.
 
 Só ficam salvos a data e os totais da última revisão: notas manuais atuais, pares duplicados, possíveis conflitos, pares semelhantes e notas com 90 dias ou mais. Leitores veem o relatório, inclusive via `audit`. A lista atual pode mudar após edições. Não lê conversas, histórico, preferências, episódios, procedimentos ou outros cadernos. Não chama modelos, não envia alertas nem altera notas. A revisão semanal e a IA paga continuam independentes.
 
-Em Revisão, compare os textos atuais. Mesmo textos idênticos podem ter significados diferentes dependendo da chave. Confirme **Keep … only** apenas se quiser apagar a outra chave e todo o histórico dela. As duas versões são conferidas. O Dream nunca confirma uma união.
+Com o Dream ativo, abra as sugestões atuais no próprio painel. Filtre os pares ou avance por páginas. Possíveis conflitos aparecem primeiro. Além do texto, as regras locais comparam termos técnicos em português e inglês, negações e números. São pistas, não certezas. Notas com 90 dias ou mais podem ser abertas para edição. A idade não implica erro. Com o Dream desligado, a Revisão original continua disponível.
+
+Quem edita escolhe a chave a manter e confere o texto final. Textos idênticos aparecem uma vez no rascunho. Notas relacionadas podem ser unidas literalmente com separador, sem cortes. Em possíveis conflitos, diferenças apenas de maiúsculas ou combinações longas demais, o campo começa vazio. Rascunhos temporários se perdem ao navegar ou mudar de filtro. **Revisar união…** pede confirmação do texto e das duas chaves. A união confere as duas versões e remove definitivamente a outra chave e seu histórico. Não há como desfazer. O Dream nunca confirma uma união, não amplia permissões e não acessa as memórias isoladas dos bots.
 
 ### Execução separada e continuidade dos Crons
 

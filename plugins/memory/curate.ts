@@ -1,12 +1,15 @@
+import { concepts } from "./concepts.ts";
 import { stored, manualKey, parse, update, type Note } from "./core.ts";
 const normal = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const editable = (n: Note) => manualKey(n.key);
-export function audit(data: string) {
+export function audit(data: string, dream = false) {
   const notes = parse(data).filter(editable);
   const pairs = [];
   const terms = notes.map(
     (n) => new Set(normal(n.text).match(/\p{L}+|\d+/gu) ?? []),
   );
+  const signals = dream ? notes.map((n) => features(n.text)) : [];
+  const exact = notes.map((n) => normal(n.text));
   for (const [i, a] of notes.entries())
     for (let j = i + 1; j < notes.length; j++) {
       const b = notes[j];
@@ -14,7 +17,7 @@ export function audit(data: string) {
       const similar =
         overlap >= 5 &&
         overlap / (terms[i].size + terms[j].size - overlap) >= 0.8;
-      const same = normal(a.text) === normal(b.text);
+      const same = exact[i] === exact[j];
       const topic = (n: Note) =>
         /^([^:=]{3,40})[:=]/.exec(normal(n.text))?.[1].trim();
       const negative = (words: Set<string>) =>
@@ -24,17 +27,25 @@ export function audit(data: string) {
         (overlap >= 4 &&
           overlap >= 0.8 * Math.max(terms[i].size, terms[j].size) &&
           negative(terms[i]) !== negative(terms[j]));
-      if (same || conflict || similar)
+      const hint = dream && !same ? compare(signals[i], signals[j]) : undefined;
+      if (same || conflict || similar || hint)
         pairs.push({
           keep: a.key,
           drop: b.key,
           reason: same
             ? "duplicate"
-            : conflict
+            : conflict || hint === "conflict"
               ? "possible conflict"
-              : "related wording; check for contradiction",
+              : similar
+                ? "related wording; check for contradiction"
+                : "related concepts; verify scope",
         });
     }
+  if (dream) {
+    const priority = (reason: string) =>
+      reason === "possible conflict" ? 0 : reason === "duplicate" ? 1 : 2;
+    pairs.sort((a, b) => priority(a.reason) - priority(b.reason));
+  }
   return pairs;
 }
 export type Merge = {
@@ -99,4 +110,49 @@ export function weekly(data: string, person: string, now = Date.now()) {
         ? `Pi Memory review: ${count} manual notes aged 90+ days, ${pairs} candidate pairs. No changes made to facts.`
         : "",
   };
+}
+// Local review hints, never a truth score. Keep numbers and polarity out of
+// the topic match so a changed limit or a negation can surface for review.
+const ignored = new Set(
+  "de do da dos das os as para por com sem uma um que em nos nas the and for from with this that use usar always sempre not never nao nunca without".split(
+    " ",
+  ),
+);
+function features(text: string) {
+  const folded = normal(text).normalize("NFD").replace(/\p{M}/gu, "");
+  const words = folded.match(/\p{L}+/gu) ?? [];
+  return {
+    terms: new Set(words.filter((w) => w.length >= 3 && !ignored.has(w))),
+    topics: concepts(text),
+    negative: /\b(?:nunca|nao|sem|not|never|without|cannot|don['’]t)\b/.test(
+      folded,
+    ),
+    numbers: (folded.match(/[+-]?\d+(?:[.,]\d+)*%?/g) ?? []).join("|"),
+  };
+}
+function compare(
+  a: ReturnType<typeof features>,
+  b: ReturnType<typeof features>,
+) {
+  const overlap = [...a.terms].filter((w) => b.terms.has(w)).length;
+  const close =
+    overlap >= 2 && overlap >= 0.75 * Math.max(a.terms.size, b.terms.size);
+  const shared = [...a.topics].filter((t) => b.topics.has(t)).length;
+  const related =
+    shared >= 2 && shared >= 0.75 * Math.max(a.topics.size, b.topics.size);
+  if (!close && !related) return;
+  if (
+    a.negative !== b.negative ||
+    (a.numbers && b.numbers && a.numbers !== b.numbers)
+  )
+    return "conflict";
+  if (related || (close && overlap >= 3)) return "similar";
+}
+// A draft is strictly extractive. Never resolve a contradiction or truncate a note.
+export function suggestion(a: string, b: string, reason: string) {
+  if (reason === "possible conflict") return "";
+  if (a === b) return a;
+  if (normal(a) === normal(b)) return "";
+  const text = a + " · " + b;
+  return text.length <= 500 ? text : "";
 }

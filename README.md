@@ -9,7 +9,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.4.3 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.0 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/token-speed/SKILL.md) |
-| [Pi Memory](plugins/memory/) | Notes, optional Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.4.0 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |
+| [Pi Memory](plugins/memory/) | Notes, optional guided Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.5.0 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.14.0 | Pi Roam 1.10.0 | [Installation skill](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.0 | Pi Roam 1.10.0 | [Installation skill](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders and approved AI schedules. | 0.4.0 | Pi Roam 1.10.0 | [Installation skill](plugins/scheduler/SKILL.md) |

@@ -125,7 +125,7 @@ test("Dream: explicit book-level opt-in, scheduled refresh and clean opt-out", a
       await ref.change(
         {
           key: "sample",
-          text: "Synthetic",
+          text: "Synthetic retention 10 days",
           source: "manual",
           revision: "first",
           expected: "",
@@ -138,16 +138,34 @@ test("Dream: explicit book-level opt-in, scheduled refresh and clean opt-out", a
         (v) => v.includes("Synthetic"),
         within("note", ctx),
       );
+      await ref.change(
+        {
+          key: "duration",
+          text: "Synthetic retention 20 days",
+          source: "manual",
+          revision: "second",
+          expected: "",
+          date: "2025-01-01",
+        },
+        ctx,
+      );
+      await until(
+        ref.data,
+        (v) => v.includes("20 days"),
+        within("second note", ctx),
+      );
       const before = ref.data.value;
       clock.mock.mockImplementation(() => time);
       bus.publish(null);
       await until(
         ref.dream,
-        (v) => v && JSON.parse(v).notes === 1,
+        (v) => v && JSON.parse(v).notes === 2,
         within("nightly", ctx),
       );
       assert.equal(ref.data.value, before);
       assert.equal(JSON.parse(ref.dream.value).at, time);
+      assert.equal(JSON.parse(ref.dream.value).conflicts, 1);
+      assert.doesNotMatch(ref.dream.value, /Synthetic|retention|duration/);
       clock.mock.mockImplementation(() => time + 3600000);
       bus.publish(null);
       await ref.reviewBook({ action: "disable" }, ctx);

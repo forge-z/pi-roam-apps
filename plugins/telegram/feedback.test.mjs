@@ -134,3 +134,89 @@ test("reaction event goes to the same conversation, never a different main", asy
   await step(c, { offset: 0, since: 1 }, async () => {}, api, pi);
   assert.match(text, /❤️/);
 });
+for (const mode of [
+  "normal",
+  "batch",
+  "rejected",
+  "muted",
+  "quiet",
+  "off",
+  "recovery",
+  "wrong topic",
+  "ack",
+])
+  test("seen receipt: " + mode, async () => {
+    const reactions = [],
+      sent = [];
+    let state = { since: 1, offset: 0, muted: mode === "muted" },
+      waiting = true;
+    const update = {
+      update_id: 6,
+      message:
+        mode === "wrong topic" ? { ...message, message_thread_id: 4 } : message,
+    };
+    if (mode === "batch")
+      update.following = [
+        { update_id: 7, message: { ...message, message_id: 21 } },
+      ];
+    const api = {
+      next: async () => update,
+      react: async (id, emoji) => {
+        reactions.push([id, emoji]);
+        if (mode === "rejected") throw Error();
+        return true;
+      },
+      send: async (text) => sent.push(text),
+    };
+    const pi = {
+      main: async () => "main",
+      send: async () => {},
+      inspect: async () =>
+        waiting
+          ? { kind: "wait" }
+          : {
+              kind: "reply",
+              text: mode === "ack" ? "ok" : "Full answer",
+              present: false,
+            },
+    };
+    const cfg = {
+      ...c,
+      ...(mode === "quiet" ? { quiet: { zone: "UTC", start: 0, end: 3 } } : {}),
+      ...(mode === "off" ? { receipts: false } : {}),
+    };
+    const begin = () =>
+      step(
+        cfg,
+        state,
+        async (s) => {
+          state = s;
+        },
+        api,
+        pi,
+        () => 1000,
+      );
+    let turn = await begin();
+    if (mode === "wrong topic") {
+      assert.equal(turn, undefined);
+      assert.deepEqual(reactions, []);
+      return;
+    }
+    await turn.poll();
+    if (mode === "recovery") turn = await begin();
+    await turn.poll();
+    waiting = false;
+    await turn.poll();
+    assert.deepEqual(
+      reactions,
+      mode === "ack"
+        ? [
+            [20, "👀"],
+            [20, "👍"],
+          ]
+        : ["muted", "quiet", "off"].includes(mode)
+          ? []
+          : [[mode === "batch" ? 21 : 20, "👀"]],
+    );
+    assert.deepEqual(sent, mode === "ack" ? [] : ["Full answer"]);
+  });

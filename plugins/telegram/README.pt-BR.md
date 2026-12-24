@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.11.2
+# Pi Telegram 0.11.3
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -28,6 +28,8 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
 
 ## Digitando e reações
+
+👀 significa que o Pi recebeu a mensagem, não que a tarefa deu certo. O bot tenta uma vez na primeira verificação pendente, na última mensagem de um lote. Uma reação final pode substituí-la. Não envia esse sinal no mudo, em horário silencioso, para reações, em retomadas de envios já registrados nem em respostas imediatas. Use `"receipts":false` para desligar apenas esse indicador. Se a reação falhar, a resposta segue normalmente.
 
 O indicador de digitação é renovado a cada quatro segundos enquanto o agente trabalha. Respostas curtas como `ok`, `entendi`, `beleza` e emojis isolados podem virar uma reação nativa. Um emoji sozinho na primeira linha também pode acompanhar texto. Perguntas e pedidos explícitos comuns de resposta literal mantêm o texto. Se a reação falhar, a mensagem original é enviada.
 
@@ -58,4 +60,4 @@ Avisos opcionais do Pi Exa 0.2.0: habilite por monitor no Exa. O pareamento priv
 
 Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Só **Enable AI task** ativa uma tarefa. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 30 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.
 
-A versão 0.11.2 aceita alertas opcionais do Pi Proactive apenas com a contagem. O dono autoriza o vínculo verificado no painel Proactive. Sem novos comandos. Em silêncio ou com a sessão ocupada, os avisos ainda não registrados ficam para depois.
+A versão 0.11.3 aceita alertas opcionais do Pi Proactive apenas com a contagem. O dono autoriza o vínculo verificado no painel Proactive. Sem novos comandos. Em silêncio ou com a sessão ocupada, os avisos ainda não registrados ficam para depois.

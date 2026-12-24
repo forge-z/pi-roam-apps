@@ -1,6 +1,7 @@
 import type { Pi, Transport } from "./bridge.ts";
 type Ask = (data: object) => any;
 type Review = {
+  isolated: boolean;
   main: string;
   id: number;
   snapshot: string;
@@ -28,6 +29,7 @@ export async function offerReview(
   id: number,
   pt: boolean,
   live: () => boolean,
+  launch = false,
 ) {
   const r = ask({ op: "rows" })?.find((row: { id: number }) => row.id === id);
   if (!r?.remaining || !r.paused || r.target || !api.controls || !live())
@@ -57,9 +59,15 @@ export async function offerReview(
   const question = pt
     ? "Posso ativar esta tarefa de IA?"
     : "Activate this AI task?";
-  const warning = pt
-    ? "Usa o modelo e as ferramentas da conversa principal. Pode gerar custos. Envia o resultado aqui."
-    : "Uses the main conversation’s model and tools. May incur charges. Sends results here.";
+  const isolated =
+    launch && ask({ op: "due", features: true }) === "isolated-v1";
+  const warning = isolated
+    ? pt
+      ? "Conversa separada a cada execução. Usa o modelo, as ferramentas e o ambiente da sessão. Pode gerar custos. Resultado aqui. Com Pi Memory vinculado, até 3 resultados entregues em 24 h entram na próxima conversa privada."
+      : "Fresh conversation per run with session model, tools and workspace. May incur charges. Results here. With linked Pi Memory, up to 3 delivered reports from 24h go to your next private message."
+    : pt
+      ? "Usa o modelo e as ferramentas da conversa principal. Pode gerar custos. Envia o resultado aqui."
+      : "Uses the main conversation’s model and tools. May incur charges. Sends results here.";
   const yes = "a:" + crypto.randomUUID(),
     no = "a:" + crypto.randomUUID();
   const message = await api.controls(
@@ -77,6 +85,7 @@ export async function offerReview(
   for (const [key, card] of cards) if (card.until <= now) cards.delete(key);
   if (cards.size >= 16) cards.delete(cards.keys().next().value!);
   cards.set(message, {
+    isolated,
     id,
     main,
     yes,
@@ -109,12 +118,15 @@ export async function decide(
     state?.main === main &&
     card.live() &&
     now() < card.until &&
+    (!card.isolated ||
+      (pi.launch && ask({ op: "due", features: true }) === "isolated-v1")) &&
     ask({
       op: activate ? "enableTask" : "rejectTask",
       id,
       target: main,
       snapshot,
       inline: true,
+      isolated: card.isolated,
     });
   const status = !ok
     ? pt

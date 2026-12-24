@@ -1,4 +1,7 @@
 import {
+  Server,
+  SessionId,
+  int,
   editor,
   oneOf,
   viewer,
@@ -8,6 +11,25 @@ import {
   type IdOf,
 } from "@earendil-works/pi-roam/v1";
 import { memory } from "./plugin.ts";
+export const Reports = memory.remote("recent-reports", {
+  version: 1,
+  params: {},
+  hostAddress: () => Server(),
+  admission: obj({ session: SessionId }),
+  methods: {
+    context: method(
+      obj({
+        main: str({ max: 100 }),
+        turn: str({ max: 64 }),
+        at: int(),
+        since: int(),
+        person: str({ max: 64 }),
+        pin: str({ max: 48 }),
+      }),
+      str(),
+    ),
+  },
+});
 export const BookView = memory.view("notes");
 export const labels = memory.messages({
   en: {

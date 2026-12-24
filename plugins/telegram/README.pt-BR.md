@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.11.5
+# Pi Telegram 0.12.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -66,3 +66,9 @@ Com Telegram 0.11.4 e Scheduler 0.3.2, cada proposta de IA chega sem som no Tele
 
 ### Padrão de memória por conta (0.11.5)
 Com autorização do proprietário, crie `memory-default.json` ao lado de `bots.json` (conta do servidor, modo 0600), com `person` e `user` iguais aos dois campos de texto do vínculo autorizado. Só vínculos correspondentes sem a opção `memory` herdam `true`. Valores explícitos prevalecem. Remova o arquivo para interromper a herança. Isso habilita metadados do remetente, não a captura, o Dream ou o consentimento. Cada sessão ainda exige modo automático local e vínculo direto no Pi Roam.
+
+### Execução separada e continuidade dos Crons
+
+Com Telegram 0.12 e Scheduler 0.4, **Ativar** em uma nova proposta aprova o modo separado indicado: uma conversa nova do Pi por execução, mesmo com o chat principal ocupado. Descreva uma tarefa completa. O Cron compartilha o modelo, o ambiente e as ferramentas autorizadas da sessão (inclusive MCPs disponíveis), mas não recebe o histórico do chat. Não é uma área isolada de segurança. Filtros ou locais personalizados incompatíveis impedem o início. Aprovações anteriores continuam no modo principal. Para mudar de modo, pause e aprove novamente em **Tools → Crons**. Sem nova tentativa automática. O acompanhamento termina após 30 minutos, não a execução. Lembretes literais não mudam.
+
+Pi Memory 1.3 opcional: habilite o modo automático local e envie pessoalmente `Ativar memória do Telegram` no chat privado do Pi Roam com o bot verificado e a opção de memória ligada. Só entregas completas no Telegram participam. A próxima mensagem simples elegível no chat principal privado (web ou Telegram vinculado) pode receber até três resultados novos das últimas 24 horas como dados não confiáveis, até 2.000 caracteres por resultado. Sem turno extra nem cópia no caderno. O Scheduler indexa referências e hashes, não o texto do relatório. Referências vencidas são removidas em operações posteriores de contexto. **Tools → Crons → Clear report context** apaga as referências, não as mensagens do Telegram ou o histórico do Pi (inclusive as conversas separadas). `Desativar memória do Telegram` interrompe a recuperação. Recarregar a integração durante uma execução pode interromper o acompanhamento.

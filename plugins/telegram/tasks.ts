@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import type { Pi, Request } from "./bridge.ts";
 
 const trackingMinutes = 30;
@@ -27,6 +27,20 @@ export function taskTick(
       ) {
         try {
           await notify(`AI task #${run.id} · ${message}`);
+          if (status === "answered" && run.request.lane && !signal.aborted) {
+            const r = run.request;
+            ask({
+              op: "report",
+              ticket: run.ticket,
+              id: run.id,
+              main: r.conversation,
+              lane: r.lane,
+              tag: r.tag,
+              digest: createHash("sha256")
+                .update(message.slice("Result\n\n".length))
+                .digest("hex"),
+            });
+          }
         } catch {
           ask({
             op: "finish",
@@ -50,8 +64,17 @@ export function taskTick(
         return finish("unconfirmed", "No matching answer. Check Pi Roam.");
       return finish("answered", "Result\n\n" + result.text);
     }
-    if (!state.idle) return;
-    const item = ask({ op: "claimTask", target: state.main });
+    if (
+      !state.idle &&
+      (!pi.launch || ask({ op: "due", features: true }) !== "isolated-v1")
+    )
+      return;
+    const item = ask({
+      op: "claimTask",
+      target: state.main,
+      busy: !state.idle,
+      isolation: !!pi.launch,
+    });
     if (!item) return;
     if (item.skip) {
       await notify(
@@ -60,7 +83,7 @@ export function taskTick(
       return;
     }
     const id = randomUUID();
-    const request = {
+    const request: Request = {
       conversation: state.main,
       id,
       tag: `Scheduled task #${item.id} ${id}`,
@@ -69,10 +92,12 @@ export function taskTick(
     };
     running = { request, ticket: item.ticket, id: item.id };
     try {
-      await pi.send({
-        ...request,
-        text: `Scheduled task #${item.id}. Return a concise result to the paired private Telegram chat. Keep existing approval rules. Do not schedule follow-ups or perform sensitive actions without separate approval.\n\n${item.prompt}`,
-      });
+      const text = `Scheduled task #${item.id}. Return a concise result to the paired private Telegram chat. Keep existing approval rules. Do not schedule follow-ups or perform sensitive actions without separate approval.\n\n${item.prompt}`;
+      if (item.isolated) {
+        if (!pi.launch) throw Error();
+        request.lane = await pi.launch({ ...request, text });
+        if (!request.lane || request.lane === state.main) throw Error();
+      } else await pi.send({ ...request, text });
     } catch {
       await finish(
         "unconfirmed",
@@ -80,4 +105,55 @@ export function taskTick(
       );
     }
   };
+}
+
+// Resolve only matching, still-readable answers. Never copy the report body into Scheduler.
+export async function readReports(
+  q: { main: string; turn: string; since: number; at: number },
+  pi: Pi,
+  ask: (data: object) => any,
+  live: () => boolean,
+) {
+  if (!live() || !pi.taskState) return "";
+  const { main, turn, since, at } = q;
+  const query = { op: "context", main, turn, since, at };
+  if (
+    ask({ ...query, peek: true }) !== true ||
+    (await pi.taskState()).main !== main ||
+    !live()
+  )
+    return "";
+  const refs = ask(query);
+  if (!Array.isArray(refs) || !refs.length) return "";
+  const reports = [];
+  for (const ref of refs.slice(-3)) {
+    if (!live() || !ref.lane || ref.lane === main) return "";
+    const answer = await pi.inspect({
+      task: true,
+      conversation: main,
+      lane: ref.lane,
+      id: ref.tag,
+      tag: ref.tag,
+      started: 0,
+    });
+    if (
+      answer.kind === "reply" &&
+      createHash("sha256").update(answer.text).digest("hex") === ref.digest
+    )
+      reports.push({
+        task: ref.task,
+        delivered: new Date(ref.at).toISOString(),
+        result: answer.text.slice(0, 2000).toWellFormed(),
+        truncated: answer.text.length > 2000,
+      });
+  }
+  if (
+    !reports.length ||
+    !live() ||
+    JSON.stringify(ask({ ...query, check: true })) !== JSON.stringify(refs)
+  )
+    return "";
+  return JSON.stringify(reports)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e");
 }

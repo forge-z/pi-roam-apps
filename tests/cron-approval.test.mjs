@@ -140,4 +140,13 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   await q.call({ action: "create", text: "Literal", when: "1h" });
   assert.equal(cards.length, 6);
   assert.equal(item(8).paused, 0);
+  pi.launch = async () => assert.fail("approval must not execute immediately");
+  await propose();
+  assert.match(cards[6].text, /Conversa separada/);
+  await click(7);
+  assert.equal(item(9).target, "isolated:" + main);
+  await propose();
+  delete pi.launch;
+  await click(8);
+  assert.equal(item(10).paused, 1);
 });

@@ -207,6 +207,8 @@ export function transport(
               entities: rich ? formatted.entities : undefined,
               link_preview_options: { is_disabled: true },
             });
+            if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
+              throw new ApiError(0);
             if (conversation)
               targets.add(
                 sent.message_id,

@@ -101,7 +101,7 @@ test("explicit topic, text chunk boundaries and no Markdown formatting", async (
     new AbortController().signal,
     async (url, init) => {
       calls.push(JSON.parse(init.body));
-      return Response.json({ ok: true, result: {} });
+      return Response.json({ ok: true, result: { message_id: calls.length } });
     },
   );
   const text = "x".repeat(3999) + "🦊 **hi**";

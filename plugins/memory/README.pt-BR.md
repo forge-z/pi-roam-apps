@@ -4,7 +4,7 @@
 
 Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um workspace. As notas ficam em uma tabela do plugin no Pi Roam, separadas do histórico. A captura automática é opcional e vem desligada. As regras locais não exigem outra chamada de IA. A revisão por IA é opcional e vem desligada.
 
-Na versão 1.5.1, o painel fica em inglês. **Notes** mostra as notas, **Dream** revisa este caderno, **Telegram** controla o padrão separado dos bots privados para o proprietário e **Settings** reúne captura, detalhes avançados e transferência em JSON. Abrir uma seção não concede autorização.
+Desde a versão 1.5.1, o painel fica em inglês. **Notes** mostra as notas, **Dream** revisa este caderno, **Telegram** controla o padrão separado dos bots privados para o proprietário e **Settings** reúne captura, detalhes avançados e transferência em JSON. Abrir uma seção não concede autorização.
 
 [Instalar e verificar](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
 
@@ -103,3 +103,9 @@ Pi Memory 1.3 opcional: habilite o modo automático local e envie pessoalmente `
 O padrão começa desligado. No Pi Roam web, o proprietário abre um caderno do Pi Memory em uma sessão privada vinculada ao Telegram. Em **Telegram → All bots**, confira o final da conta, escolha **Enable for all bots** e confirme. Só o proprietário pode autorizar no painel web. Vale para bots privados atuais e futuros do mesmo proprietário e da mesma conta do Telegram com metadados de memória habilitados (explicitamente ou por `memory-default.json`). Grupos, sessões compartilhadas e vínculos ambíguos ficam fora. Cada bot tem um armazenamento local por sessão, bot, conta e tópico, mesmo sem caderno. Nada é importado ou compartilhado entre cadernos. Vínculos individuais têm prioridade e continuam independentes.
 
 Novas mensagens de texto individuais do Telegram podem guardar preferências reconhecidas e notas seguras pedidas explicitamente (100 entradas por vínculo), além de consultar itens relevantes. Sem varredura retroativa, acesso ao projeto, revisão paga ou Dream. Com Scheduler 0.4, resultados confirmados de Crons separados também podem entrar na próxima interação privada elegível na conversa principal pela web ou pelo Telegram. **Pause default here** suspende a herança neste vínculo. No chat correspondente do Pi Roam web, `Desativar memória do Telegram` também pausa o padrão ativo e desfaz o vínculo individual. Para voltar, use **Resume default here** no painel do proprietário. **Turn off default** preserva notas e vínculos individuais. O botão de exclusão apaga as memórias herdadas do proprietário, não o histórico nem os cadernos. Proteja os backups do servidor.
+
+## Lembranças e Dream · 1.6
+
+Na recuperação automática e na retomada da conversa, episódios pessoais com texto idêntico contam uma única vez. A comparação ocorre depois de conferir o autor e antes de encurtar o texto. Chaves manuais diferentes continuam separadas. Se um resultado não couber após a formatação, outro menor entre os quatro primeiros ainda pode entrar no mesmo limite de 1.200 caracteres. Nenhuma nota é apagada ou reescrita.
+
+O Dream pode sinalizar estados opostos (como obrigatório e opcional) e mudanças de unidade de tempo (como dois dias e duas semanas) sobre o mesmo assunto, em português ou inglês. São pistas para revisão, sem conversão de unidades. Em possíveis conflitos, não sugere um texto substituto. A comparação se limita a notas manuais do caderno, sem ler memórias privadas dos bots ou conversas. Não há novas permissões, chamadas de IA ou fusões automáticas.

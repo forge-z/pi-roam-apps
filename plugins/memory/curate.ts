@@ -118,10 +118,56 @@ const ignored = new Set(
     " ",
   ),
 );
+// Compare explicit opposites only within the same dimension. Never infer a
+// state from its absence, or resolve a mixed statement on the user's behalf.
+const opposites = [
+  [
+    "enabled active ativados ativadas ativos ativas ativado ativada ativo ativa",
+    "disabled inactive desativados desativadas inativos inativas desativado desativada inativo inativa",
+  ],
+  [
+    "allowed permitted permitido permitida",
+    "blocked forbidden proibido proibida bloqueado bloqueada",
+  ],
+  ["required mandatory obrigatorio obrigatoria", "optional opcional"],
+  ["public publico publica", "private privado privada"],
+  ["before antes", "after depois"],
+];
+const states = new Map(
+  opposites.flatMap(([yes, no], i) => [
+    ...yes.split(" ").map((word) => [word, i + 1] as const),
+    ...no.split(" ").map((word) => [word, -(i + 1)] as const),
+  ]),
+);
+const timeUnits = [
+  "second seconds segundo segundos",
+  "minute minutes minuto minutos",
+  "hour hours hora horas",
+  "day days dia dias",
+  "week weeks semana semanas",
+  "month months mes meses",
+];
+const units = new Map(
+  timeUnits.flatMap((row, i) => row.split(" ").map((w) => [w, i] as const)),
+);
 function features(text: string) {
   const folded = normal(text).normalize("NFD").replace(/\p{M}/gu, "");
   const words = folded.match(/\p{L}+/gu) ?? [];
+  const markers = new Set(
+    words.flatMap((w) => (states.has(w) ? [states.get(w)!] : [])),
+  );
+  const durations = [...folded.matchAll(/\d\s*(\p{L}+)/gu)].flatMap(
+    ([, word]) => (units.has(word) ? [units.get(word)!] : []),
+  );
   return {
+    markers,
+    durations,
+    subject: new Set(
+      words.filter(
+        (w) =>
+          w.length >= 3 && !ignored.has(w) && !states.has(w) && !units.has(w),
+      ),
+    ),
     terms: new Set(words.filter((w) => w.length >= 3 && !ignored.has(w))),
     topics: concepts(text),
     negative: /\b(?:nunca|nao|sem|not|never|without|cannot|don['’]t)\b/.test(
@@ -140,6 +186,18 @@ function compare(
   const shared = [...a.topics].filter((t) => b.topics.has(t)).length;
   const related =
     shared >= 2 && shared >= 0.75 * Math.max(a.topics.size, b.topics.size);
+  const opposite = [...a.markers].some(
+    (m) => b.markers.has(-m) && !a.markers.has(-m) && !b.markers.has(m),
+  );
+  const changedUnit =
+    a.durations.length === 1 &&
+    b.durations.length === 1 &&
+    a.durations[0] !== b.durations[0];
+  const sameSubject =
+    a.subject.size >= 2 &&
+    a.subject.size === b.subject.size &&
+    [...a.subject].every((w) => b.subject.has(w));
+  if (sameSubject && (opposite || changedUnit)) return "conflict";
   if (!close && !related) return;
   if (
     a.negative !== b.negative ||

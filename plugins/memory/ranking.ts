@@ -85,7 +85,7 @@ export function contextPayload(
   for (const hit of hits.slice(0, 4)) {
     const item = JSON.stringify(hit).replaceAll("<", "\\u003c");
     const size = item.length + Number(selected.length > 0);
-    if (used + size > 1200) break;
+    if (used + size > 1200) continue;
     used += size;
     selected.push(item);
   }

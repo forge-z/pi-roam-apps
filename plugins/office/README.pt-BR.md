@@ -1,6 +1,6 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.3.0 · Pi Roam 1.10.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.0 · Pi Roam 1.10.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
@@ -35,3 +35,9 @@ Abra um documento confiável e escolha **Visual preview**. **Previous / Next** n
 Requer o Chromium local com sandbox, revisão 1260, instalado pelo [Pi Browser](../browser/README.pt-BR.md). Não precisa de uma sessão de navegador aberta. Não instala nada automaticamente. O OfficeCLI valida a cópia temporária e gera HTML local. Um perfil temporário independente do Chromium converte esse conteúdo em PNG por um canal privado, com scripts desativados, CSP restritiva e rede em modo offline. Não compartilha abas, cookies ou logins. Só o PNG sai dessa etapa. Uma conversão visual por vez. Se indisponível, use texto. Não há alternativa sem sandbox.
 
 A prévia é aproximada. Fontes, diagramas, gráficos, células mescladas, animações, paginação e totais podem faltar ou divergir. Até 200 itens, 4 MiB de HTML intermediário e 15 segundos no renderizador. Recorte a partir do canto superior esquerdo de até 1920 × 2400 pixels CSS, saída de até 1600 × 2000 e 4 milhões de caracteres em base64. Conteúdo grande pode ser cortado ou recusado. Confira o original no Office antes de distribuir. Use apenas material confiável.
+
+## Edição no celular (0.4)
+
+Após **Take control**, toque numa célula reconhecida na grade de texto, num parágrafo numerado do Word (primeiro trecho) ou no cabeçalho de um slide (primeira forma). A prévia apenas sugere a posição. O Office lê o campo no arquivo selecionado. Confira **Original** e o endereço antes de editar. **Undo edit** restaura o valor lido e **Save a copy** cria outro arquivo. Ao trocar de campo ou arquivo, o painel pede confirmação antes de descartar um rascunho. Recarregar, perder acesso ou alterar em outra aba ainda pode apagar rascunhos.
+
+Em **Visual preview**, vá direto a uma aba, seção ou slide, use **+ / −** e role ou ajuste a imagem. Em apresentações, há um atalho para ler a primeira forma do slide exibido. O PNG não é editável. O campo pode representar só parte do texto. Se o atalho estiver ausente ou ambíguo (por exemplo, um parágrafo identificado por metadados), use **Read field** com a posição exata. Campos incompatíveis e fórmulas continuam protegidos.

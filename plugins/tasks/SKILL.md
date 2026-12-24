@@ -8,3 +8,5 @@ description: Install and check the session checklist on Pi Roam 1.10.0.
 3. Ask before installation or restart. Install only this plugin directory. Verify loaded state and errors. With permission, use a new test session to track two synthetic steps. Check the count below the composer, advance once, check the note and ask for progress. Never replace a real task to test. Report isolated and live results separately.
 
 For 0.1.1 verify the optional Proactive read adapter with synthetic tasks. Do not turn on tracking or alerts.
+
+For 0.1.2 also test the read-only Goals integration in the repository checkout. Do not install Goals or start any autonomous work without separate owner approval.

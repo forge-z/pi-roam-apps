@@ -9,3 +9,5 @@ The coordinating agent uses `forge__tasks__board__plan` to `get`, `start`, `adva
 **Pause tracking** and **Cancel tracking** change the checklist only. Use Pi's Stop to interrupt an agent; manage scheduled runs separately. Neither a task nor a continuation grants permission for sensitive actions. Use a trusted session: native board access applies, including to people you share with. Viewers can read, editors can update. Never include secrets. Deleting the board does not erase earlier chat messages.
 
 Version 0.1.1 lets the optional Pi Proactive panel read one session-local task through its owner’s read access. No writes, titles in Telegram, steps or notes are passed by this integration.
+
+Version 0.1.2 adds a separate trusted local read adapter for Pi Goals. It returns the current session checklist without the note under the owner’s read grant. It never starts work by itself.

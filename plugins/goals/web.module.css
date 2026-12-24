@@ -1,0 +1,79 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  max-width: 34rem;
+  margin: auto;
+  min-width: 0;
+  overflow: auto;
+  max-height: 100%;
+  line-height: 1.45;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.box header,
+.box label,
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.box header span {
+  border: 1px solid currentColor;
+  border-radius: 18px;
+  padding: 3px 12px;
+  font-size: 0.85em;
+}
+.stats,
+.box form {
+  display: grid;
+  gap: 10px;
+}
+.stats {
+  padding: 12px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 10px;
+}
+.box :is(s, small) {
+  opacity: 0.75;
+}
+.box :is(ol, p) {
+  margin: 0;
+}
+.box ol {
+  padding-left: 22px;
+}
+.box li {
+  padding-bottom: 6px;
+}
+.box button,
+.box input {
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  background: transparent;
+  color: inherit;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  padding: 8px;
+  min-height: 44px;
+}
+.box input {
+  width: 8em;
+  max-width: 100%;
+}
+.box button {
+  flex: 1;
+  cursor: pointer;
+}
+.box button:disabled {
+  opacity: 0.5;
+}
+.box form button {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 600;
+}

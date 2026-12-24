@@ -9,3 +9,5 @@ O agente coordenador usa `forge__tasks__board__plan` para consultar, iniciar, av
 **Pause tracking** e **Cancel tracking** alteram apenas a lista. Use Stop no chat para interromper o agente. Gerencie agendamentos separadamente. A tarefa e o pedido de retomada não autorizam ações sensíveis. Use sessões de confiança: valem as permissões nativas, inclusive em compartilhamentos. Leitores podem consultar e editores podem alterar. Não inclua segredos. Excluir o painel não apaga mensagens anteriores.
 
 Na versão 0.1.1, o painel opcional Pi Proactive pode consultar a tarefa local com a permissão de leitura do dono. A integração não altera o plano, não fornece etapas ou notas e não envia títulos ao Telegram.
+
+A versão 0.1.2 permite ao Pi Goals ler a lista local da sessão, sem a nota, com a permissão de leitura do dono. Essa integração não inicia trabalho por conta própria.

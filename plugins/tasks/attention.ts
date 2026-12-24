@@ -7,10 +7,10 @@ import {
   type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { Board } from "./contract.ts";
-// Trusted, in-process integration. Use the person's own read grant. Never return the note or checklist.
+// Trusted, in-process integration. Use the person's own read grant. The attention feed never returns a note or checklist.
 export function offerTasks() {
   const bus = channel("forge.tasks.attention.v1");
-  async function read(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+  async function checklist(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
     if (ctx.principal?.kind !== "person") throw Error("Person required");
     const found = await ctx.get(ThingsList, {
       workspace: session,
@@ -31,6 +31,19 @@ export function offerTasks() {
     );
     if (!ref) throw Error("Unavailable");
     const plan = ref.plan.value;
+    return {
+      id,
+      revision: plan.revision,
+      done: plan.done,
+      goal: plan.goal,
+      steps: [...plan.steps],
+      status: plan.status,
+    };
+  }
+  async function read(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+    const plan = await checklist(session, ctx);
+    if (!plan) return null;
+    const { id } = plan;
     if (plan.status !== "active" && plan.status !== "blocked") return null;
     return {
       key: id + ":" + plan.revision,
@@ -43,5 +56,14 @@ export function offerTasks() {
     if (Array.isArray(request?.offers)) request.offers.push(read);
   };
   bus.subscribe(offer);
-  return () => bus.unsubscribe(offer);
+  const goals = channel("forge.tasks.checklist.v1");
+  const list = (q: unknown) => {
+    const request = q as { offers?: unknown[] };
+    if (Array.isArray(request?.offers)) request.offers.push(checklist);
+  };
+  goals.subscribe(list);
+  return () => {
+    bus.unsubscribe(offer);
+    goals.unsubscribe(list);
+  };
 }

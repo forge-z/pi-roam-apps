@@ -52,7 +52,21 @@ export const Panel = exa.thing("panel", {
   },
 });
 export const panel = str<IdOf<typeof Panel>>();
-import { Server } from "@earendil-works/pi-roam/v1";
+import { Server, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+// Navigation only. The destination still enforces its normal permissions.
+export const Destination = exa.remote("destination", {
+  version: 1,
+  params: { session: SessionId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  state: {},
+  methods: {
+    resolve: method(
+      obj({}),
+      obj({ target: opt(obj({ workspace: WorkspaceId, thing: panel })) }),
+    ),
+  },
+});
 export const Research = exa.remote("research", {
   version: 1,
   params: {},

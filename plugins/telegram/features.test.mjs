@@ -26,7 +26,7 @@ function setup(config = {}) {
   let state = { since: 1, offset: 0 },
     update,
     time = 1,
-    result = { kind: "reply", text: "Result", present: false };
+    result = { kind: "reply", text: "Result" };
   const api = {
     next: async () => update,
     send: async (...args) => sent.push(args),
@@ -96,6 +96,17 @@ test("commands and authenticated buttons do not use the model; mute persists", a
   assert.equal(h.sent.at(-1)[1], true);
   await h.send("/sound");
   assert.equal(h.state().muted, false);
+});
+test("reply sound follows quiet hours even after /sound", async () => {
+  const h = setup({ quiet: { zone: "UTC", start: 22, end: 7 } });
+  await h.send("/sound");
+  await (await h.send("night")).poll();
+  assert.equal(h.sent.at(-1)[1], true);
+  assert.equal(h.state().delivery, "sent-silent");
+  h.advance(7 * 3600000);
+  await (await h.send("day")).poll();
+  assert.equal(h.sent.at(-1)[1], false);
+  assert.equal(h.state().delivery, "sent");
 });
 test("quiet hours observe local time, wrap midnight and reject invalid config", () => {
   const c = { quiet: { zone: "America/Sao_Paulo", start: 22, end: 7 } };

@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.13.0
+# Pi Telegram 0.13.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -18,7 +18,7 @@ bash configure.sh "$HOME/.local/share/pi/pis/default" ID_SESSAO ID_PESSOA ID_TEL
 
 Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para usar um tópico já existente, informe seu ID numérico como quinto argumento. Sem ele, o bot aceita apenas mensagens sem tópico. Se necessário, indique o executável Node pela variável `PI_NODE`.
 
-4. Aguarde dez segundos e envie `/start` ao bot. Isso confirma o Telegram, não o acesso à sessão. Feche as abas dessa conversa e envie uma pergunta pelo Telegram. Confirme que a resposta chegou. Abra a sessão no Pi Roam e repita o teste: a resposta deve chegar também ao Telegram, sem som. Mensagens iniciadas no navegador não são espelhadas. Uma aba aberta, mesmo em segundo plano, conta como presença.
+4. Aguarde dez segundos e envie `/start` ao bot. Isso confirma o Telegram, não o acesso à sessão. Feche as abas dessa conversa e envie uma pergunta pelo Telegram. Confirme que a resposta chegou. Abra a sessão no Pi Roam e repita o teste: abrir a sessão não muda o som das respostas no Telegram. Só o modo silencioso (`/quiet` ou menu) e os horários de silêncio configurados fazem o bot enviar respostas normais sem som. Mensagens iniciadas no navegador não são espelhadas.
 
 ## Cuidados e limites
 

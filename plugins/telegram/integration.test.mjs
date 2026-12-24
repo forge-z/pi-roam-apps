@@ -162,8 +162,8 @@ test(
         assert.equal(state.offset, 13);
         assert.equal(sent.length, 2);
         assert.equal(sent[1].text, "Stay in Roam");
-        assert.equal(sent[1].disable_notification, true);
-        assert.equal(state.delivery, "sent-silent");
+        assert.equal(sent[1].disable_notification, false);
+        assert.equal(state.delivery, "sent");
         const scheduled = await pi.taskState();
         assert.equal(scheduled.idle, true);
         const request = {

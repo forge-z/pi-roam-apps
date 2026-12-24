@@ -30,10 +30,7 @@ export type Pi = {
   send(req: Request & { text: string }): Promise<void>;
   inspect(
     req: Request,
-  ): Promise<
-    | { kind: "skip" | "wait" }
-    | { kind: "reply"; text: string; present: boolean }
-  >;
+  ): Promise<{ kind: "skip" | "wait" } | { kind: "reply"; text: string }>;
 };
 export type Update = {
   following?: Update[];
@@ -378,17 +375,18 @@ export async function step(
         await done("superseded");
         return true;
       }
-      const decision = settle(
-        bind,
-        state,
-        { session: cfg.session, conversation, input: n, final: true },
-        result.present ? "here" : "away",
-      );
+      const decision = settle(bind, state, {
+        session: cfg.session,
+        conversation,
+        input: n,
+        final: true,
+      });
       if (decision.action !== "telegram" || !result.text.trim()) {
         await done("suppressed");
         return true;
       }
       await done("dispatching");
+      let silent: boolean;
       try {
         const id = replyTo;
         const choice =
@@ -403,18 +401,13 @@ export async function step(
             return true;
           }
         }
-        await api.send(
-          text,
-          decision.silent || muted || quiet(cfg, now()),
-          conversation,
-        );
+        silent = muted || quiet(cfg, now());
+        await api.send(text, silent, conversation);
       } catch (error) {
         await done("send-failed");
         throw error;
       }
-      await done(
-        decision.silent || muted || quiet(cfg, now()) ? "sent-silent" : "sent",
-      );
+      await done(silent ? "sent-silent" : "sent");
       return true;
     },
   };

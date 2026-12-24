@@ -18,7 +18,6 @@ import {
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import {
   SessionControl,
-  SessionHere,
   AgentKind,
 } from "@earendil-works/pi-roam/v1/sessions";
 import { telegram } from "./plugin.ts";
@@ -217,15 +216,7 @@ export function adapter(
             ? { kind: "skip" as const }
             : { kind: "wait" as const };
         if (task) await privateSession(root);
-        if (lane)
-          return { kind: "reply" as const, text: last.text, present: false };
-        const present = await root.get(SessionHere, { session });
-        const list = await until(present.list, (v) => v !== undefined, root);
-        return {
-          kind: "reply" as const,
-          text: last.text,
-          present: list.rows.some((row) => row.person === person),
-        };
+        return { kind: "reply" as const, text: last.text };
       }),
   };
 }

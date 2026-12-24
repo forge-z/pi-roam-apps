@@ -95,7 +95,7 @@ for (const ok of [true, false])
     const pi = {
       main: async () => "1",
       send: async () => {},
-      inspect: async () => ({ kind: "reply", text: "ok", present: true }),
+      inspect: async () => ({ kind: "reply", text: "ok" }),
     };
     const pending = await step(
       c,
@@ -111,7 +111,7 @@ for (const ok of [true, false])
     assert.equal(calls.length, ok ? 2 : 3);
     if (!ok) {
       assert.equal(calls[2].body.text, "ok");
-      assert.equal(calls[2].body.disable_notification, true);
+      assert.equal(calls[2].body.disable_notification, false);
     }
   });
 test("reaction event goes to the same conversation, never a different main", async () => {
@@ -177,7 +177,6 @@ for (const mode of [
           : {
               kind: "reply",
               text: mode === "ack" ? "ok" : "Full answer",
-              present: false,
             },
     };
     const cfg = {

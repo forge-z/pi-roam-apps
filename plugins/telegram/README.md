@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.13.0 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.13.1 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -16,13 +16,13 @@ bash configure.sh /absolute/path/to/pi-data SESSION_ID PERSON_ID TELEGRAM_USER_I
 
 Use the current Pi instance data folder (the folder containing `server/` and `workers/`, typically `$HOME/.local/share/pi/pis/default`). Replace placeholders. **Do not append the token.** Enter it at the hidden prompt. For a bot with topics enabled, append the numeric topic ID as the fifth argument; when omitted, only unthreaded messages are accepted. No topic is created automatically. Repeat for other distinct bot/session pairs, up to 32. The script verifies the token and webhook status and refuses duplicates. Use `PI_NODE` to select the Node executable if needed.
 
-4. Wait 10 seconds and send `/start` from the authorized chat. This confirms the Telegram link, not the session. Close that session's web tabs, send a short test question and verify a reply. Open the same session in Pi Roam to check the conversation. With it open, send another question on Telegram: the Telegram reply should arrive silently. A new web question must not ping Telegram. No backlog of suppressed replies is sent later.
+4. Wait 10 seconds and send `/start` from the authorized chat. This confirms the Telegram link, not the session. Close that session's web tabs, send a short test question and verify a reply. Open the same session in Pi Roam to check the conversation. With it open, send another question on Telegram: the notification setting should stay the same. A new web question must not ping Telegram. No backlog of suppressed replies is sent later.
 
 ## Security and operation
 
 - This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
 - `DATA_DIR/server/forge-telegram/bots.json` is a **plaintext** array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
-- Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or inline approvals. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam. Presence means the mapped person has the session open, including an idle tab.
+- Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or inline approvals. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam.
 - One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending response expires after 15 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
 
 ## Verification
@@ -33,7 +33,7 @@ Run `node --test *.test.mjs` with the matching Pi Roam package resolvable. Tests
 
 👀 means Pi received the message, not that the task succeeded. The bot tries once on the first pending check, on the last message of a batch. A final reaction can replace it. No receipt for muted chats, quiet hours, reactions, already submitted turns restored after restart, or immediate replies. Set `"receipts":false` to disable just this indicator. Failed receipts do not replace or suppress the reply.
 
-For authorized turns the bot sends `typing` immediately and every four seconds while Pi works. It stops on completion, timeout or shutdown. Web presence makes Telegram replies silent; it does not discard them. Web-originated turns remain in Pi.
+For authorized turns the bot sends `typing` immediately and every four seconds while Pi works. It stops on completion, timeout or shutdown. Only mute (`/quiet` or the menu) and configured quiet hours silence normal replies. Open web tabs do not affect sound. Web-originated turns remain in Pi.
 
 For ordinary acknowledgements (`ok`, `entendi`, `beleza`) or a single emoji the bridge tries one native reaction on the triggering message. A standalone emoji on the first line can accompany a longer text reply. Questions and common requests for literal output stay text. A failed reaction falls back to the original text. This is a delivery rule, not Fio's separate MCP tool.
 

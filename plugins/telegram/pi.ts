@@ -1,3 +1,4 @@
+import { Lane } from "./contract.ts";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { levelsFor } from "./models.ts";
 import type { Reference } from "@earendil-works/pi-roam/v1";
@@ -79,6 +80,16 @@ export function adapter(
     }
   }
   return {
+    launch: ({ conversation, id, tag, text }) =>
+      access(async (root, main) => {
+        await privateSession(root);
+        if (main !== conversation) throw Error("Main changed");
+        const { lane } = await (
+          await root.get(Lane, { session })
+        ).launch({ main, id, tag, text }, root);
+        if (lane === main) throw Error("Invalid lane");
+        return lane;
+      }),
     taskState: () =>
       access(async (root, main) => {
         await privateSession(root);
@@ -177,12 +188,18 @@ export function adapter(
           root,
         );
       }),
-    inspect: ({ conversation, tag, started, task }) =>
+    inspect: ({ conversation, tag, started, task, lane }) =>
       access(async (root, main) => {
         if (main !== conversation) return { kind: "skip" as const };
         const answer = await (
           await root.get(SessionControl, { session })
-        ).answer({ conversation: main, entries: 100 }, root);
+        ).answer(
+          {
+            conversation: lane ? (lane as ConversationKey) : main,
+            entries: 100,
+          },
+          root,
+        );
         if (answer.state === "working") return { kind: "wait" as const };
         const last = answer.answers.at(-1);
         if (
@@ -195,6 +212,8 @@ export function adapter(
             ? { kind: "skip" as const }
             : { kind: "wait" as const };
         if (task) await privateSession(root);
+        if (lane)
+          return { kind: "reply" as const, text: last.text, present: false };
         const present = await root.get(SessionHere, { session });
         const list = await until(present.list, (v) => v !== undefined, root);
         return {

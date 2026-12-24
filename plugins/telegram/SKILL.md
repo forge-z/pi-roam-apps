@@ -25,3 +25,5 @@ Version 0.11.3 adds a best-effort 👀 receipt. Set `"receipts":false` to opt ou
 For inline approval, pair Telegram 0.11.4 with Scheduler 0.3.2. Run `node --test tests/cron-approval.test.mjs` at repository root. Never click Activate for the owner.
 
 0.11.5: configure the optional account-specific memory default only with explicit consent as described in README. Keep all identifiers private. Verify explicit false wins. Never grant notebook pairing on behalf of the person.
+
+Cron continuity: pair Telegram 0.12 and Scheduler 0.4; optional Memory 1.3 requires private local opt-in and personal Telegram pairing. Run `node --test tests/cron*.test.mjs` at repository root. Explain fresh conversations, shared tools, retained Pi history, 24h report references and Clear report context. Existing approvals keep main mode. Never enable schedules or set a pin on behalf of the owner. Ask before live tests or interrupting a running bridge.

@@ -1,0 +1,6 @@
+{
+  "name": "fixture.cron",
+  "version": "0.0.1",
+  "title": "Mock tools",
+  "description": "Offline tool simulation for integration tests."
+}

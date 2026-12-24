@@ -4,6 +4,9 @@ import { channel } from "node:diagnostics_channel";
 import { importNotes } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
+  constant,
+  allow,
+  deny,
   defineFacet,
   eq,
   queries,
@@ -13,7 +16,7 @@ import {
   method,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { Book, book, change, merge } from "./contract.ts";
+import { Reports, Book, book, change, merge } from "./contract.ts";
 import { memory } from "./plugin.ts";
 import { update } from "./core.ts";
 const Rows = memory.table("books", {
@@ -41,6 +44,29 @@ const Store = memory.local("store", {
   },
 });
 export default defineFacet((host) => {
+  host.serve(
+    Reports,
+    (_, __, { session }) => ({
+      context: async (input) => {
+        const offers: (() => Promise<string>)[] = [];
+        channel("forge.telegram.reports.v1").publish({
+          ...input,
+          session,
+          offers,
+        });
+        return offers.length === 1 ? offers[0]!() : "";
+      },
+    }),
+    {
+      admit: (_, who) =>
+        constant(
+          who.kind === "worker"
+            ? allow({ session: who.session })
+            : deny("Workers only"),
+        ),
+      untraced: true,
+    },
+  );
   host.serve(Store, (_, self) => {
     const rows = self.table(Rows),
       reports = self.table(Reviews);

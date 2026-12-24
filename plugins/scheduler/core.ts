@@ -50,6 +50,9 @@ export function openAgenda(file: string) {
   db.exec(`CREATE TABLE IF NOT EXISTS reminders(id INTEGER PRIMARY KEY AUTOINCREMENT,scope TEXT,body TEXT,due INTEGER,mode TEXT,clock TEXT,zone TEXT,paused INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS upcoming ON reminders(scope,paused,due);
     CREATE TABLE IF NOT EXISTS history(scope TEXT,id INTEGER,at INTEGER,status TEXT);
+    CREATE TABLE IF NOT EXISTS reports(scope TEXT,main TEXT,at INTEGER,task INTEGER,lane TEXT,tag TEXT UNIQUE,digest TEXT,turn TEXT);
+    CREATE INDEX IF NOT EXISTS reports_expiry ON reports(at);
+    CREATE INDEX IF NOT EXISTS reports_recent ON reports(scope,main,at);
     CREATE TABLE IF NOT EXISTS receipts(scope TEXT,request INTEGER,answer TEXT,PRIMARY KEY(scope,request));`);
   // Keep AI prompts outside legacy reminder scopes, even on downgrade.
   const taskScope = (scope: string) => "task:" + scope;
@@ -301,6 +304,10 @@ export function openAgenda(file: string) {
   }
   function handle(q: any, now = Date.now()) {
     const scope = q.scope;
+    // Capability probe is harmless with an older scheduler (it only returns a boolean).
+    if (q.op === "due" && q.features) return "isolated-v1";
+    if (q.op === "clearReports")
+      return db.prepare("DELETE FROM reports WHERE scope=?").run(scope).changes;
     if (q.op === "rows") return rowsFor(scope);
     if (q.op === "manage") return manage(scope, q.input, now, q.receipt);
     if (q.op === "enableTask" || q.op === "rejectTask") {
@@ -324,7 +331,13 @@ export function openAgenda(file: string) {
         .prepare(
           "UPDATE reminders SET target=?,paused=0,due=? WHERE scope=? AND id=? AND paused=1",
         )
-        .run(q.target, due, taskScope(scope), q.id).changes;
+        // Legacy targets are decimal conversation keys; never upgrade a previous approval.
+        .run(
+          q.isolated ? "isolated:" + q.target : q.target,
+          due,
+          taskScope(scope),
+          q.id,
+        ).changes;
     }
     if (q.op === "due") return !!first(q.task ? taskScope(scope) : scope, now);
     if (q.op === "finish")
@@ -348,11 +361,64 @@ export function openAgenda(file: string) {
         );
         return answer;
       }
+      if (q.op === "report" || q.op === "context") {
+        const cutoff = now - 86400000;
+        db.prepare("DELETE FROM reports WHERE at<=?").run(cutoff);
+        if (q.op === "report") {
+          if (
+            !db
+              .prepare(
+                "SELECT 1 FROM history WHERE rowid=? AND scope=? AND id=? AND status='answered'",
+              )
+              .get(q.ticket, scope, q.id)
+          )
+            return false;
+          db.prepare(
+            "INSERT OR IGNORE INTO reports(scope,main,at,task,lane,tag,digest) VALUES(?,?,?,?,?,?,?)",
+          ).run(scope, q.main, now, q.id, q.lane, q.tag, q.digest);
+          db.prepare(
+            "DELETE FROM reports WHERE scope=? AND main=? AND rowid NOT IN (SELECT rowid FROM reports WHERE scope=? AND main=? ORDER BY at DESC,rowid DESC LIMIT 3)",
+          ).run(scope, q.main, scope, q.main);
+          return true;
+        }
+        if (
+          !q.turn ||
+          !Number.isSafeInteger(q.since) ||
+          !Number.isSafeInteger(q.at) ||
+          q.at > now + 30000
+        )
+          return [];
+        if (q.peek)
+          return !!db
+            .prepare(
+              "SELECT 1 FROM reports WHERE scope=? AND main=? AND (turn IS NULL OR turn=?) AND at<? AND at>? LIMIT 1",
+            )
+            .get(scope, q.main, q.turn, q.at, q.since);
+        if (!q.check)
+          db.prepare(
+            "UPDATE reports SET turn=? WHERE scope=? AND main=? AND turn IS NULL AND at<? AND at>?",
+          ).run(q.turn, scope, q.main, q.at, q.since);
+        return db
+          .prepare(
+            "SELECT task,lane,tag,digest,at FROM reports WHERE scope=? AND main=? AND turn=? AND at>? ORDER BY at,rowid",
+          )
+          .all(scope, q.main, q.turn, q.since);
+      }
       if (q.op === "claimTask") {
-        const r = first(taskScope(scope), now);
+        const r = q.busy
+          ? (db
+              .prepare(
+                "SELECT * FROM reminders WHERE scope=? AND paused=0 AND due<=? AND target LIKE 'isolated:%' ORDER BY due,id LIMIT 1",
+              )
+              .get(taskScope(scope), now) as Row | undefined)
+          : first(taskScope(scope), now);
         if (!r?.remaining || !r.target) return null;
-        const skip = r.target !== q.target || now - r.due > 3600000;
-        if (r.target !== q.target)
+        const isolated = r.target.startsWith("isolated:");
+        if (isolated && !q.isolation) return null;
+        const changed =
+          r.target !== (isolated ? "isolated:" + q.target : q.target);
+        const skip = changed || now - r.due > 3600000;
+        if (changed)
           db.prepare(
             "UPDATE reminders SET paused=1,target=NULL WHERE id=?",
           ).run(r.id);
@@ -363,7 +429,7 @@ export function openAgenda(file: string) {
             "UPDATE reminders SET remaining=remaining-1,due=? WHERE id=?",
           ).run(next(now, r.mode, r.clock, r.zone), r.id);
         const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
-        return { ticket, id: r.id, prompt: r.body, skip };
+        return { ticket, id: r.id, prompt: r.body, skip, isolated };
       }
       if (q.op !== "claim") throw Error("Unknown operation");
       const r = first(scope, now);

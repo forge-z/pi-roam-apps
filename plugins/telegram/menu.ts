@@ -12,6 +12,7 @@ type Reminder = {
   clock: string;
   paused: number;
   remaining?: number;
+  target?: string | null;
 };
 const panels = new WeakMap<
   Transport,
@@ -107,6 +108,9 @@ export async function panel(
       "history",
       "detail",
       "enable",
+      "isolate",
+      "clearReports",
+      "forgetReports",
       "pause",
       "resume",
       "delete",
@@ -123,6 +127,16 @@ export async function panel(
     if (!items) {
       text += " · Crons unavailable";
       row([back, "menu"]);
+    } else if (page === "clearReports") {
+      text +=
+        " · Remove pending report context? This leaves Telegram and Pi history intact.";
+      row(["Clear context", "forgetReports"], ["Cancel", "crons"]);
+    } else if (page === "forgetReports") {
+      text +=
+        ask(c, { op: "clearReports" }) !== undefined
+          ? " · Report context cleared."
+          : " · Unavailable";
+      row(["← Crons", "crons"]);
     } else if (page === "crons") {
       const offset = id || 0;
       text +=
@@ -138,13 +152,15 @@ export async function panel(
       if (offset) row(["← Previous", `crons:${offset - 6}`]);
       if (items.length > offset + 6) row(["Next →", `crons:${offset + 6}`]);
       row(["History", "history"]);
+      if (ask(c, { op: "due", features: true }) === "isolated-v1")
+        row(["Clear report context", "clearReports"]);
       row(["← Tools", "tools"]);
     } else if (page === "history") {
       text += " · History\n\n" + manage("history");
       row(["← Crons", "crons"]);
     } else if (
       !item ||
-      (["pause", "resume", "confirm", "enable"].includes(page) &&
+      (["pause", "resume", "confirm", "enable", "isolate"].includes(page) &&
         previous?.snapshot !== JSON.stringify(item))
     ) {
       text += " · Reminder changed or removed.";
@@ -157,14 +173,18 @@ export async function panel(
       text += ` · Delete #${id}?\n\n${item.body}`;
       row(["Delete", `confirm:${id}`], ["Cancel", `detail:${id}`]);
     } else {
-      if (page === "enable") {
+      if (page === "enable" || page === "isolate") {
         const state = await pi.taskState?.().catch(() => undefined);
         const ok =
           state &&
           state.main === allowed &&
           state.main === previous?.main &&
+          (page !== "isolate" ||
+            (pi.launch &&
+              ask(c, { op: "due", features: true }) === "isolated-v1")) &&
           ask(c, {
             op: "enableTask",
+            isolated: page === "isolate",
             id,
             target: state.main,
             snapshot: JSON.stringify(item),
@@ -199,8 +219,21 @@ export async function panel(
               "\nScheduled: " +
               new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone }) +
               "\nUses the session model and tools. Results go to this chat. May incur charges.";
+            if (
+              pi.launch &&
+              ask(c, { op: "due", features: true }) === "isolated-v1"
+            ) {
+              text +=
+                "\nMain: runs in this chat. Separate: fresh conversation each run, shared tools and workspace. With linked Pi Memory, up to 3 confirmed reports (24h) go to your next private message in this session.";
+              row(["Enable separate + context", "isolate:" + id]);
+            }
             row(["Enable AI task", "enable:" + id]);
-          } else row(["Pause", "pause:" + id]);
+          } else {
+            text += r.target?.startsWith("isolated:")
+              ? " · Separate + context"
+              : " · Main";
+            row(["Pause", "pause:" + id]);
+          }
         } else if (r.mode !== "em")
           row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
         row(["Delete", `delete:${id}`]);

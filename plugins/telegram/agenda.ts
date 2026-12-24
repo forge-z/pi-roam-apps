@@ -1,6 +1,6 @@
 import { offerReview } from "./approvals.ts";
 import { offerProactive } from "./proactive.ts";
-import { taskTick } from "./tasks.ts";
+import { readReports, taskTick } from "./tasks.ts";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -90,6 +90,7 @@ export async function reminders(
           receipt.id,
           !input.language || /^pt/i.test(input.language),
           live,
+          !!pi.launch,
         ).catch(() => false);
         if (shown)
           return (
@@ -101,6 +102,26 @@ export async function reminders(
       return status;
     };
   };
+  const reports = channel("forge.telegram.reports.v1");
+  const reader = (q: any) => {
+    if (
+      !c.memory ||
+      q?.session !== c.session ||
+      q.person !== c.person ||
+      q.pin !== c.token.split(":")[0] + ":" + c.user ||
+      !Array.isArray(q.offers)
+    )
+      return;
+    q.offers.push(() =>
+      readReports(
+        q,
+        pi,
+        (data) => ask(c, data),
+        () => verified() && !signal.aborted,
+      ),
+    );
+  };
+  reports.subscribe(reader);
   const alerts = channel("forge.exa.telegram.v1");
   const target = createHash("sha256")
     .update(
@@ -139,11 +160,14 @@ export async function reminders(
   };
   const tick = taskTick(
     pi,
-    (data) => ask(c, data),
+    (data) =>
+      !c.memory && "op" in data && data.op === "report"
+        ? undefined
+        : ask(c, data),
     async (text) => {
       const state = await read();
-      if (!signal.aborted)
-        await api.send(text, !!state.muted || quiet(c, Date.now()));
+      if (signal.aborted || !verified()) throw Error("Unavailable");
+      await api.send(text, !!state.muted || quiet(c, Date.now()));
     },
     signal,
   );
@@ -169,6 +193,7 @@ export async function reminders(
       await sleep(5000, undefined, { signal }).catch(() => {});
     }
   } finally {
+    reports.unsubscribe(reader);
     alerts.unsubscribe(offer);
     stopProactive();
     bindings.unsubscribe(bind);

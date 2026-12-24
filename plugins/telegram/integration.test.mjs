@@ -183,6 +183,23 @@ test(
           await delay(100);
         }
         assert.equal((await pi.inspect(request)).kind, "reply");
+        const background = {
+          ...request,
+          id: "fresh-1",
+          tag: "Scheduled fresh 1",
+        };
+        const lane = await pi.launch({ ...background, text: "Separate task" });
+        assert.notEqual(lane, scheduled.main);
+        for (let i = 0; i < 60; i++) {
+          const r = await pi.inspect({ ...background, lane });
+          if (r.kind === "reply") break;
+          await delay(100);
+        }
+        assert.equal(
+          (await pi.inspect({ ...background, lane })).text,
+          "Hello from Pi",
+        );
+        assert.equal((await pi.inspect(request)).text, "Synthetic summary");
       },
       ctx,
       { principal },

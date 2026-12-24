@@ -1,0 +1,147 @@
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import {
+  useHeld,
+  useAction,
+  createPortal,
+} from "@earendil-works/pi-roam/v1/web";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useState, useRef } from "react";
+import { usage } from "./plugin.ts";
+import { Quotas } from "./contract.ts";
+import type { Group } from "./source.ts";
+const none = [] as const;
+function Details() {
+  const hold = useHeld(Quotas, {}, none);
+  const api = hold.kind === "ready" ? hold.held.plain : undefined;
+  const action = useAction(api);
+  const current = useRef(action);
+  current.current = action;
+  const [groups, set] = useState<Group[]>([]);
+  useEffect(() => {
+    if (!api) return;
+    let live = true;
+    async function refresh() {
+      if (!api) return;
+      try {
+        const r = await current.current.run((ctx) => api.read({}, ctx));
+        if (live) set(r.kind === "done" ? JSON.parse(r.value) : []);
+      } catch {
+        if (live) set([]);
+      }
+    }
+    void refresh();
+    const timer = setInterval(() => void refresh(), 60000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [api]);
+  if (!api || !groups.length) return null;
+  const fmt = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return (
+    <div
+      data-pi-usage=""
+      style={{
+        fontSize: 12,
+        padding: "0 14px 12px",
+        fontVariantNumeric: "tabular-nums",
+        maxHeight: "32dvh",
+        overflowY: "auto",
+      }}
+    >
+      {groups.map((g) => (
+        <section key={g.name} style={{ paddingTop: 6 }}>
+          <strong>{g.name}</strong>{" "}
+          <span style={{ opacity: 0.7 }}>· {fmt.format(g.at)}</span>
+          {g.rows.map((r, i) => (
+            <div key={i} style={{ marginTop: 5 }}>
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  justifyContent: "space-between",
+                }}
+              >
+                <span>
+                  {r.label} · {r.used}%
+                </span>
+                {r.reset && (
+                  <span title="Reset" style={{ opacity: 0.8 }}>
+                    ↻ {fmt.format(r.reset)}
+                  </span>
+                )}
+              </div>
+              <div
+                role="meter"
+                aria-label={`${g.name} ${r.label} used`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={r.used}
+                style={{
+                  background: "color-mix(in srgb,currentColor 12%,transparent)",
+                  height: 3,
+                  marginTop: 3,
+                  borderRadius: 2,
+                }}
+              >
+                <div
+                  style={{
+                    background: "currentColor",
+                    height: "100%",
+                    width: `${r.used}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+// Pi 1.10 has no cost-detail slot. Mount only inside its existing popup, never replace the footer.
+const listeners = new Set<(popup: Element | null) => void>();
+let observer: MutationObserver | undefined;
+const selector = '[data-figure-detail="cost"]';
+function sync() {
+  listeners.values().next().value?.(document.querySelector(selector));
+}
+export function Monitor() {
+  const [popup, set] = useState<Element | null>(null);
+  useEffect(() => {
+    listeners.add(set);
+    if (!observer) {
+      observer = new MutationObserver((records) => {
+        for (const record of records)
+          for (const nodes of [record.addedNodes, record.removedNodes])
+            for (const n of nodes)
+              if (
+                n instanceof Element &&
+                (n.matches(selector) || n.querySelector(selector))
+              )
+                return sync();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    sync();
+    return () => {
+      listeners.delete(set);
+      if (listeners.size) sync();
+      else {
+        observer?.disconnect();
+        observer = undefined;
+      }
+    };
+  }, []);
+  return popup ? createPortal(<Details />, popup) : null;
+}
+export default defineFacet((_, self) => {
+  self.contribute(SessionParts, [
+    { slot: "header", part: usage.id("monitor"), component: Monitor },
+  ]);
+});

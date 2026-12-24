@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.13.1
+# Pi Telegram 0.14.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -78,3 +78,5 @@ Pi Memory 1.3 opcional: habilite o modo automático local e envie pessoalmente `
 O padrão começa desligado. No Pi Roam web, o proprietário abre um caderno do Pi Memory em uma sessão privada vinculada ao Telegram. Em **Telegram → Todos os bots**, confira o final da conta, escolha **Ativar para todos os bots** e confirme. Só o proprietário pode autorizar no painel web. Vale para bots privados atuais e futuros do mesmo proprietário e da mesma conta do Telegram com metadados de memória habilitados (explicitamente ou por `memory-default.json`). Grupos, sessões compartilhadas e vínculos ambíguos ficam fora. Cada bot tem um armazenamento local por sessão, bot, conta e tópico, mesmo sem caderno. Nada é importado ou compartilhado entre cadernos. Vínculos individuais têm prioridade e continuam independentes.
 
 Novas mensagens de texto individuais do Telegram podem guardar preferências reconhecidas e notas seguras pedidas explicitamente (100 entradas por vínculo), além de consultar itens relevantes. Sem varredura retroativa, acesso ao projeto, revisão paga ou Dream. Com Scheduler 0.4, resultados confirmados de Crons separados também podem entrar na próxima interação privada elegível na conversa principal pela web ou pelo Telegram. **Pausar aqui** suspende a herança neste vínculo. No chat correspondente do Pi Roam web, `Desativar memória do Telegram` também pausa o padrão ativo e desfaz o vínculo individual. Para voltar, use **Retomar aqui** no painel do proprietário. **Desativar padrão** preserva notas e vínculos individuais. O botão de exclusão apaga as memórias herdadas do proprietário, não o histórico nem os cadernos. Proteja os backups do servidor.
+
+Com o [Pi Usage](../usage/README.pt-BR.md) opcional, Status e `/status` mostram consumo e renovação (hora de São Paulo) nas sessões privadas verificadas do proprietário. Sem novos botões. Só ative as fontes se quiser compartilhar os indicadores com seus chats vinculados no Telegram.

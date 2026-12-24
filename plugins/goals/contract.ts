@@ -26,6 +26,7 @@ const command = obj({
   action: oneOf("get", "start", "pause", "resume", "stop"),
   revision: opt(str({ max: 64 })),
   limits: opt(budget),
+  notify: opt(bool()),
 });
 const state = obj({
   run: str(),
@@ -37,6 +38,8 @@ const state = obj({
   reason: str(),
   running: bool(),
   ready: bool(),
+  telegram: bool(),
+  notify: bool(),
   limits: budget,
   used: int(),
   spent: int(),
@@ -46,7 +49,7 @@ const state = obj({
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = goals.remote("review", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

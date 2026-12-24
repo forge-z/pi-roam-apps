@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.16.1
+# Pi Telegram 0.17.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -92,3 +92,9 @@ Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quanti
 A cada execução de um Cron com IA, o agente decide se há algo a comunicar. Não é preciso marcar uma opção ou recriar tarefas existentes. Descreva na tarefa o que merece atenção. Relatórios solicitados e informações relevantes devem ser entregues. As colunas antigas de entrega são ignoradas. Lembretes comuns e `/quiet` não mudam.
 
 Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a resposta final correspondente igual a `NOTHING` (ignorando espaços externos) gera silêncio. Não envia resultado no Telegram nem contexto de relatório entregue. **History** mostra `silent`. A execução continua contando, pode gerar custos e permanece no histórico normal do Pi. A regra substitui instruções de resposta sem novidades. O modelo deve informar falhas, dúvidas e verificações incompletas; o plugin não verifica a checagem por conta própria. Outros textos são entregues. Resposta vazia ou ausente não conta como sucesso silencioso. Atualize os dois plugins juntos.
+
+## Goals 0.2 + Telegram 0.17
+
+Confira a primeira etapa pendente em Goals. O agente recebe instruções para verificar o trabalho anterior, salvar em Tasks uma nota curta sem dados sensíveis e registrar bloqueios com a informação necessária. O Proactive pode destacar uma tarefa bloqueada se o dono já conectou o Tasks. Nenhuma fonte ou alerta é ativado automaticamente. Dois turnos seguidos sem concluir uma etapa interrompem a execução. Avançar várias etapas num turno também interrompe a continuação. Resolva bloqueios no Tasks antes de uma nova aprovação. A lista sobrevive ao recarregamento; a autorização não.
+
+Com um único vínculo privado verificado, **Telegram: completion or blocker only** é opcional, vem desligado e vale só para aquela execução aprovada. No máximo um aviso fixo após um turno correspondente concluído ou bloqueado. Sem título, nota, resposta do modelo, mensagens intermediárias ou botões. Silêncio, horário restrito, mudança de vínculo ou perda de acesso podem impedir o aviso. Não há nova tentativa. Limites, interrupções, parada manual e entradas alheias não geram esse aviso. A conclusão é informada pelo agente.

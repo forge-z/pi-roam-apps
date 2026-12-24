@@ -1,0 +1,6 @@
+# Install Pi Goals 0.1.0
+
+1. Review a trusted revision and confirm Pi Roam 1.10.0, Node 26, Pi Tasks 0.1.2 and intended session access. Ask before upgrading Tasks, installing Goals, restarting or widening access. The trusted in-process Tasks integration shares only one local checklist under the owner's read grant, not its note. No separate agent credentials or tool are needed.
+2. In the repository checkout with matching dependencies run `node --test plugins/goals/*.test.mjs plugins/tasks/*.test.mjs`, `tsc --noEmit -p plugins/goals` and `pi-roam plugin check plugins/goals --json`. Integration tests require the sibling Tasks source and use isolated synthetic model providers. Stop on failure.
+3. If approved, install the two directories separately through native controls, Tasks first. Check loaded state and errors. Report isolated and live checks separately. Leave Goals off. Never approve, start or resume autonomous work for the owner.
+4. Explain tool access, potential cost overruns, closing the pane and Stop semantics. Only the owner may choose a harmless checklist, review the limits and confirm in an owner-only session. Do not replace an existing checklist to test. Stop Goals before changing access or uninstalling. Check Pi's normal Stop separately for active work.

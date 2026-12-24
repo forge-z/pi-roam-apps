@@ -1,0 +1,7 @@
+{
+  "name": "forge.goals",
+  "title": "Pi Goals",
+  "version": "0.1.0",
+  "description": "Owner-approved continuation of a session checklist within explicit budgets.",
+  "requires": ["pi.coding", "pi.transcript", "pi.harness"]
+}

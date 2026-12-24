@@ -16,7 +16,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 | [Pi Tasks](plugins/tasks/README.pt-BR.md) | Checklist por sessão com progresso ao vivo e retomada da etapa pendente. | 0.1.2 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
 | [Pi Goals](plugins/goals/README.pt-BR.md) | Continuação da tarefa aprovada pelo dono com limites de turnos, tempo e tokens. | 0.1.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/README.pt-BR.md) | Pendências privadas e alertas opcionais só com a contagem. | 0.1.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/proactive/SKILL.md) |
-| [Pi Voice](plugins/voice/README.pt-BR.md) | Voz na web com o agente principal e reprodução opcional via GPT-Live 1.2. | 0.2.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/voice/SKILL.md) |
+| [Pi Voice](plugins/voice/README.pt-BR.md) | Chamadas com o agente principal, teste local e reprodução Live opcional. | 0.3.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/voice/SKILL.md) |
 | [Pi Office](plugins/office/README.pt-BR.md) | Painel Office para pessoas e agentes, com prévias visuais, controle manual e cópias validadas. Linux x64. | 0.3.0 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/office/SKILL.md) |
 | [Pi Exa](plugins/exa/README.pt-BR.md) | Busca, extração, Agent, Websets e monitores com eventos assinados. | 0.3.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/exa/SKILL.md) |
 

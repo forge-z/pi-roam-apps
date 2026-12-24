@@ -314,9 +314,12 @@ export default defineFacet((host) => {
                   current !== t ||
                   (await main(ctx)) !== t.main ||
                   current !== t ||
-                  !clip
+                  (await index.read(scope, ctx)).revision !== t.revision ||
+                  current !== t
                 )
                   throw Error();
+                // Only a still-authorized, matching turn may offer local fallback.
+                if (!clip) return { ...state, text: t.reply, phase: "reply" };
                 return { ...state, clip, phase: "reply" };
               } catch {
                 return fail("Live audio not confirmed. Use the text reply.");

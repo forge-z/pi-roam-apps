@@ -75,3 +75,11 @@ test("context budget accounts for escaping and never truncates JSON", () => {
     4,
   );
 });
+test("an oversized escaped result does not hide the next eligible hit", () => {
+  const short = { key: "next", scope: "session", text: "brief" };
+  const payload = contextPayload([
+    { ...short, key: "large", text: "<".repeat(220) },
+    short,
+  ]);
+  assert.deepEqual(JSON.parse(payload), [short]);
+});

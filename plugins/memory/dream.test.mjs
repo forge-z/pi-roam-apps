@@ -109,3 +109,26 @@ test("stale decisions fail closed on either side even after swapping the retaine
   assert.equal(next[0].history[0].text, "Teste 2");
   assert.equal(JSON.parse(raw).length, 2);
 });
+test("Dream flags opposite states and changed time units on the same subject only", () => {
+  for (const [a, b] of [
+    ["Alertas de estoque ativados", "Alertas de estoque desativados"],
+    ["Acesso ao projeto permitido", "Acesso ao projeto bloqueado"],
+    ["Project dashboard public", "Project dashboard private"],
+    ["Backup validation required", "Backup validation optional"],
+    ["Validation before deployment", "Validation after deployment"],
+    ["Prazo de entrega 2 dias", "Prazo de entrega 2 semanas"],
+    ["Session timeout 10 minutes", "Session timeout 10 hours"],
+  ]) {
+    const raw = sample(a, b);
+    assert.equal(summarize(raw, cutoff).conflicts, 1, a);
+    assert.equal(audit(raw).length, 0);
+    assert.equal(suggestion(a, b, audit(raw, true)[0].reason), "");
+  }
+  for (const pair of [
+    ["Project dashboard public", "Project repository private"],
+    ["Session timeout 10 minutes", "Session timeout 10 minutos"],
+    ["Access allowed", "Access blocked"],
+    ["Backup validation required or optional", "Backup validation optional"],
+  ])
+    assert.equal(summarize(sample(...pair), cutoff).conflicts, 0);
+});

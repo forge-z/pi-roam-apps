@@ -157,6 +157,15 @@ export function rank(notes: Note[], person: string, input: string) {
         n.source.startsWith(`entry:${person}:`)) &&
       (!n.key.startsWith("auto.") || n.source.startsWith(`auto:${person}:`)),
   );
+  // Only generated episode keys are interchangeable. A manual key can
+  // change the meaning of an identical value. Compare before clipping.
+  const seen = new Set<string>();
+  function distinct(n: Note) {
+    if (!n.key.startsWith("episode.")) return true;
+    if (seen.has(n.text)) return false;
+    seen.add(n.text);
+    return true;
+  }
   // Books keep newest changes first. A generic resume question has no topic keywords.
   const resume =
     /^(?:onde paramos|vamos retomar|o que decidimos|where did we leave off|what did we decide)[?.!]?$/u.test(
@@ -164,7 +173,7 @@ export function rank(notes: Note[], person: string, input: string) {
     );
   if (resume) {
     const recent = visible
-      .filter((n) => n.key.startsWith("episode."))
+      .filter((n) => n.key.startsWith("episode.") && distinct(n))
       .slice(0, 3);
     if (recent.length)
       return [
@@ -183,6 +192,7 @@ export function rank(notes: Note[], person: string, input: string) {
       (query.some((q) => aliases.includes(q)) ? 2 : 0)
     );
   })
+    .filter(distinct)
     .slice(0, 4)
     .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
 }

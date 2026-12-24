@@ -28,3 +28,5 @@ Memory 1.4 and Telegram 0.13: test with `node --test tests/bot-consent.test.mjs`
 Memory 1.5: Dream shows live guided suggestions only in opted-in books. Explain local language and number heuristics, stale drafts, the two revision checks and permanent loss of the removed key and history. Only a person should confirm a web merge. Verify with synthetic conflicts and cancel first. No model, conversation scan or Telegram store access.
 
 Memory 1.5.1: verify the English Notes, Dream, Telegram and Settings sections on mobile and desktop. Dream is per notebook, not a bot account switch. Telegram management requires owner access. Data controls and advanced settings are collapsed. Never change consent just to test the interface.
+
+Memory 1.6: verify repeated personal episodes, distinct manual keys, escaped context limits and opposite-state/time-unit Dream hints with synthetic fixtures. No migration, permission changes or review activation required. Never resolve a possible conflict on behalf of the owner.

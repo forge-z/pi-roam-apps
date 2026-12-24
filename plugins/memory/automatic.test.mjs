@@ -268,3 +268,44 @@ test("resume keeps only the latest three personal episodes, never other senders 
   assert.deepEqual(relevant(notes, "other", "Onde paramos?"), []);
   assert.deepEqual(relevant(notes, "tester", "How does a compiler work?"), []);
 });
+test("repeated personal episodes consume one slot without merging manual keys or clipped prefixes", () => {
+  const note = (id, text, person = "tester") => ({
+    key: `episode.${id}`,
+    text,
+    source: `entry:${person}:${id}`,
+    date: "today",
+    revision: "r",
+  });
+  const row = [
+    ...JSON.parse(data),
+    note(6, "Review stock", "other"),
+    note(5, "Review stock"),
+    note(4, "Review stock"),
+    note(3, "Review sales"),
+    note(2, "Review orders"),
+  ];
+  const keys = (items, q) =>
+    relevant(JSON.stringify(items), "tester", q).map((n) => n.key);
+  for (const q of ["onde paramos?", "Review"])
+    assert.deepEqual(keys(row, q), ["episode.5", "episode.3", "episode.2"]);
+  const prefix = "Review ".repeat(35);
+  assert.equal(
+    keys([row[0], note(2, prefix + "yes"), note(1, prefix + "no")], "Review")
+      .length,
+    2,
+  );
+  assert.deepEqual(
+    keys(
+      [
+        row[0],
+        ...["first", "second"].map((key) => ({
+          ...note(1, "Review"),
+          key,
+          source: "manual",
+        })),
+      ],
+      "Review",
+    ),
+    ["first", "second"],
+  );
+});

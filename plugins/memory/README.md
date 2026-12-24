@@ -3,6 +3,8 @@
 Keep a small notebook for one conversation or share it with the sessions of a workspace. Notes are stored in a Pi Roam plugin table, separate from the conversation transcript. Manual notes and local preferences require no extra model calls. Optional AI review is off by default.
 
 [Português](README.pt-BR.md)
+In 1.5.1 the panel is in English. **Notes** shows saved content, **Dream** reviews this notebook, **Telegram** manages the separate private bot default for eligible owners, and **Settings** contains capture, advanced details and JSON transfer. Opening a section never grants consent.
+
 
 [Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
 
@@ -102,7 +104,7 @@ The same local rules work for individual texts from the explicitly linked Telegr
 
 ## Dream · optional guided review (1.5)
 
-A human editor selects **Dream → Enable & review** in a notebook. This runs once immediately. With Pi Scheduler 0.3.1 or later loaded, it runs again on the first five-minute maintenance tick at or after 03:00 São Paulo time each day, even with Telegram disconnected. Missed days are not replayed. Without Scheduler, use **Review now**. **Turn off & clear report** stops it and removes the report.
+A human editor selects **Dream → Enable & review** in a notebook. This runs once immediately. With Pi Scheduler 0.3.1 or later loaded, it runs again on the first five-minute maintenance tick at or after 03:00 São Paulo time each day, even with Telegram disconnected. Missed days are not replayed. Without Scheduler, use **Review now**. **Review settings → Turn off & clear report** stops it and removes the report.
 
 Dream stores only the most recent time and counts of current manual notes, duplicate pairs, possible conflicts, similar pairs and notes aged 90+ days. Readers can see the report (including via `audit`); the live suggestions may differ after edits. No transcript, history, preferences, episodes, procedure or other notebook is included. No model calls, notification or automatic note changes. Weekly context review and paid AI remain separate.
 
@@ -118,6 +120,6 @@ Optional Pi Memory 1.3: enable local automatic mode and personally send `Pi Memo
 
 ### One approval for private bots (Memory 1.4 + Telegram 0.13)
 
-Off by default. As the owner, open a Pi Memory notebook in a verified private Telegram session on the web. Expand **Telegram → All bots**, check the account suffix, choose **Enable for all bots** and confirm. Only a direct owner action in the web panel can grant this. Existing and future private bots matching the same Pi owner and Telegram account must have memory metadata enabled (explicitly or by `memory-default.json`). No groups, shared sessions or ambiguous pairings. Each bot uses its own local store scoped to session, bot, account and topic, even without a notebook. No old notebook contents are imported or shared. An individual notebook link takes priority and stays independent.
+Off by default. As the owner, open a Pi Memory notebook in a verified private Telegram session on the web. Select **Telegram → All bots**, check the account suffix, choose **Enable for all bots** and confirm. Only a direct owner action in the web panel can grant this. Existing and future private bots matching the same Pi owner and Telegram account must have memory metadata enabled (explicitly or by `memory-default.json`). No groups, shared sessions or ambiguous pairings. Each bot uses its own local store scoped to session, bot, account and topic, even without a notebook. No old notebook contents are imported or shared. An individual notebook link takes priority and stays independent.
 
-New single Telegram texts can save recognized preferences and explicit safe notes (100 total per binding) and recall relevant entries. No retroactive scan, project access, paid AI review or Dream. With Scheduler 0.4, confirmed separate Cron deliveries can also reach the next eligible private main turn on web or Telegram. **Pause here** suspends inheritance for this binding. In its Pi Roam web chat, `Pi Memory: Telegram off` also pauses an active default and disconnects an individual link. **Resume here** requires the owner panel. **Disable default** retains stored entries and individual links; the erase button deletes inherited stores for this owner, not chat history or notebooks. Keep server backups private.
+New single Telegram texts can save recognized preferences and explicit safe notes (100 total per binding) and recall relevant entries. No retroactive scan, project access, paid AI review or Dream. With Scheduler 0.4, confirmed separate Cron deliveries can also reach the next eligible private main turn on web or Telegram. **Pause default here** suspends inheritance for this binding. In its Pi Roam web chat, `Pi Memory: Telegram off` also pauses an active default and disconnects an individual link. **Resume default here** requires the owner panel. **Turn off default** retains stored entries and individual links; the erase button deletes inherited stores for this owner, not chat history or notebooks. Keep server backups private.

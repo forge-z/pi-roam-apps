@@ -1,3 +1,4 @@
+import { offerReview } from "./approvals.ts";
 import { offerProactive } from "./proactive.ts";
 import { taskTick } from "./tasks.ts";
 import { createHash } from "node:crypto";
@@ -64,14 +65,40 @@ export async function reminders(
   const bindings = channel("forge.telegram.scheduler.v1");
   const bind = (q: any) => {
     if (q.session !== c.session || !verified() || signal.aborted) return;
-    q.call = async (input: object) => {
+    q.call = async (input: { action?: string; language?: string }) => {
+      const live = () => verified() && !signal.aborted;
+      let main: string;
       try {
-        await pi.main();
+        main = await pi.main();
+        if (
+          input.action === "propose" &&
+          (await pi.taskState?.())?.main !== main
+        )
+          return "Private session required.";
       } catch {
         return "Session unavailable.";
       }
-      if (signal.aborted) return "Pairing changed.";
-      return ask(c, { op: "manage", input }) ?? "Scheduler unavailable.";
+      if (!live()) return "Pairing changed.";
+      const receipt: { id?: number } = {};
+      const status =
+        ask(c, { op: "manage", input, receipt }) ?? "Scheduler unavailable.";
+      if (input.action === "propose" && receipt.id) {
+        const shown = await offerReview(
+          api,
+          (data) => ask(c, data),
+          main,
+          receipt.id,
+          !input.language || /^pt/i.test(input.language),
+          live,
+        ).catch(() => false);
+        if (shown)
+          return (
+            "Pending AI task #" +
+            receipt.id +
+            ". Not active. Telegram review sent. Await owner action; do not ask again."
+          );
+      }
+      return status;
     };
   };
   const alerts = channel("forge.exa.telegram.v1");

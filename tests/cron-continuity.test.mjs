@@ -312,3 +312,86 @@ test(
     assert.ok(second?.includes("mock-tool-answer"), second?.slice(-500));
   },
 );
+
+test("attention-only delivery records silent checks without sending or retaining reports, in either mode", async (t) => {
+  const db = openAgenda(":memory:");
+  t.after(() => db.close());
+  const now = Date.now();
+  for (const isolated of [false, true])
+    for (const [delivery, text, status] of [
+      ["attention", " NOTHING\n", "silent"],
+      ["attention", "NOTHING.", "answered"],
+      ["attention", "NOTHING\nPartial check", "answered"],
+      ["attention", "Check failed", "answered"],
+      ["attention", "", "unconfirmed"],
+      ["always", "NOTHING", "answered"],
+      [undefined, "NOTHING", "answered"],
+    ]) {
+      const scope = crypto.randomUUID();
+      const run = (q, at = now) => db.handle({ ...q, scope }, at);
+      run(
+        {
+          op: "manage",
+          input: {
+            action: "propose",
+            when: "1m",
+            text: "Check a queue",
+            delivery,
+          },
+        },
+        now - 61000,
+      );
+      const [r] = run({ op: "rows" });
+      assert.ok(
+        run(
+          {
+            op: "enableTask",
+            id: r.id,
+            target: "root",
+            snapshot: JSON.stringify(r),
+            isolated,
+          },
+          now - 61000,
+        ),
+      );
+      const sent = [];
+      let prompt = "";
+      const pi = {
+        taskState: async () => ({ main: "root", idle: true }),
+        send: async (r) => {
+          prompt = r.text;
+        },
+        launch: async (r) => {
+          prompt = r.text;
+          return "lane";
+        },
+        inspect: async () => ({ kind: "reply", text }),
+      };
+      const tick = taskTick(
+        pi,
+        run,
+        async (s) => sent.push(s),
+        new AbortController().signal,
+      );
+      await tick(now);
+      await tick(now + 1);
+      await tick(now + 2);
+      assert.equal(
+        prompt.includes("exactly NOTHING"),
+        delivery === "attention",
+      );
+      assert.equal(sent.length, status === "silent" ? 0 : 1);
+      assert.equal(run({ op: "rows", history: true }).events[0].status, status);
+      assert.equal(run({ op: "rows" }).length, 0);
+      assert.equal(
+        run({
+          op: "context",
+          main: "root",
+          at: now + 3,
+          since: 0,
+          turn: "next",
+        }).length,
+        isolated && status === "answered" ? 1 : 0,
+      );
+    }
+});

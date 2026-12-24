@@ -18,6 +18,7 @@ type Row = {
   remaining?: number | null;
   target?: string | null;
   revision?: number;
+  attention?: number;
 };
 export function next(now: number, mode: Repeat, clock: string, zone: string) {
   const start =
@@ -61,6 +62,8 @@ export function openAgenda(file: string) {
   for (const [name, type] of [
     ["remaining", "INTEGER"],
     ["target", "TEXT"],
+    ["attention", "INTEGER DEFAULT 0"],
+    ["deliveryRevision", "INTEGER DEFAULT 0"],
     ["revision", "INTEGER DEFAULT 0"],
   ])
     if (!columns.some((c) => c.name === name))
@@ -73,7 +76,7 @@ export function openAgenda(file: string) {
       .get(scope, now) as Row | undefined;
   }
   function describe(r: Row) {
-    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
+    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + (r.attention ? " · Attention only · " : " · ") : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
   }
   function command(scope: string, text: string, now: number): string {
     const input = text
@@ -151,7 +154,7 @@ export function openAgenda(file: string) {
   function rowsFor(scope: string) {
     return db
       .prepare(
-        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
+        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision,attention,deliveryRevision FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
       )
       .all(scope, taskScope(scope)) as Row[];
   }
@@ -164,6 +167,7 @@ export function openAgenda(file: string) {
       when?: string;
       zone?: string;
       runs?: number;
+      delivery?: string;
     },
     now: number,
     receipt?: { id?: number },
@@ -171,6 +175,11 @@ export function openAgenda(file: string) {
     const proposed = input.action === "propose";
     const action = proposed ? "create" : input.action,
       id = input.id;
+    if (
+      input.delivery !== undefined &&
+      (!proposed || !["attention", "always"].includes(input.delivery))
+    )
+      return "Delivery mode is only for AI proposals.";
     if (!proposed && input.runs !== undefined)
       return "Only proposals accept runs.";
     const rows = rowsFor(scope);
@@ -261,9 +270,18 @@ export function openAgenda(file: string) {
         return "Use 1–30 runs (one for a one-time task).";
       const result = db
         .prepare(
-          "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
+          "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining,attention) VALUES(?,?,?,?,?,?,1,?,?)",
         )
-        .run(taskScope(scope), body, due, mode, clock, zone, count);
+        .run(
+          taskScope(scope),
+          body,
+          due,
+          mode,
+          clock,
+          zone,
+          count,
+          Number(input.delivery === "attention"),
+        );
       if (receipt) receipt.id = Number(result.lastInsertRowid);
       return (
         "Pending AI task #" +
@@ -272,7 +290,10 @@ export function openAgenda(file: string) {
         stamp(due, zone) +
         " · " +
         count +
-        " run(s). Not active. Review and enable in Telegram /menu → Tools → Crons."
+        (input.delivery === "attention"
+          ? " run(s) · Attention only."
+          : " run(s).") +
+        " Not active. Review and enable in Telegram /menu → Tools → Crons."
       );
     }
     if (old)
@@ -321,6 +342,22 @@ export function openAgenda(file: string) {
     }
     if (q.op === "rows") return rowsFor(scope);
     if (q.op === "manage") return manage(scope, q.input, now, q.receipt);
+    // Owner menu only. Delivery does not grant execution or change the task revision.
+    if (q.op === "setDelivery") {
+      const r = rowsFor(scope).find((r) => r.id === q.id);
+      if (
+        !r?.remaining ||
+        JSON.stringify(r) !== q.snapshot ||
+        typeof q.attention !== "boolean" ||
+        !!r.attention === q.attention
+      )
+        return false;
+      return !!db
+        .prepare(
+          "UPDATE reminders SET attention=?,deliveryRevision=deliveryRevision+1 WHERE scope=? AND id=?",
+        )
+        .run(Number(q.attention), taskScope(scope), r.id).changes;
+    }
     if (q.op === "enableTask" || q.op === "rejectTask") {
       const r = rowsFor(scope).find((r) => r.id === q.id);
       if (
@@ -440,7 +477,14 @@ export function openAgenda(file: string) {
             "UPDATE reminders SET remaining=remaining-1,due=? WHERE id=?",
           ).run(next(now, r.mode, r.clock, r.zone), r.id);
         const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
-        return { ticket, id: r.id, prompt: r.body, skip, isolated };
+        return {
+          ticket,
+          id: r.id,
+          prompt: r.body,
+          skip,
+          isolated,
+          attention: !!r.attention,
+        };
       }
       if (q.op !== "claim") throw Error("Unknown operation");
       const r = first(scope, now);

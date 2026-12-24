@@ -33,3 +33,5 @@ Memory 1.4 and Telegram 0.13: test with `node --test tests/bot-consent.test.mjs`
 Optional Pi Usage: obtain approval for sharing quota counters with paired private owner chats. Follow the Usage installation skill and check Status with and without an available source.
 
 For Telegram 0.15 + Scheduler 0.5, run the repository's `tests/agenda.test.mjs` with both plugins. Verify counts, filtered history, time previews and stale-save rejection in isolation. Check Active, Paused, Pending and History in the private menu only with consent. Never activate proposals for the owner. Ask before updating each plugin; avoid interrupting tasks or invalidating open approvals.
+
+Install Telegram 0.16 and Scheduler 0.6 together for conditional AI delivery. Verify `tests/cron-approval.test.mjs`, `tests/agenda.test.mjs` and `tests/cron-continuity.test.mjs` from the repository root. Existing schedules default to Always. Only the owner chooses Delivery in Telegram. Do not change approvals or delivery settings on their behalf. A silent run still consumes one occurrence; distinguish it from muted notifications and failed checks.

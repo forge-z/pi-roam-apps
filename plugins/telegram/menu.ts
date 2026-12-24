@@ -1,3 +1,4 @@
+import { usageStatus } from "./usage.ts";
 import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
 import { ask } from "./agenda.ts";
@@ -87,6 +88,7 @@ export async function panel(
       () => false,
     );
     text += ` · Status\n\n${connected ? "Connected" : "Session unavailable"}\nLast delivery: ${state.delivery ?? "—"}\nSound: ${muted || quiet(c, now) ? "Off" : "On"}\nAttachments: ${c.media ? "On" : "Off"}\nScheduler: ${available() ? "On" : "Off"}`;
+    if (connected) text += await usageStatus(pi);
     row(["Refresh", "status"]);
     row([back, "menu"]);
   } else if (page === "help") {

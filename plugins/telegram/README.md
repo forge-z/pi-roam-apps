@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.13.1 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.14.0 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -82,3 +82,5 @@ Optional Pi Memory 1.3: enable local automatic mode and personally send `Pi Memo
 Off by default. As the owner, open a Pi Memory notebook in a verified private Telegram session on the web. Expand **Telegram → All bots**, check the account suffix, choose **Enable for all bots** and confirm. Only a direct owner action in the web panel can grant this. Existing and future private bots matching the same Pi owner and Telegram account must have memory metadata enabled (explicitly or by `memory-default.json`). No groups, shared sessions or ambiguous pairings. Each bot uses its own local store scoped to session, bot, account and topic, even without a notebook. No old notebook contents are imported or shared. An individual notebook link takes priority and stays independent.
 
 New single Telegram texts can save recognized preferences and explicit safe notes (100 total per binding) and recall relevant entries. No retroactive scan, project access, paid AI review or Dream. With Scheduler 0.4, confirmed separate Cron deliveries can also reach the next eligible private main turn on web or Telegram. **Pause here** suspends inheritance for this binding. In its Pi Roam web chat, `Pi Memory: Telegram off` also pauses an active default and disconnects an individual link. **Resume here** requires the owner panel. **Disable default** retains stored entries and individual links; the erase button deletes inherited stores for this owner, not chat history or notebooks. Keep server backups private.
+
+Optional [Pi Usage](../usage/): Status and `/status` show available plan usage and reset times (São Paulo) in verified private owner sessions. No extra buttons. Only enable these sources if sharing counters with your linked Telegram chats is acceptable.

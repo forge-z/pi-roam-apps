@@ -11,6 +11,8 @@ type Entry = {
   due: number;
   snooze: number;
   sent: boolean;
+  lead?: number;
+  overdueAlert?: boolean;
 };
 export type Data = {
   revision: number;
@@ -51,13 +53,13 @@ function candidates(d: Data, t: Task | null | undefined, now: number) {
     title: i.title,
     kind: i.kind,
     due: i.due,
-    start: i.due - day,
+    start: i.due - (i.lead ?? 24) * hour,
     track: i,
   }));
   const seen = d.seen;
   if (d.tasks && t && seen && seen.key === t.key && !seen.hidden) {
     const due = seen.since + (t.blocked ? 0 : day);
-    return [
+    const all = [
       ...list,
       {
         id: "task:" + seen.key,
@@ -67,7 +69,10 @@ function candidates(d: Data, t: Task | null | undefined, now: number) {
         start: due,
         track: seen,
       },
-    ].sort((a, b) => a.due - b.due);
+    ];
+    const priority = (i: (typeof all)[number]) =>
+      i.kind === "blocked" ? 0 : i.due <= now ? 1 : 2;
+    return all.sort((a, b) => priority(a) - priority(b) || a.due - b.due);
   }
   return list.sort((a, b) => a.due - b.due);
 }
@@ -103,6 +108,9 @@ export function view(
             kind: i.kind,
             due: new Date(i.due).toISOString(),
             ready: !d.paused && i.start <= now && i.track.snooze <= now,
+            overdue: "due" in i.track && i.due <= now,
+            review: new Date(Math.max(i.start, i.track.snooze)).toISOString(),
+            overdueAlert: "due" in i.track && !!i.track.overdueAlert,
             snoozed: i.track.snooze > now,
           })),
   };
@@ -131,10 +139,12 @@ export function change(
       break;
     case "alertsOn":
       if (!pin) return "Exactly one verified Telegram pairing is required.";
+      if (d.pin !== pin) for (const i of d.items) i.overdueAlert = false;
       d.pin = pin;
       break;
     case "alertsOff":
       d.pin = "";
+      for (const i of d.items) i.overdueAlert = false;
       break;
     case "add": {
       const title = c.title?.trim();
@@ -162,7 +172,13 @@ export function change(
       const fold = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
       if (d.items.some((i) => fold(i.title) === fold(title)))
         return "Already tracking this title.";
+      const lead = Number(c.lead ?? 24);
+      if (![0, 4, 24, 48].includes(lead)) return "Invalid review window.";
+      if (c.overdueAlert && (!d.pin || !lead))
+        return "Enable alerts and choose an advance review first.";
       d.items.push({
+        lead,
+        overdueAlert: c.overdueAlert === true,
         id: randomUUID(),
         kind: c.topic,
         title,
@@ -172,13 +188,27 @@ export function change(
       });
       break;
     }
+    case "cancelExtra": {
+      const item = d.items.find((i) => i.id === c.id);
+      if (!item?.overdueAlert) return "No extra alert pending.";
+      item.overdueAlert = false;
+      break;
+    }
     case "snooze":
     case "done":
     case "dismiss": {
       const item = candidates(d, t, now).find((i) => i.id === c.id);
       if (!item) return "No longer available.";
       if (c.action === "snooze") {
-        item.track.snooze = now + 4 * hour;
+        if (d.paused || item.start > now || item.track.snooze > now)
+          return "Not ready for review.";
+        item.track.snooze =
+          c.delay === "tomorrow"
+            ? Temporal.Instant.fromEpochMilliseconds(now)
+                .toZonedDateTimeISO(zone)
+                .add({ days: 1 })
+                .withPlainTime("09:00").epochMilliseconds
+            : now + 4 * hour;
         item.track.sent = false;
       } else if (item.track === d.seen) d.seen!.hidden = true;
       else d.items = d.items.filter((i) => i.id !== c.id);
@@ -201,10 +231,18 @@ export function claim(
     Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).hour;
   if (h < 8 || h >= 20) return 0;
   const ready = candidates(d, t, now).filter(
-    (i) => !i.track.sent && i.start <= now && i.track.snooze <= now,
+    (i) =>
+      i.start <= now &&
+      i.track.snooze <= now &&
+      (!i.track.sent ||
+        ("due" in i.track && i.track.overdueAlert && i.due <= now)),
   );
   if (ready.length) {
-    for (const i of ready) i.track.sent = true;
+    for (const i of ready) {
+      i.track.sent = true;
+      // A first claim delayed past the deadline consumes both stages at once.
+      if ("due" in i.track && now >= i.due) i.track.overdueAlert = false;
+    }
     d.last = now;
     d.revision++;
   }

@@ -91,3 +91,109 @@ test("recheck before a notification: superseded tasks, late correction and revok
   change(d, { revision: d.revision, action: "alertsOff" }, t, now);
   assert.equal(claim(d, t, "original", now), 0);
 });
+
+test("review windows and legacy records keep the original lead and no extra alert", () => {
+  for (const lead of ["0", "4", "24", "48", undefined]) {
+    const d = empty();
+    d.pin = "pair";
+    assert.equal(
+      change(
+        d,
+        { ...follow, due: "2030-01-03T14:00", lead, revision: d.revision },
+        null,
+        now,
+      ),
+      "",
+    );
+    if (!lead) {
+      delete d.items[0].lead;
+      delete d.items[0].overdueAlert;
+    }
+    const start = now + 2 * day + 5 * hour - Number(lead ?? 24) * hour;
+    assert.equal(view(d, null, start - 1).items[0].ready, false);
+    assert.equal(view(d, null, start).items[0].ready, true);
+    assert.equal(claim(d, null, d.pin, start), 1);
+    assert.equal(claim(d, null, d.pin, now + 3 * day), 0);
+  }
+});
+test("extra alert requires a paired opt-in, respects spacing and persists one claim across reloads", () => {
+  const d = empty();
+  const add = (lead) =>
+    change(
+      d,
+      { ...follow, lead, overdueAlert: true, revision: d.revision },
+      null,
+      now,
+    );
+  assert.ok(add("4"));
+  d.pin = "pair";
+  assert.ok(add("0"));
+  assert.equal(add("4"), "");
+  assert.equal(claim(d, null, d.pin, now + day - hour), 1);
+  assert.equal(claim(d, null, d.pin, now + day), 0);
+  assert.equal(claim(d, null, "other", now + day + 3 * hour), 0);
+  assert.equal(claim(d, null, d.pin, now + day + 3 * hour), 1);
+  const db = store(":memory:");
+  try {
+    db.put("s", "p", d);
+    assert.equal(claim(db.get("s", "p"), null, d.pin, now + day * 2), 0);
+  } finally {
+    db.close();
+  }
+});
+test("late first review coalesces both stages; cancellation, disconnect and completion prevent overdue notices", () => {
+  for (const action of ["late", "cancelExtra", "alertsOff", "done"]) {
+    const d = empty();
+    d.pin = "pair";
+    const act = (c) => change(d, { revision: d.revision, ...c }, null, now);
+    assert.equal(act({ ...follow, overdueAlert: true }), "");
+    if (action === "late") {
+      assert.equal(claim(d, null, d.pin, now + day), 1);
+    } else {
+      assert.equal(claim(d, null, d.pin, now), 1);
+      assert.equal(act({ action, id: d.items[0].id }), "");
+      if (action === "alertsOff")
+        assert.equal(
+          change(
+            d,
+            { action: "alertsOn", revision: d.revision },
+            null,
+            now,
+            "pair",
+          ),
+          "",
+        );
+    }
+    assert.equal(claim(d, null, "pair", now + 2 * day), 0);
+  }
+});
+test("blocked tasks lead overdue reviews; tomorrow follows São Paulo date and keeps the original due time", () => {
+  const d = empty();
+  d.tasks = true;
+  const task = { key: "x", blocked: true, title: "Sample task" };
+  change(d, { ...follow, revision: d.revision }, null, now);
+  const late = Date.parse("2030-01-03T01:00:00Z");
+  observe(d, task, late);
+  const items = view(d, task, late).items;
+  assert.deepEqual(
+    items.map((i) => i.overdue),
+    [false, true],
+  );
+  assert.equal(items[0].kind, "blocked");
+  for (const { id } of items)
+    assert.equal(
+      change(
+        d,
+        { action: "snooze", delay: "tomorrow", id, revision: d.revision },
+        task,
+        late,
+      ),
+      "",
+    );
+  const target = Date.parse("2030-01-03T12:00:00Z");
+  assert.ok(
+    view(d, task, target - 1).items.every((i) => !i.ready && i.snoozed),
+  );
+  assert.ok(view(d, task, target).items.every((i) => i.ready));
+  assert.equal(d.items[0].due, now + day);
+});

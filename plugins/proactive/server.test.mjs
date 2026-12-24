@@ -91,6 +91,21 @@ test(
       await wait(100);
       assert.deepEqual(counts, [1]);
       await act("get");
+      await act("add", {
+        topic: "deadline",
+        title: "Review",
+        due: "2030-01-02T10:00",
+        lead: "4",
+        overdueAlert: true,
+      });
+      const manual = s.items.find((i) => i.kind === "deadline");
+      assert.equal(manual.overdueAlert, true);
+      assert.equal(manual.review, "2030-01-02T09:00:00.000Z");
+      await act("cancelExtra", { id: manual.id });
+      assert.equal(
+        s.items.find((i) => i.kind === "deadline").overdueAlert,
+        false,
+      );
       await act("pause");
       assert.equal(s.paused, true);
       await act("clear");

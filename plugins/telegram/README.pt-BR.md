@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.14.0
+# Pi Telegram 0.15.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.3.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.5.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -80,3 +80,9 @@ O padrão começa desligado. No Pi Roam web, o proprietário abre um caderno do 
 Novas mensagens de texto individuais do Telegram podem guardar preferências reconhecidas e notas seguras pedidas explicitamente (100 entradas por vínculo), além de consultar itens relevantes. Sem varredura retroativa, acesso ao projeto, revisão paga ou Dream. Com Scheduler 0.4, resultados confirmados de Crons separados também podem entrar na próxima interação privada elegível na conversa principal pela web ou pelo Telegram. **Pause default here** suspende a herança neste vínculo. No chat correspondente do Pi Roam web, `Desativar memória do Telegram` também pausa o padrão ativo e desfaz o vínculo individual. Para voltar, use **Resume default here** no painel do proprietário. **Turn off default** preserva notas e vínculos individuais. O botão de exclusão apaga as memórias herdadas do proprietário, não o histórico nem os cadernos. Proteja os backups do servidor.
 
 Com o [Pi Usage](../usage/README.pt-BR.md) opcional, Status e `/status` mostram consumo e renovação (hora de São Paulo) nas sessões privadas verificadas do proprietário. Sem novos botões. Só ative as fontes se quiser compartilhar os indicadores com seus chats vinculados no Telegram.
+
+## Gestão de Crons · Telegram 0.15 + Scheduler 0.5
+
+Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quantidades. Novas propostas de IA ficam em Pending. Tarefas de IA pausadas exigem nova revisão e ativação explícita. **History** mostra até 50 registros por vínculo, oito por página, com filtro nos detalhes de cada item. Horários de registro em São Paulo. Uma resposta de IA não comprova entrega. O histórico não mostra pedidos nem respostas.
+
+**Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.

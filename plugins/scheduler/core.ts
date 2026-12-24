@@ -17,6 +17,7 @@ type Row = {
   paused: number;
   remaining?: number | null;
   target?: string | null;
+  revision?: number;
 };
 export function next(now: number, mode: Repeat, clock: string, zone: string) {
   const start =
@@ -72,7 +73,7 @@ export function openAgenda(file: string) {
       .get(scope, now) as Row | undefined;
   }
   function describe(r: Row) {
-    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.target ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
+    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
   }
   function command(scope: string, text: string, now: number): string {
     const input = text
@@ -308,6 +309,16 @@ export function openAgenda(file: string) {
     if (q.op === "due" && q.features) return "isolated-v1";
     if (q.op === "clearReports")
       return db.prepare("DELETE FROM reports WHERE scope=?").run(scope).changes;
+    if (q.op === "rows" && q.history === true) {
+      const id = Number.isSafeInteger(q.id) ? q.id : null;
+      return {
+        events: db
+          .prepare(
+            "SELECT id,at,status FROM history WHERE scope=? AND (? IS NULL OR id=?) ORDER BY rowid DESC LIMIT 50",
+          )
+          .all(scope, id, id),
+      };
+    }
     if (q.op === "rows") return rowsFor(scope);
     if (q.op === "manage") return manage(scope, q.input, now, q.receipt);
     if (q.op === "enableTask" || q.op === "rejectTask") {
@@ -420,7 +431,7 @@ export function openAgenda(file: string) {
         const skip = changed || now - r.due > 3600000;
         if (changed)
           db.prepare(
-            "UPDATE reminders SET paused=1,target=NULL WHERE id=?",
+            "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE id=?",
           ).run(r.id);
         else if (r.remaining === 1 || r.mode === "em")
           db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);

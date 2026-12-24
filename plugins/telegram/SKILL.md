@@ -31,3 +31,5 @@ Cron continuity: pair Telegram 0.12 and Scheduler 0.4; optional Memory 1.3 requi
 Memory 1.4 and Telegram 0.13: test with `node --test tests/bot-consent.test.mjs` from the repo root. One optional approval in a paired web notebook under Telegram → All bots covers the same owner's memory-enabled private bots on that account. Independent stores, not a shared notebook. Verify the account suffix privately. Never simulate confirmation, approve for the person, or test live memory without permission. Individual links remain independent.
 
 Optional Pi Usage: obtain approval for sharing quota counters with paired private owner chats. Follow the Usage installation skill and check Status with and without an available source.
+
+For Telegram 0.15 + Scheduler 0.5, run the repository's `tests/agenda.test.mjs` with both plugins. Verify counts, filtered history, time previews and stale-save rejection in isolation. Check Active, Paused, Pending and History in the private menu only with consent. Never activate proposals for the owner. Ask before updating each plugin; avoid interrupting tasks or invalidating open approvals.

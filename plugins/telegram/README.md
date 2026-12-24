@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.14.0 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.15.0 — Optional Pi Scheduler 0.5.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -84,3 +84,9 @@ Off by default. As the owner, open a Pi Memory notebook in a verified private Te
 New single Telegram texts can save recognized preferences and explicit safe notes (100 total per binding) and recall relevant entries. No retroactive scan, project access, paid AI review or Dream. With Scheduler 0.4, confirmed separate Cron deliveries can also reach the next eligible private main turn on web or Telegram. **Pause default here** suspends inheritance for this binding. In its Pi Roam web chat, `Pi Memory: Telegram off` also pauses an active default and disconnects an individual link. **Resume default here** requires the owner panel. **Turn off default** retains stored entries and individual links; the erase button deletes inherited stores for this owner, not chat history or notebooks. Keep server backups private.
 
 Optional [Pi Usage](../usage/): Status and `/status` show available plan usage and reset times (São Paulo) in verified private owner sessions. No extra buttons. Only enable these sources if sharing counters with your linked Telegram chats is acceptable.
+
+## Cron management · Telegram 0.15 + Scheduler 0.5
+
+Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. New AI proposals appear in Pending. Paused AI tasks still require explicit review and activation. **History** shows up to 50 recorded outcomes per pairing, eight per page, with a filter in each item's details. Times are recorded in São Paulo time; an AI answer is not proof of delivery. No prompts or results in history.
+
+**Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.

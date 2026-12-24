@@ -41,20 +41,9 @@ test("web conversation never mirrored, including delayed answers", () => {
     entry: 11,
     origin: { channel: "roam" },
   });
-  assert.equal(settle(b, web, answer, "away").action, "ignore");
-  assert.equal(
-    settle(b, web, { ...answer, input: 11 }, "away").action,
-    "roam-only",
-  );
+  assert.equal(settle(b, web, answer).action, "ignore");
+  assert.equal(settle(b, web, { ...answer, input: 11 }).action, "roam-only");
   assert.equal(receive(b, web, turn), web);
-});
-test("active or uncertain web presence sends silently with no later replay", () => {
-  for (const p of ["here", "unknown"]) {
-    const result = settle(b, pending, answer, p);
-    assert.equal(result.action, "telegram");
-    assert.equal(result.silent, true);
-    assert.equal(settle(b, result.state, answer, "away").action, "ignore");
-  }
 });
 test("telegram resumes on new input; no partial, duplicate or unrelated sends", () => {
   const web = receive(b, pending, {
@@ -69,9 +58,9 @@ test("telegram resumes on new input; no partial, duplicate or unrelated sends", 
     { conversation: "other" },
     { input: 11 },
   ])
-    assert.equal(settle(b, state, { ...a, ...patch }, "away").action, "ignore");
-  const r = settle(b, state, a, "away");
+    assert.equal(settle(b, state, { ...a, ...patch }).action, "ignore");
+  const r = settle(b, state, a);
   assert.equal(r.action, "telegram");
   assert.equal(r.message_thread_id, 1);
-  assert.equal(settle(b, r.state, a, "away").action, "ignore");
+  assert.equal(settle(b, r.state, a).action, "ignore");
 });

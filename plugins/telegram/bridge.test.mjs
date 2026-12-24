@@ -54,7 +54,7 @@ test("reopen checkpoint after submission: no second Pi input or saved content", 
   const pi = {
     main: async () => "1",
     send: async (req) => inputs.push(req),
-    inspect: async () => ({ kind: "reply", text: "result", present: false }),
+    inspect: async () => ({ kind: "reply", text: "result" }),
   };
   const api = {
     next: async (offset) => (offset > 101 ? undefined : update),
@@ -136,7 +136,7 @@ test("do not replay an ambiguous outbound failure", async () => {
     {
       main: async () => "1",
       send: async () => {},
-      inspect: async () => ({ kind: "reply", text: "demo", present: false }),
+      inspect: async () => ({ kind: "reply", text: "demo" }),
     },
   );
   await assert.rejects(pending.poll(), /network error/);
@@ -185,7 +185,7 @@ test(
       () => ({
         main: async () => "1",
         send: async (r) => seen.push(r),
-        inspect: async () => ({ kind: "reply", present: false, text: "ok" }),
+        inspect: async () => ({ kind: "reply", text: "ok" }),
       }),
       http,
     );
@@ -257,7 +257,7 @@ test("batch only adjacent authorized short messages and pin the batch across ret
     const pi = {
       main: async () => "main",
       send: async (r) => inputs.push(r.text),
-      inspect: async () => ({ kind: "reply", text: "answer", present: false }),
+      inspect: async () => ({ kind: "reply", text: "answer" }),
     };
     const save = async (s) => {
       state = s;

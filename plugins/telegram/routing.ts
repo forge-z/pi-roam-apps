@@ -55,7 +55,6 @@ export function settle(
     input: number;
     final: boolean;
   },
-  presence: "here" | "away" | "unknown",
 ) {
   const t = s.latest;
   if (
@@ -74,7 +73,6 @@ export function settle(
   return {
     state,
     action: "telegram" as const,
-    silent: presence !== "away",
     chat_id: b.chat,
     message_thread_id: b.topic,
   };

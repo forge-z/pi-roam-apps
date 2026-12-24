@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -105,12 +106,23 @@ test(
         root,
       );
     }, ctx);
+    const notices = [];
+    const bus = channel("forge.goals.telegram.v1");
+    const offer = (q) =>
+      q.offers.push({
+        target: "fixture",
+        send: async (main, status, current) => {
+          if (current()) notices.push(status);
+        },
+      });
+    bus.subscribe(offer);
+    t.after(() => bus.unsubscribe(offer));
     let s = await get();
     assert.equal(s.ready, true);
     assert.equal(s.goal, data.goal);
-    const limits = { turns: 2, tokens: 60000, minutes: 1 };
-    const act = async (action) =>
-      (s = await call({ action, revision: s.revision, limits }));
+    const limits = { turns: 3, tokens: 60000, minutes: 1 };
+    const act = async (action, notify = false) =>
+      (s = await call({ action, revision: s.revision, limits, notify }));
     const stale = s.revision;
     await act("start");
     assert.equal(s.status, "Active");
@@ -126,18 +138,22 @@ test(
       fauxAssistantMessage([fauxText("GOALS_CONTINUE")]),
       fauxAssistantMessage([fauxText("GOALS_CONTINUE")]),
     ]);
-    await act("start");
+    await act("start", true);
+
+    assert.equal(s.notify, true);
     for (let n = 0; n < 47 && s.status === "Active"; n++) {
       await wait(500);
       s = await get();
     }
     assert.ok(s.spent > 0);
     assert.equal(s.used, 2);
-    assert.equal(s.status, "Limited");
+    assert.equal(s.status, "Blocked");
+    assert.deepEqual(notices, ["Blocked"]);
     assert.equal(s.strikes, 2);
     assert.equal(s.done, 0);
     const previous = s.run;
     await act("start");
+    assert.equal(s.notify, false);
     assert.notEqual(previous, s.run);
     assert.equal(
       (await call({ action: "stop", run: previous, revision: stale })).status,

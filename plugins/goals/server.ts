@@ -57,7 +57,17 @@ async function inspect(session: SessionId, ctx: Context) {
   };
 }
 type Principal = Extract<PiRoamPrincipal, { kind: "person" }>;
+type Notice = {
+  target: string;
+  send: (main: string, status: string, current: () => boolean) => Promise<void>;
+};
+function pairing(session: SessionId, person: Principal["person"]) {
+  const offers: Notice[] = [];
+  channel("forge.goals.telegram.v1").publish({ session, person, offers });
+  return offers.length === 1 ? offers[0] : undefined;
+}
 type Job = Run & {
+  notify: string;
   run: string;
   owner: Principal;
   binding: string;
@@ -113,6 +123,27 @@ export default defineFacet((host) => {
                 j.tag = "";
                 j.revision = randomUUID();
                 settle(j, after.plan, check, Date.now());
+                // Only one matched terminal transition can reach this branch. Never retry a notice.
+                if (
+                  j.notify &&
+                  (j.status === "Completed" || j.status === "Blocked") &&
+                  ["stop", "continue"].includes(check.event) &&
+                  after.plan &&
+                  hash(j.plan) === hash(after.plan)
+                ) {
+                  const peer = pairing(session, j.owner.person);
+                  if (peer?.target === j.notify)
+                    await peer
+                      .send(
+                        after.main,
+                        j.status,
+                        () =>
+                          enabled &&
+                          jobs.get(session) === j &&
+                          pairing(session, j.owner.person)?.target === j.notify,
+                      )
+                      .catch(() => {});
+                }
                 return;
               }
               if (j.status !== "Active") return;
@@ -146,7 +177,7 @@ export default defineFacet((host) => {
                   tag: j.tag,
                   dispatch: {
                     id,
-                    text: instruction(j.plan),
+                    text: instruction(j.plan, j.strikes > 0),
                     expected: j.head,
                     expires: j.deadline,
                   },
@@ -197,8 +228,9 @@ export default defineFacet((host) => {
           if (!enabled || (j && j.owner.person !== principal.person))
             throw Error("Unavailable");
           const p = snap.plan;
+          const peer = pairing(session, principal.person);
           const revision = () =>
-            hash([snap.binding, p, j?.revision, j?.status]);
+            hash([snap.binding, p, j?.revision, j?.status, peer?.target]);
           function view(reason = ""): State {
             const shown = j && ongoing(j) ? j.plan : p;
             return {
@@ -217,6 +249,8 @@ export default defineFacet((host) => {
                     ? "An active checklist is required."
                     : ""),
               running: !!j?.tag && ongoing(j),
+              telegram: !!peer,
+              notify: !!j?.notify,
               ready: p?.status === "active" && !ongoing(j),
               limits: j?.limits ?? defaults,
               used: j?.used ?? 0,
@@ -243,6 +277,8 @@ export default defineFacet((host) => {
             p?.status === "active" &&
             !ongoing(j)
           ) {
+            if (input.notify && !peer)
+              return view("No unique verified Telegram pairing.");
             const limits = { ...input.limits },
               expected = j?.revision;
             const check = await runtime.value.host.root(
@@ -259,11 +295,14 @@ export default defineFacet((host) => {
               jobs.get(session) !== j ||
               j?.revision !== expected ||
               check.event !== "idle" ||
+              (input.notify &&
+                peer?.target !== pairing(session, principal.person)?.target) ||
               hash(snap) !== hash(fresh)
             )
               throw Error("Review again");
             j = {
               run: randomUUID(),
+              notify: input.notify ? peer!.target : "",
               owner: principal,
               plan: p,
               limits,

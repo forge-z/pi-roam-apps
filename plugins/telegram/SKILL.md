@@ -35,3 +35,5 @@ Optional Pi Usage: obtain approval for sharing quota counters with paired privat
 For Telegram 0.15 + Scheduler 0.5, run the repository's `tests/agenda.test.mjs` with both plugins. Verify counts, filtered history, time previews and stale-save rejection in isolation. Check Active, Paused, Pending and History in the private menu only with consent. Never activate proposals for the owner. Ask before updating each plugin; avoid interrupting tasks or invalidating open approvals.
 
 Install Telegram 0.16.1 and Scheduler 0.6.1 together. Run the agenda, cron-approval and cron-continuity integration tests. Silence is an agent outcome, not an owner setting. Never rewrite schedules or activate proposals. Check that silent runs count without sending reports and literal reminders still deliver.
+
+Goals 0.2 + Telegram 0.17: test the two-turn stall guard, checkpoint, private pairing and optional status using isolated fixtures. Owner opts in separately on each Goals start. Do not enable Telegram notices, Proactive connections or autonomous work on anyone's behalf. Do not reload during live runs or pending approvals.

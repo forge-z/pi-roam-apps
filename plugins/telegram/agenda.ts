@@ -1,3 +1,4 @@
+import { offerGoals } from "./goals.ts";
 import { offerReview } from "./approvals.ts";
 import { offerProactive } from "./proactive.ts";
 import { readReports, taskTick } from "./tasks.ts";
@@ -193,6 +194,7 @@ export async function reminders(
     signal,
   );
   alerts.subscribe(offer);
+  const stopGoals = offerGoals(c, target, pi, api, read, signal, verified);
   const stopProactive = offerProactive(
     c,
     target,
@@ -217,6 +219,7 @@ export async function reminders(
     accounts.unsubscribe(account);
     reports.unsubscribe(reader);
     alerts.unsubscribe(offer);
+    stopGoals();
     stopProactive();
     bindings.unsubscribe(bind);
   }

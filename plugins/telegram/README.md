@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.16.1 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.17.0 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -96,3 +96,9 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
 As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matching final reply of exactly `NOTHING` (ignoring outer whitespace) counts as silent. No Telegram result or delivered-report context; History shows `silent`. The run still consumes an occurrence and may incur charges. The normal Pi run history remains. This instruction overrides no-news wording. The model must report errors, uncertainty and incomplete checks; the bridge does not verify the check itself. Other text is delivered, empty or missing replies are not a successful silent run. Upgrade both plugins together.
+
+## Goals 0.2 + Telegram 0.17
+
+Review the next unfinished step in Goals. The agent is instructed to verify prior work, save a short non-sensitive Tasks checkpoint and record genuine blockers with the input needed. Proactive can surface a blocked task if the owner has connected Tasks; no new source or alert is enabled. A second consecutive turn without a completed step stops the run. A multi-step jump also stops continuation. Resolve blockers in Tasks before a new approval; the checklist survives a reload, authorization does not.
+
+With one verified private pairing, **Telegram: completion or blocker only** is optional, off by default and scoped to one approved run. At most one fixed status after a matching completed or blocked turn. No title, note, model result, intermediate message or control button. Mute, quiet hours, a changed pairing or lost access can suppress it. No retry. Limits, interruptions, manual stop and unrelated inputs do not trigger this notice. Tasks completion is agent-reported.

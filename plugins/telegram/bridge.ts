@@ -1,3 +1,4 @@
+import { isReply, replyContext } from "./reply.ts";
 import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
 import { ask, agendaCommand } from "./agenda.ts";
@@ -55,7 +56,22 @@ export type Update = {
     date: number;
     text?: string;
     forward_origin?: unknown;
-    reply_to_message?: unknown;
+    quote?: { text: string; position: number };
+    external_reply?: unknown;
+    reply_to_message?: {
+      message_id: number;
+      date: number;
+      chat: { id: number; type: string };
+      message_thread_id?: number;
+      from?: { id: number; is_bot: boolean };
+      forward_origin?: unknown;
+      external_reply?: unknown;
+      via_bot?: unknown;
+      sender_chat?: unknown;
+      has_protected_content?: boolean;
+      text?: string;
+      caption?: string;
+    };
   };
 };
 export type Checkpoint = {
@@ -237,10 +253,11 @@ export async function step(
     return;
   }
   let pending = current.pending;
+  const quoted = isReply(m);
   let input = m.text;
   let replyTo = m.message_id;
   const retry = pending?.update === n ? (pending.last ?? n) : undefined;
-  if (!media && !reaction && !m.reply_to_message && input.length <= 512) {
+  if (!media && !reaction && !quoted && input.length <= 512) {
     for (const next of (update.following ?? []).slice(0, 3)) {
       const x = next.message;
       if (
@@ -255,7 +272,7 @@ export async function step(
         x.from?.is_bot !== false ||
         x.message_thread_id !== cfg.topic ||
         x.forward_origin ||
-        x.reply_to_message ||
+        isReply(x) ||
         !Number.isSafeInteger(x.date) ||
         x.date < m.date ||
         x.date - m.date > 2 ||
@@ -281,7 +298,7 @@ export async function step(
       last,
       tag:
         `Telegram ${bot}/${n}` +
-        (cfg.memory && !media && !reaction && last === n
+        (cfg.memory && !media && !reaction && !quoted && last === n
           ? ` @${cfg.person}:${cfg.user}`
           : ""),
       started: now(),
@@ -328,7 +345,17 @@ export async function step(
         return;
       }
     }
-    await pi.send({ ...request, text: input });
+    // A restored pre-upgrade memory-eligible tag must never carry quoted content.
+    const context =
+      quoted &&
+      !tag.includes(" @") &&
+      (await pi.privateMain?.().catch(() => undefined)) === conversation
+        ? replyContext(m, bot, current.since)
+        : "";
+    const text = context
+      ? context + "\n\n[Current Telegram message]\n" + input
+      : input;
+    await pi.send({ ...request, text });
     await save({ ...current, pending: { ...pending, sent: true } });
   }
   // A receipt means accepted, not successful. Never replay one on journal recovery.

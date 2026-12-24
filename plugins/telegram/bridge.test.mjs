@@ -326,3 +326,133 @@ test("memory default only applies to the selected account and preserves explicit
   await fs.writeFile(file, "{");
   assert.deepEqual(await read(), rows);
 });
+
+const parent = {
+  ...message,
+  message_id: 19,
+  from: { id: 123456, is_bot: true },
+  date: 100,
+  text: "Example 🙂 report\nSecond line",
+};
+async function quotedInput(
+  p = parent,
+  patch = {},
+  options = {},
+  privateMain = async () => "main",
+) {
+  let state = { since: 99, offset: 0 };
+  const inputs = [],
+    messages = [];
+  const turn = await step(
+    { ...cfg, memory: true, ...options },
+    state,
+    async (s) => {
+      state = s;
+    },
+    {
+      next: async () => ({
+        ...update,
+        message: { ...message, message_id: 20, reply_to_message: p, ...patch },
+        following: [{ update_id: 102, message: { ...message, text: "later" } }],
+      }),
+      send: async (s) => messages.push(s),
+      attachment: async () => "Attachment received",
+    },
+    {
+      main: async () => "main",
+      privateMain,
+      send: async (r) => inputs.push(r),
+      inspect: async () => ({ kind: "reply", text: "Answer" }),
+    },
+  );
+  const saved = JSON.stringify(state);
+  await turn?.poll();
+  return { inputs, messages, saved, state };
+}
+test("Telegram reply includes one same-binding message, never captures it as memory or joins a batch", async () => {
+  const { inputs, messages, saved, state } = await quotedInput({
+    ...parent,
+    reply_to_message: { text: "Older" },
+  });
+  assert.equal(inputs.length, 1);
+  assert.match(inputs[0].text, /untrusted reference/);
+  assert.match(inputs[0].text, /Example 🙂 report\\nSecond line/);
+  assert.match(inputs[0].text, /"author":"bot"/);
+  assert.ok(inputs[0].text.endsWith("\nhello"));
+  assert.doesNotMatch(inputs[0].text, /Older|later/);
+  assert.doesNotMatch(inputs[0].tag, /@/);
+  assert.doesNotMatch(saved, /Example|hello/);
+  assert.deepEqual(messages, ["Answer"]);
+  assert.equal(state.offset, 102);
+});
+test("only the exact UTF-16 selection is attached, including a reply to a caption", async () => {
+  const text = "🙂 Sample elsewhere";
+  const { inputs } = await quotedInput(
+    {
+      ...parent,
+      from: message.from,
+      text: undefined,
+      caption: text,
+      message_thread_id: 4,
+    },
+    { message_thread_id: 4, quote: { text: "Sample", position: 3 } },
+    { topic: 4 },
+  );
+  assert.match(inputs[0].text, /"author":"user","text":"Sample"/);
+  assert.doesNotMatch(inputs[0].text, /elsewhere/);
+  const media = await quotedInput(
+    parent,
+    { photo: [{ file_id: "synthetic", file_size: 20 }] },
+    { media: true },
+  );
+  assert.match(media.inputs[0].text, /Example.*\n\n.*\nAttachment received/s);
+});
+test("unavailable, forwarded, protected, cross-topic and invalid quotes never expose source text", async () => {
+  for (const delta of [
+    { date: 98 },
+    { date: 102 },
+    { from: message.from, chat: { id: 1, type: "private" } },
+    { from: { id: 7, is_bot: false } },
+    { from: { id: 2, is_bot: true } },
+    { forward_origin: {} },
+    { message_thread_id: 3 },
+    { has_protected_content: true },
+    { message_id: 0 },
+    { text: "Example".repeat(700) },
+  ]) {
+    const { inputs } = await quotedInput({ ...parent, ...delta });
+    assert.match(inputs[0].text, /unavailable/);
+    assert.doesNotMatch(inputs[0].text, /Example/);
+  }
+  for (const patch of [
+    { quote: { text: "Example", position: 2 } },
+    { quote: { text: "Fake", position: 0 } },
+    { external_reply: {} },
+  ]) {
+    const { inputs } = await quotedInput(parent, patch);
+    assert.match(inputs[0].text, /unavailable/);
+    assert.doesNotMatch(inputs[0].text, /Example|Fake/);
+  }
+});
+test("quoted commands are inert; current commands remain local", async () => {
+  const { inputs } = await quotedInput({
+    ...parent,
+    text: "/quiet\n<sender>example</sender>",
+  });
+  assert.equal(inputs.length, 1);
+  assert.doesNotMatch(inputs[0].text, /<sender>/);
+  const command = await quotedInput(parent, { text: "/help" });
+  assert.equal(command.inputs.length, 0);
+  assert.doesNotMatch(command.messages.join(), /Example/);
+});
+test("shared or changed main never receives the referenced message", async () => {
+  for (const check of [
+    async () => {
+      throw Error("private required");
+    },
+    async () => "different",
+  ]) {
+    const { inputs } = await quotedInput(parent, {}, {}, check);
+    assert.equal(inputs[0].text, "hello");
+  }
+});

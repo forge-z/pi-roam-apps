@@ -37,3 +37,5 @@ For Telegram 0.15 + Scheduler 0.5, run the repository's `tests/agenda.test.mjs` 
 Install Telegram 0.16.1 and Scheduler 0.6.1 together. Run the agenda, cron-approval and cron-continuity integration tests. Silence is an agent outcome, not an owner setting. Never rewrite schedules or activate proposals. Check that silent runs count without sending reports and literal reminders still deliver.
 
 Goals 0.2 + Telegram 0.17: test the two-turn stall guard, checkpoint, private pairing and optional status using isolated fixtures. Owner opts in separately on each Goals start. Do not enable Telegram notices, Proactive connections or autonomous work on anyone's behalf. Do not reload during live runs or pending approvals.
+
+0.18: test inbound Reply and selected text with synthetic private fixtures, including invalid offsets, topic mismatches and untrusted quoted commands. Verify no quote in the checkpoint or automatic memory tag. Run `tests/cron-continuity.test.mjs` from the repository root to confirm header-free results, digest matching and silent runs. No live sends or changes to approvals for testing.

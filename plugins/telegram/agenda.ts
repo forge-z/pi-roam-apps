@@ -102,6 +102,27 @@ export async function reminders(
       return status;
     };
   };
+  const accounts = channel("forge.telegram.private-memory.v1");
+  const account = (q: any) => {
+    const live = () => c.memory && verified() && !signal.aborted;
+    if (
+      !live() ||
+      !pi.privateMain ||
+      q?.session !== c.session ||
+      q.person !== c.person ||
+      !Array.isArray(q.offers)
+    )
+      return;
+    q.offers.push({
+      pin: c.token.split(":")[0] + ":" + c.user,
+      binding: String(c.topic ?? 0),
+      check: async () => {
+        const main = await pi.privateMain!();
+        return live() ? main : "";
+      },
+    });
+  };
+  accounts.subscribe(account);
   const reports = channel("forge.telegram.reports.v1");
   const reader = (q: any) => {
     if (
@@ -193,6 +214,7 @@ export async function reminders(
       await sleep(5000, undefined, { signal }).catch(() => {});
     }
   } finally {
+    accounts.unsubscribe(account);
     reports.unsubscribe(reader);
     alerts.unsubscribe(offer);
     stopProactive();

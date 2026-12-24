@@ -74,9 +74,10 @@ test("generation hook saves, corrects, recalls without modifying history, respec
     },
   };
   const held = { ref, granted: ref.granted, depth: 0 };
-  assert.equal(capture([{ ...held, depth: 1 }]).length, 0);
+  // The account hook also runs without a notebook, but must never use an inherited one.
+  const inherited = capture([{ ...held, depth: 1 }])[0].handlers.beforeRequest;
   const hook = capture([held])[0].handlers.beforeRequest;
-  async function send(text, id, who = author) {
+  async function send(text, id, who = author, run = hook) {
     const draft = inputDraft(who, text, []);
     const messages = [{ role: "user", content: draft.content }];
     const api = {
@@ -87,10 +88,12 @@ test("generation hook saves, corrects, recalls without modifying history, respec
         ],
       }),
     };
-    const out = await hook({ messages }, api, {});
+    const out = await run({ messages }, api, {});
     assert.equal(messages[0].content.length, 2);
     return out?.messages[0].content.at(-1).text;
   }
+  assert.equal(await send("Prefiro inglês", 1, author, inherited), undefined);
+  assert.equal(ref.data.value, data);
   await send("Prefiro inglês", 1, {
     kind: "plugin",
     name: "fake",

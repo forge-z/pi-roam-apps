@@ -326,6 +326,8 @@ export async function step(
     await pi.send({ ...request, text: input });
     await save({ ...current, pending: { ...pending, sent: true } });
   }
+  // A receipt means accepted, not successful. Never replay one on journal recovery.
+  let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
   let notified = !!pending.notified;
   const notify = async (text: string) => {
     await api.send(text, true).catch(() => {});
@@ -339,6 +341,16 @@ export async function step(
       }
       const result = await pi.inspect(request);
       if (result.kind === "wait") {
+        if (receipt) {
+          receipt = false;
+          if (
+            replyTo &&
+            Number.isSafeInteger(replyTo) &&
+            replyTo > 0 &&
+            !quiet(cfg, now())
+          )
+            await api.react?.(replyTo, "👀").catch(() => false);
+        }
         if (cfg.progress && !notified && now() - started >= 60000) {
           notified = true;
           await save({

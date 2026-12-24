@@ -18,5 +18,6 @@ Version 0.11.0 can deliver optional count-only and failure alerts for Pi Exa 0.2
 
 For optional AI schedules use Scheduler 0.3 with Telegram 0.11. Explain model/tool access, potential charges and Telegram result delivery. Check that a proposal stays paused until the person reviews and enables it in Tools → Crons. Never approve one on their behalf. Ask before any live test.
 
-Version 0.11.2 supports optional count-only alerts authorized by the owner in Pi Proactive. Never opt in on behalf of the owner or test a live delivery without approval.
+Version 0.11.3 supports optional count-only alerts authorized by the owner in Pi Proactive. Never opt in on behalf of the owner or test a live delivery without approval.
 AI task tracking ends after 30 minutes without stopping the agent. Ordinary Telegram replies and menu expiry remain at 15 minutes.
+Version 0.11.3 adds a best-effort 👀 receipt. Set `"receipts":false` to opt out. Test with synthetic updates before any authorized live reload.

@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.11.2 — Optional Pi Scheduler 0.3.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.11.3 — Optional Pi Scheduler 0.3.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -30,6 +30,8 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 Run `node --test *.test.mjs` with the matching Pi Roam package resolvable. Tests use synthetic data, Pi Roam’s test server and scripted model, a mocked Bot API, presence changes, access filters, restart checkpoints and routing. No Telegram credentials are needed. Live verification requires step 4.
 
 ## Typing and reactions
+
+👀 means Pi received the message, not that the task succeeded. The bot tries once on the first pending check, on the last message of a batch. A final reaction can replace it. No receipt for muted chats, quiet hours, reactions, already submitted turns restored after restart, or immediate replies. Set `"receipts":false` to disable just this indicator. Failed receipts do not replace or suppress the reply.
 
 For authorized turns the bot sends `typing` immediately and every four seconds while Pi works. It stops on completion, timeout or shutdown. Web presence makes Telegram replies silent; it does not discard them. Web-originated turns remain in Pi.
 
@@ -62,4 +64,4 @@ Optional Pi Exa 0.2.0 alerts: enable per managed monitor in Exa. The verified pr
 
 With Scheduler 0.3, **Tools → Crons** also reviews AI proposals. Only **Enable AI task** activates one. Review the prompt, time and count. Each run uses the private session's model and tools, may cost money and sends its matching final reply to this chat even when Pi is open. Pause withdraws approval for future runs. A 30-minute timeout stops waiting, not the run. Never approve secrets or sensitive actions.
 
-Version 0.11.2 supports optional Pi Proactive count-only alerts. The owner authorizes the exact verified pairing in Proactive. No new commands. Muted, quiet or busy sessions defer unclaimed alerts.
+Version 0.11.3 supports optional Pi Proactive count-only alerts. The owner authorizes the exact verified pairing in Proactive. No new commands. Muted, quiet or busy sessions defer unclaimed alerts.

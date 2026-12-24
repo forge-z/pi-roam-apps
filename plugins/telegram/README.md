@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.11.4 — Optional Pi Scheduler 0.3.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.11.5 — Optional Pi Scheduler 0.3.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -67,3 +67,6 @@ With Scheduler 0.3, **Tools → Crons** also reviews AI proposals. Tap **Activat
 Version 0.11.3 supports optional Pi Proactive count-only alerts. The owner authorizes the exact verified pairing in Proactive. No new commands. Muted, quiet or busy sessions defer unclaimed alerts.
 
 With Telegram 0.11.4 and Scheduler 0.3.2, new AI proposals get a silent private Telegram card. **Activate** approves the displayed task; **Cancel** deletes only that pending proposal. Buttons expire after 15 minutes or a bridge reload. If unavailable, review in Tools → Crons. Sending a proposal never activates it.
+
+### Account memory default (0.11.5)
+With explicit owner consent, place `memory-default.json` alongside `bots.json` (server account, mode 0600) with `person` and `user` matching the two string fields in the authorized binding. Only matching entries without a `memory` setting inherit `true`. Explicit settings win. Remove the file to revoke inheritance. This enables sender metadata, not notebook capture, Dream or account linking. Each session still needs local automatic mode and direct pairing in Pi Roam.

@@ -297,3 +297,32 @@ test("only a live verified memory-enabled listener offers its own session and pe
   verified = true;
   assert.deepEqual(request(), []);
 });
+import { applyMemoryDefault } from "./service.ts";
+test("memory default only applies to the selected account and preserves explicit overrides", async (t) => {
+  const fs = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await fs.mkdtemp(join(tmpdir(), "memory-policy-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "memory-default.json");
+  const same = { person: "owner", user: "fixture" };
+  const rows = [
+    same,
+    { ...same, memory: false },
+    { ...same, person: "guest" },
+    { ...same, user: "other" },
+    { ...same, memory: true },
+  ];
+  const read = () => applyMemoryDefault(dir, rows);
+  assert.deepEqual(await read(), rows);
+  await fs.writeFile(file, JSON.stringify(same), { mode: 0o600 });
+  assert.deepEqual(
+    (await read()).map((r) => r.memory),
+    [true, false, undefined, undefined, true],
+  );
+  await fs.chmod(file, 0o644);
+  assert.deepEqual(await read(), rows);
+  await fs.chmod(file, 0o600);
+  await fs.writeFile(file, "{");
+  assert.deepEqual(await read(), rows);
+});

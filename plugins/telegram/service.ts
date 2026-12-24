@@ -193,6 +193,26 @@ async function listen(
 }
 // A fixed, private, server-side config. Absence disables the bridge. Reloading
 // first stops and joins old long polls so a bot never has two local consumers.
+// Optional account-scoped default for bridge metadata only. Pi Memory still
+// requires a separate verified pin and local opt-in in every session.
+export async function applyMemoryDefault(
+  dir: string,
+  bindings: BridgeConfig[],
+) {
+  let policy;
+  try {
+    policy = JSON.parse(await config(join(dir, "memory-default.json")));
+  } catch {
+    return bindings;
+  }
+  return bindings.map((c) =>
+    c.memory === undefined &&
+    policy?.person === c.person &&
+    policy?.user === c.user
+      ? { ...c, memory: true }
+      : c,
+  );
+}
 export async function run(
   dir: string,
   signal: AbortSignal,
@@ -212,8 +232,12 @@ export async function run(
     while (!signal.aborted) {
       try {
         const raw = JSON.stringify(
-          await resolveBindings(await config(join(dir, "bots.json")), (name) =>
-            readFile(join("/run/secrets", name), "utf8"),
+          await applyMemoryDefault(
+            dir,
+            await resolveBindings(
+              await config(join(dir, "bots.json")),
+              (name) => readFile(join("/run/secrets", name), "utf8"),
+            ),
           ),
         );
         if (raw !== active) {

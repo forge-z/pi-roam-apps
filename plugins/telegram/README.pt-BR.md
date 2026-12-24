@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.11.4
+# Pi Telegram 0.11.5
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -63,3 +63,6 @@ Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Toque em
 A versão 0.11.3 aceita alertas opcionais do Pi Proactive apenas com a contagem. O dono autoriza o vínculo verificado no painel Proactive. Sem novos comandos. Em silêncio ou com a sessão ocupada, os avisos ainda não registrados ficam para depois.
 
 Com Telegram 0.11.4 e Scheduler 0.3.2, cada proposta de IA chega sem som no Telegram privado. **Ativar** aprova a tarefa exibida; **Cancelar** exclui só aquela proposta pendente. Os botões expiram após 15 minutos ou ao recarregar a integração. Se estiverem indisponíveis, use Tools → Crons. A proposta sozinha nunca ativa a tarefa.
+
+### Padrão de memória por conta (0.11.5)
+Com autorização do proprietário, crie `memory-default.json` ao lado de `bots.json` (conta do servidor, modo 0600), com `person` e `user` iguais aos dois campos de texto do vínculo autorizado. Só vínculos correspondentes sem a opção `memory` herdam `true`. Valores explícitos prevalecem. Remova o arquivo para interromper a herança. Isso habilita metadados do remetente, não a captura, o Dream ou o consentimento. Cada sessão ainda exige modo automático local e vínculo direto no Pi Roam.

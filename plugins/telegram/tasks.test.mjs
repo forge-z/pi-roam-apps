@@ -50,13 +50,14 @@ for (const kind of ["reply", "skip", "timeout", "abort", "send error"])
       await tick(2 + 30 * 60_000);
       assert.deepEqual(history, ["unconfirmed"]);
       assert.match(received[0], /after 30 minutes/);
+      assert.match(received[0], /^AI task #1 · /);
     } else await tick(kind === "reply" ? 2 + 25 * 60_000 : 3);
     await tick(2 + 31 * 60_000);
     assert.equal(sent.length, 1);
     assert.equal(received.length, kind === "abort" ? 0 : 1);
     assert.doesNotMatch(received.join(), /unrelated/);
     if (kind === "reply") {
-      assert.match(received[0], /Summary/);
+      assert.equal(received[0], "Summary");
       assert.deepEqual(history, ["answered"]);
     }
   });

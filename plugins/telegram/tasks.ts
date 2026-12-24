@@ -26,7 +26,9 @@ export function taskTick(
         message
       ) {
         try {
-          await notify(`AI task #${run.id} · ${message}`);
+          await notify(
+            status === "answered" ? message : `AI task #${run.id} · ${message}`,
+          );
           if (status === "answered" && run.request.lane && !signal.aborted) {
             const r = run.request;
             ask({
@@ -36,9 +38,7 @@ export function taskTick(
               main: r.conversation,
               lane: r.lane,
               tag: r.tag,
-              digest: createHash("sha256")
-                .update(message.slice("Result\n\n".length))
-                .digest("hex"),
+              digest: createHash("sha256").update(message).digest("hex"),
             });
           }
         } catch {
@@ -64,7 +64,7 @@ export function taskTick(
         return finish("unconfirmed", "No matching answer. Check Pi Roam.");
       // Only the matched final answer can suppress a scheduled result.
       if (result.text.trim() === "NOTHING") return finish("silent");
-      return finish("answered", "Result\n\n" + result.text);
+      return finish("answered", result.text);
     }
     if (
       !state.idle &&

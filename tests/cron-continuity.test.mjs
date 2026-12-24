@@ -380,6 +380,7 @@ test("all AI schedules accept silent checks without sending or retaining reports
         prompt.indexOf("exactly NOTHING") > prompt.indexOf("say no changes"),
       );
       assert.equal(sent.length, status === "silent" ? 0 : 1);
+      if (status === "answered") assert.equal(sent[0], text);
       assert.equal(run({ op: "rows", history: true }).events[0].status, status);
       assert.equal(run({ op: "rows" }).length, 0);
       assert.equal(

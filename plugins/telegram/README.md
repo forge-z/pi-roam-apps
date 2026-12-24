@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.17.0 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.18.0 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -102,3 +102,9 @@ As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matc
 Review the next unfinished step in Goals. The agent is instructed to verify prior work, save a short non-sensitive Tasks checkpoint and record genuine blockers with the input needed. Proactive can surface a blocked task if the owner has connected Tasks; no new source or alert is enabled. A second consecutive turn without a completed step stops the run. A multi-step jump also stops continuation. Resolve blockers in Tasks before a new approval; the checklist survives a reload, authorization does not.
 
 With one verified private pairing, **Telegram: completion or blocker only** is optional, off by default and scoped to one approved run. At most one fixed status after a matching completed or blocked turn. No title, note, model result, intermediate message or control button. Mute, quiet hours, a changed pairing or lost access can suppress it. No retry. Limits, interruptions, manual stop and unrelated inputs do not trigger this notice. Tasks completion is agent-reported.
+
+## Replies and scheduled reports (0.18)
+
+Use Telegram **Reply** in a private owner session. The main agent receives the referenced text or caption as untrusted context, separate from the new message. A selected excerpt must match the parent at Telegram’s UTF-16 offset; only that excerpt is passed. Only one embedded parent from this user or bot in the same private chat and topic since binding is eligible. No history fetch, forwarded or protected source, nested reply chain or quoted media download. If a reference cannot be verified, the agent may need clarification. Quoted content can enter Pi conversation history and reach the model. Reply turns are not batched or tagged for automatic Pi Memory processing. Only the new message can invoke bridge commands. Outgoing replies remain unquoted.
+
+Successful scheduled AI reports contain the answer directly. Failure, timeout and skipped-run notices retain the task number. Silent outcomes and confirmed report context are unchanged.

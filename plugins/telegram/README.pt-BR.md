@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.17.0
+# Pi Telegram 0.18.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -98,3 +98,9 @@ Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a res
 Confira a primeira etapa pendente em Goals. O agente recebe instruções para verificar o trabalho anterior, salvar em Tasks uma nota curta sem dados sensíveis e registrar bloqueios com a informação necessária. O Proactive pode destacar uma tarefa bloqueada se o dono já conectou o Tasks. Nenhuma fonte ou alerta é ativado automaticamente. Dois turnos seguidos sem concluir uma etapa interrompem a execução. Avançar várias etapas num turno também interrompe a continuação. Resolva bloqueios no Tasks antes de uma nova aprovação. A lista sobrevive ao recarregamento; a autorização não.
 
 Com um único vínculo privado verificado, **Telegram: completion or blocker only** é opcional, vem desligado e vale só para aquela execução aprovada. No máximo um aviso fixo após um turno correspondente concluído ou bloqueado. Sem título, nota, resposta do modelo, mensagens intermediárias ou botões. Silêncio, horário restrito, mudança de vínculo ou perda de acesso podem impedir o aviso. Não há nova tentativa. Limites, interrupções, parada manual e entradas alheias não geram esse aviso. A conclusão é informada pelo agente.
+
+## Respostas e relatórios agendados (0.18)
+
+Use **Responder** no Telegram em uma sessão privada do dono. O agente principal recebe o texto ou a legenda de referência como contexto não confiável, separado da nova mensagem. Se houver seleção, só o trecho correspondente à posição UTF-16 informada pelo Telegram é repassado. Aceita apenas a mensagem diretamente citada, do próprio usuário ou bot, no mesmo chat privado e tópico, desde o vínculo. Não busca o histórico, não baixa mídias citadas nem inclui encaminhamentos, conteúdo protegido ou citações encadeadas. Se a referência não puder ser verificada, o agente pode pedir esclarecimentos. O trecho pode entrar no histórico do Pi e chegar ao modelo. Respostas com citação não entram em lotes nem recebem a marca de processamento automático do Pi Memory. Só a mensagem nova pode acionar comandos da ponte. O bot continua respondendo sem citar a mensagem de origem.
+
+Relatórios de Crons com IA chegam diretamente com a resposta. Avisos de falha, tempo esgotado ou execução ignorada mantêm o número da tarefa. O silêncio e o contexto de relatórios confirmados continuam funcionando.

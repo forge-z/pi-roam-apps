@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.16.0 no Pi Roam 1.10.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.16.1 no Pi Roam 1.10.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -32,8 +32,8 @@ Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quanti
 
 **Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.
 
-## Entrega condicional · Telegram 0.16 + Scheduler 0.6
+## Entrega decidida pelo agente · Telegram 0.16.1 + Scheduler 0.6.1
 
-Peça uma verificação com IA dizendo “Só avise se algo precisar de atenção” (`delivery: "attention"` na proposta). Confira a regra antes de ativar. Agendamentos existentes continuam em **Always**. Em **Tools → Crons**, escolha a categoria e a tarefa de IA, depois **Delivery → Only if needed** ou **Always deliver**. A mudança vale para as próximas execuções, não ativa propostas e invalida cartões de aprovação anteriores. Revise novamente pelo menu. Lembretes comuns e `/quiet` não mudam.
+A cada execução de um Cron com IA, o agente decide se há algo a comunicar. Não é preciso marcar uma opção ou recriar tarefas existentes. Descreva na tarefa o que merece atenção. Relatórios solicitados e informações relevantes devem ser entregues. As colunas antigas de entrega são ignoradas. Lembretes comuns e `/quiet` não mudam.
 
 Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a resposta final correspondente igual a `NOTHING` (ignorando espaços externos) gera silêncio. Não envia resultado no Telegram nem contexto de relatório entregue. **History** mostra `silent`. A execução continua contando, pode gerar custos e permanece no histórico normal do Pi. A regra substitui instruções de resposta sem novidades. O modelo deve informar falhas, dúvidas e verificações incompletas; o plugin não verifica a checagem por conta própria. Outros textos são entregues. Resposta vazia ou ausente não conta como sucesso silencioso. Atualize os dois plugins juntos.

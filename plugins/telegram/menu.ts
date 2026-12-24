@@ -15,7 +15,6 @@ type Reminder = {
   remaining?: number;
   target?: string | null;
   revision?: number;
-  attention?: number;
 };
 function group(r: Reminder) {
   return !r.paused
@@ -143,8 +142,6 @@ export async function panel(
       "detail",
       "enable",
       "isolate",
-      "delivery",
-      "setDelivery",
       "clearReports",
       "forgetReports",
       "pause",
@@ -260,49 +257,11 @@ export async function panel(
         "edit",
         "shift",
         "saveTime",
-        "delivery",
-        "setDelivery",
       ].includes(page) &&
         previous?.snapshot !== JSON.stringify(item))
     ) {
       text += " · Reminder changed or removed.";
       row(["← Crons", "crons"]);
-    } else if (page === "delivery" || page === "setDelivery") {
-      const backTo = ["detail", id, 0, origin, start].join(":");
-      if (
-        !item.remaining ||
-        item.attention == null ||
-        !allowed ||
-        previous?.main !== allowed
-      )
-        text += " · Delivery unavailable.";
-      else if (page === "delivery") {
-        snapshot = JSON.stringify(item);
-        reviewedMain = allowed;
-        text +=
-          " · Delivery #" +
-          id +
-          "\n\n" +
-          (item.attention
-            ? "Send every final result to this chat?"
-            : "Only report findings that need attention or check failures? When the agent returns exactly NOTHING, only History records the outcome as silent. This overrides no-news wording in the task.") +
-          "\n\nApplies to future runs. Schedule, approvals and costs are unchanged.";
-        row([
-          item.attention ? "Always deliver" : "Only if needed",
-          ["setDelivery", id, 0, origin, start].join(":"),
-        ]);
-      } else {
-        const ok = ask(c, {
-          op: "setDelivery",
-          id,
-          snapshot: JSON.stringify(item),
-          attention: !item.attention,
-        });
-        text += ok
-          ? " · Delivery: " + (item.attention ? "Always" : "Only if needed")
-          : " · Not changed. Refresh and try again.";
-      }
-      row(["← Cron #" + id, backTo]);
     } else if (page === "edit" || page === "shift" || page === "saveTime") {
       snapshot = JSON.stringify(item);
       const backTo = ["detail", id, 0, origin, start].join(":");
@@ -405,7 +364,7 @@ export async function panel(
             text +=
               "\nScheduled: " +
               new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone }) +
-              "\nUses the session model and tools. Results go to this chat. May incur charges.";
+              "\nUses the session model and tools. Nothing to report: history only. May incur charges.";
             if (
               pi.launch &&
               ask(c, { op: "due", features: true }) === "isolated-v1"
@@ -426,15 +385,6 @@ export async function panel(
         const tab = group(r),
           offset = tab === origin ? Number(start) || 0 : 0;
         const link = (action: string) => [action, id, 0, tab, offset].join(":");
-        if (r.remaining && r.attention != null) {
-          reviewedMain = allowed;
-          text +=
-            "\nDelivery: " +
-            (r.attention
-              ? "Only if needed · no news stays in History"
-              : "Always");
-          row(["Delivery", link("delivery")]);
-        }
         row(["Edit", link("edit")], ["History", link("history")]);
         row(["Delete", link("delete")]);
         row(["← " + tab, tab + ":" + offset]);

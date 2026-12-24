@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.16.0 — Optional Pi Scheduler 0.6.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.16.1 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -91,8 +91,8 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Conditional delivery · Telegram 0.16 + Scheduler 0.6
+## Agent-decided delivery · Telegram 0.16.1 + Scheduler 0.6.1
 
-For an AI check, ask “Only notify me if something needs attention” (`delivery: "attention"` on proposals). Review the delivery rule before activation. Existing schedules default to **Always**. In **Tools → Crons** select a category and AI task, then **Delivery → Only if needed** or **Always deliver**. Changes affect future claims only, do not activate a proposal and invalidate old approval cards. Use the menu to review it again. Literal reminders and `/quiet` are unchanged.
+Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
 As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matching final reply of exactly `NOTHING` (ignoring outer whitespace) counts as silent. No Telegram result or delivered-report context; History shows `silent`. The run still consumes an occurrence and may incur charges. The normal Pi run history remains. This instruction overrides no-news wording. The model must report errors, uncertainty and incomplete checks; the bridge does not verify the check itself. Other text is delivered, empty or missing replies are not a successful silent run. Upgrade both plugins together.

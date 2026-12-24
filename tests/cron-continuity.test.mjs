@@ -313,19 +313,19 @@ test(
   },
 );
 
-test("attention-only delivery records silent checks without sending or retaining reports, in either mode", async (t) => {
+test("all AI schedules accept silent checks without sending or retaining reports, in either mode", async (t) => {
   const db = openAgenda(":memory:");
   t.after(() => db.close());
   const now = Date.now();
   for (const isolated of [false, true])
-    for (const [delivery, text, status] of [
-      ["attention", " NOTHING\n", "silent"],
-      ["attention", "NOTHING.", "answered"],
-      ["attention", "NOTHING\nPartial check", "answered"],
-      ["attention", "Check failed", "answered"],
-      ["attention", "", "unconfirmed"],
-      ["always", "NOTHING", "answered"],
-      [undefined, "NOTHING", "answered"],
+    for (const [text, status] of [
+      [" NOTHING\n", "silent"],
+      ["NOTHING", "silent"],
+      ["NOTHING.", "answered"],
+      ["NOTHING\nPartial check", "answered"],
+      ["Check failed", "answered"],
+      ["", "unconfirmed"],
+      ["Requested summary", "answered"],
     ]) {
       const scope = crypto.randomUUID();
       const run = (q, at = now) => db.handle({ ...q, scope }, at);
@@ -335,8 +335,7 @@ test("attention-only delivery records silent checks without sending or retaining
           input: {
             action: "propose",
             when: "1m",
-            text: "Check a queue",
-            delivery,
+            text: "Check a queue. If empty, say no changes.",
           },
         },
         now - 61000,
@@ -376,9 +375,9 @@ test("attention-only delivery records silent checks without sending or retaining
       await tick(now);
       await tick(now + 1);
       await tick(now + 2);
-      assert.equal(
-        prompt.includes("exactly NOTHING"),
-        delivery === "attention",
+      assert.equal(prompt.includes("exactly NOTHING"), true);
+      assert.ok(
+        prompt.indexOf("exactly NOTHING") > prompt.indexOf("say no changes"),
       );
       assert.equal(sent.length, status === "silent" ? 0 : 1);
       assert.equal(run({ op: "rows", history: true }).events[0].status, status);

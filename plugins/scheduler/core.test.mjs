@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openAgenda, next } from "./core.ts";
@@ -162,5 +163,41 @@ test("expired, late or moved tasks cannot start", (t) => {
       true,
     );
     if (changed) assert.equal(run("rows")[0].paused, 1);
+  }
+});
+
+test("previous delivery columns are inert; existing approvals, schedules and counts survive", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "schedule-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "agenda.sqlite");
+  openAgenda(file).close();
+  const legacy = new DatabaseSync(file);
+  legacy.exec(
+    "ALTER TABLE reminders ADD COLUMN attention INTEGER DEFAULT 0; ALTER TABLE reminders ADD COLUMN deliveryRevision INTEGER DEFAULT 0;",
+  );
+  for (const flag of [0, 1])
+    legacy
+      .prepare(
+        "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining,target,attention) VALUES('task:test','Check',?,'diario','10:00','UTC',0,3,'isolated:main',?)",
+      )
+      .run(now, flag);
+  legacy.close();
+  const db = openAgenda(file);
+  try {
+    const run = (op) =>
+      db.handle({ scope: "test", op, target: "main", isolation: true }, now);
+    for (let i = 0; i < 2; i++) {
+      const item = run("claimTask");
+      assert.ok(item.isolated);
+      assert.equal(item.attention, undefined);
+      assert.equal(item.skip, false);
+    }
+    assert.ok(
+      run("rows").every(
+        (r) => r.remaining === 2 && r.target === "isolated:main" && r.due > now,
+      ),
+    );
+  } finally {
+    db.close();
   }
 });

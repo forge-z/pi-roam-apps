@@ -234,7 +234,9 @@ export class Pane implements Watcher {
 				return this.#send({ type: "probed", box });
 			}
 			case "pick": {
+				const generation = browser.generation;
 				const { selector, tag, text, box } = await tab.describe(at.x, at.y);
+				if (browser.generation !== generation) return;
 				return this.#picked(browser, tab, { what: "element", selector, tag, text, box }, browser.clip(box));
 			}
 			case "shot":
@@ -254,9 +256,12 @@ export class Pane implements Watcher {
 		what: Omit<PickSubject, "pick" | "url">,
 		clip: { x: number; y: number; width: number; height: number } | undefined,
 	): Promise<void> {
+		const generation = browser.generation;
+		const jpeg = what.what === "page" || clip !== undefined ? await browser.picture(tab, clip) : undefined;
+		// Another pane may have taken and returned control while the capture was pending.
+		if (!this.#open || this.#browser !== browser || browser.taken || browser.generation !== generation) return;
 		const pick = randomUUID();
-		if (what.what === "page" || clip !== undefined) browser.keepPicture(pick, await browser.picture(tab, clip));
-		if (browser.taken) return;
+		if (jpeg !== undefined) browser.keepPicture(pick, jpeg);
 		this.#send({ type: "picked", pick: { pick, url: URL.parse(tab.url)?.origin ?? "about:blank", ...what } });
 	}
 }

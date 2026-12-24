@@ -10,8 +10,10 @@ function fixture(t, act = true, notify = async () => {}) {
 	const host = { find: () => browser, state: () => browser.state(), watch: () => () => {} };
 	new Pane(socket, host, "test", act, notify);
 	t.after(() => socket.emit("close"));
+	t.after(() => browser.end());
 	return {
 		browser,
+		socket,
 		send: async (take) => {
 			socket.emit("message", Buffer.from(JSON.stringify({ type: "control", take })), false);
 			await tick();
@@ -94,4 +96,28 @@ test("private session receives a plugin input, never a person message", { timeou
 	assert.equal(result?.text, "Control received.");
 	assert.equal(result.author.kind, "plugin");
 	assert.equal(result.author.plugin, "forge.browser");
+});
+
+test("a pending attachment is discarded even if another pane already returned control", async (t) => {
+	const { browser, socket } = fixture(t);
+	const picks = [];
+	socket.send = (text) => {
+		const message = JSON.parse(text);
+		if (message.type === "picked") picks.push(message.pick);
+	};
+	const pending = Promise.withResolvers();
+	browser.show({ url: "https://example.org/", picture: () => pending.promise });
+	const shot = async () => {
+		socket.emit("message", Buffer.from(JSON.stringify({ type: "shot" })), false);
+		await tick();
+	};
+	await shot();
+	browser.control(true);
+	browser.control(false);
+	pending.resolve("synthetic");
+	await tick();
+	assert.equal(picks.length, 0);
+	await shot();
+	assert.equal(picks.length, 1);
+	assert.equal(browser.pictureOf(picks[0].pick), "synthetic");
 });

@@ -201,3 +201,53 @@ test("previous delivery columns are inert; existing approvals, schedules and cou
     db.close();
   }
 });
+
+test("get returns the full body once and list previews preserve emoji", (t) => {
+  const a = openAgenda(":memory:");
+  t.after(() => a.close());
+  const run = (input) => a.handle({ scope: "A", op: "manage", input }, now);
+  const text = "x".repeat(89) + "🙂\nsecond line";
+  run({ action: "create", when: "1h", text });
+  const detail = run({ action: "get", id: 1 });
+  assert.equal(detail.split("\n").slice(1).join("\n"), text);
+  assert.equal(run({ action: "list" }).split("\n")[1], "x".repeat(89) + "🙂");
+});
+
+test("history rotation cannot discard the tracked AI ticket before report delivery", (t) => {
+  const agenda = openAgenda(":memory:");
+  t.after(() => agenda.close());
+  let time = now;
+  const run = (op, params = {}) =>
+    agenda.handle({ scope: "sample", op, ...params }, time);
+  run("manage", {
+    input: { action: "propose", when: "1m", runs: 1, text: "Synthetic report" },
+  });
+  const row = run("rows")[0];
+  const opts = { id: row.id, snapshot: JSON.stringify(row), target: "main" };
+  assert.equal(run("enableTask", opts), true);
+  time += 60000;
+  const { ticket } = run("claimTask", opts);
+  const reminders = () => {
+    for (let i = 0; i < 10; i++)
+      assert.match(
+        run("manage", {
+          input: { action: "create", when: "1m", text: "Reminder " + i },
+        }),
+        /Created/,
+      );
+    time += 60000;
+    for (let i = 0; i < 10; i++) {
+      const item = run("claim");
+      assert.equal(run("finish", { ticket: item.ticket, ok: true }), 1);
+      time += 5000;
+    }
+  };
+  for (let i = 0; i < 5; i++) reminders();
+  const history = () => run("rows", { history: true }).events;
+  assert.equal(history().length, 50);
+  assert.equal(run("finish", { ticket, status: "answered" }), 1);
+  assert.equal(history().at(-1).status, "answered");
+  reminders();
+  assert.equal(history().length, 50);
+  assert.ok(history().every((r) => r.status === "sent"));
+});

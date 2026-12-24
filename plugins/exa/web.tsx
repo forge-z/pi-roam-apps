@@ -23,7 +23,8 @@ import {
   useAction,
 } from "@earendil-works/pi-roam/v1/web";
 import { Destination, Panel, labels, view } from "./contract.ts";
-import { operations, template } from "./catalog.ts";
+import { operations } from "./catalog.ts";
+import { panelDraft } from "./core.ts";
 import styles from "./web.module.css";
 // One transparent mark for the sidebar, tab and workbench header.
 function ExaLogo() {
@@ -305,14 +306,13 @@ function Workbench({ held }: Props) {
     (!!op.fields && !simple) || /\{(?:webset|monitor|runId)\}/.test(op.path);
   const active = raw || advancedOnly;
   function choose(n: string, value = "") {
-    const next = operations.find((o) => o.name === n)!;
     setName(n);
     notifications(false);
     custom(false);
     setGroup(Object.keys(groups).find((g) => groups[g].includes(n))!);
     setId(value);
     setRaw(false);
-    edit(json(template(next.name)));
+    edit(json(panelDraft(n, value)));
     show(null);
     report("");
   }

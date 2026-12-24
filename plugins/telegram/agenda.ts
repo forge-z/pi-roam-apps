@@ -8,15 +8,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { quiet } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
 const bus = channel("forge.scheduler.telegram.v1");
-export function ask(c: BridgeConfig, data: object) {
-  const scope = JSON.stringify([
+function bindingScope(c: BridgeConfig) {
+  return JSON.stringify([
     c.session,
     c.person,
     c.token.split(":")[0],
     c.user,
     c.topic ?? 0,
   ]);
-  const q = { scope, ...data, result: undefined as any };
+}
+export function ask(c: BridgeConfig, data: object) {
+  const q = { scope: bindingScope(c), ...data, result: undefined as any };
   bus.publish(q);
   return q.result;
 }
@@ -40,11 +42,13 @@ export async function deliver(
   api: Transport,
   read: () => Promise<Checkpoint>,
   signal: AbortSignal,
+  verified = () => true,
 ) {
+  if (signal.aborted || !verified()) return;
   if (!bus.hasSubscribers || !ask(c, { op: "due" })) return;
   await pi.main();
   const state = await read();
-  if (signal.aborted) return;
+  if (signal.aborted || !verified()) return;
   const item = ask(c, { op: "claim" });
   if (!item) return;
   let ok = false;
@@ -145,20 +149,11 @@ export async function reminders(
   };
   reports.subscribe(reader);
   const alerts = channel("forge.exa.telegram.v1");
-  const target = createHash("sha256")
-    .update(
-      JSON.stringify([
-        c.session,
-        c.person,
-        c.token.split(":")[0],
-        c.user,
-        c.topic ?? 0,
-      ]),
-    )
-    .digest("hex");
+  const target = createHash("sha256").update(bindingScope(c)).digest("hex");
   const offer = (q: any) => {
     if (
       signal.aborted ||
+      !verified() ||
       q?.person !== c.person ||
       q.session !== c.session ||
       !Array.isArray(q.offers)
@@ -169,7 +164,7 @@ export async function reminders(
       send: async (count: number, failed: boolean) => {
         await pi.main();
         const state = await read();
-        if (signal.aborted) return;
+        if (signal.aborted || !verified()) return;
         const message = failed
           ? "Exa · Monitor run failed."
           : "Exa · " + count + " new result" + (count === 1 ? "" : "s") + ".";
@@ -192,6 +187,7 @@ export async function reminders(
       await api.send(text, !!state.muted || quiet(c, Date.now()));
     },
     signal,
+    verified,
   );
   alerts.subscribe(offer);
   const stopGoals = offerGoals(c, target, pi, api, read, signal, verified);
@@ -208,7 +204,7 @@ export async function reminders(
   try {
     while (!signal.aborted) {
       try {
-        await deliver(c, pi, api, read, signal);
+        await deliver(c, pi, api, read, signal, verified);
         if (verified() && bus.hasSubscribers) await tick();
       } catch {
         if (!signal.aborted) console.warn("Telegram: reminder unavailable");

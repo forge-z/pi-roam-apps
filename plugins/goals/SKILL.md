@@ -1,8 +1,15 @@
-# Install Pi Goals 0.2.0
+---
+name: install-pi-goals
+description: Install bounded owner-approved Tasks continuation.
+---
 
-1. Review a trusted revision and confirm Pi Roam 1.10.0, Node 26, Pi Tasks 0.1.2 and intended session access. Ask before upgrading Tasks, installing Goals, restarting or widening access. The trusted in-process Tasks integration shares only one local checklist under the owner's read grant, not its note. No separate agent credentials or tool are needed.
+# Install Pi Goals 0.2.1
+
+1. Review a trusted revision and confirm Pi Roam 1.10.0, Node 26, Pi Tasks 0.1.3 and intended session access. Ask before upgrading Tasks, installing Goals, restarting or widening access. The trusted in-process Tasks integration shares only one local checklist under the owner's read grant, not its note. No separate agent credentials or tool are needed.
 2. In the repository checkout with matching dependencies run `node --test plugins/goals/*.test.mjs plugins/tasks/*.test.mjs`, `tsc --noEmit -p plugins/goals` and `pi-roam plugin check plugins/goals --json`. Integration tests require the sibling Tasks source and use isolated synthetic model providers. Stop on failure.
 3. If approved, install the two directories separately through native controls, Tasks first. Check loaded state and errors. Report isolated and live checks separately. Leave Goals off. Never approve, start or resume autonomous work for the owner.
 4. Explain tool access, potential cost overruns, closing the pane and Stop semantics. Only the owner may choose a harmless checklist, review the limits and confirm in an owner-only session. Do not replace an existing checklist to test. Stop Goals before changing access or uninstalling. Check Pi's normal Stop separately for active work.
 
 Goals 0.2 + Telegram 0.17: test the two-turn stall guard, checkpoint, private pairing and optional status using isolated fixtures. Owner opts in separately on each Goals start. Do not enable Telegram notices, Proactive connections or autonomous work on anyone's behalf. Do not reload during live runs or pending approvals.
+
+0.2.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. A missing, interrupted or truncated final response cannot confirm completion, trigger another turn or qualify for a terminal alert.

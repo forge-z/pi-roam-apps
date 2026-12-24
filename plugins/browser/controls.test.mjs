@@ -102,3 +102,50 @@ test("fixed login script requires a visible same-origin POST form and exact page
 	assert.equal(invoke(href, "example", "synthetic-only"), true);
 	assert.equal(password.filled, "synthetic-only");
 });
+
+test("an off-screen element screenshot never falls back to the whole viewport", async (t) => {
+	const { act } = await import("./agent-acts.ts");
+	const browser = new SessionBrowser({ context: "fixture", send: async () => ({}), guard: {} }, new Set());
+	t.after(() => browser.end());
+	const clips = [];
+	const tab = {
+		id: "t1",
+		url: "https://example.org/",
+		title: "",
+		settle: async () => {},
+		boxOf: async () => ({ x: 1500, y: 0, width: 50, height: 50 }),
+		picture: async (clip) => {
+			clips.push(clip);
+			return "fixture";
+		},
+	};
+	browser.show(tab);
+	const shot = (ref) => act({ find: () => browser }, "fixture", { do: "screenshot", ref });
+	await assert.rejects(shot("e1"), /not visible/);
+	assert.deepEqual(clips, []);
+	await shot();
+	assert.deepEqual(clips, [undefined]);
+});
+
+test("a tab closed during startup cannot replace the active tab", async (t) => {
+	const starting = Promise.withResolvers();
+	const send = async (method) => {
+		if (method === "Target.createTarget") {
+			browser.attached("new-session", "new-target");
+			return { targetId: "new-target" };
+		}
+		if (method === "Page.enable") return starting.promise;
+		return {};
+	};
+	const browser = new SessionBrowser({ context: "fixture", send, guard: {} }, new Set());
+	t.after(() => browser.end());
+	const original = { id: "original", target: "original-target" };
+	browser.tabs.set(original.id, original);
+	browser.show(original);
+	const opening = browser.open();
+	await new Promise((resolve) => setImmediate(resolve));
+	browser.detached("new-target");
+	starting.resolve({});
+	await assert.rejects(opening, /tab closed/);
+	assert.equal(browser.active, original);
+});

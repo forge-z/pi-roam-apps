@@ -1,6 +1,6 @@
 # Pi Goals
 
-[English](README.md) · [Instalação](SKILL.md) · 0.2.0 · Pi Roam 1.10.0 + Pi Tasks 0.1.2
+[English](README.md) · [Instalação](SKILL.md) · 0.2.1 · Pi Roam 1.10.0 + Pi Tasks 0.1.3
 
 O agente principal pode trabalhar em uma lista revisada, uma etapa por vez. Vem desligado. Em sessão privada exclusiva do dono, crie uma única tarefa local ativa no Pi Tasks. Por exemplo, peça um plano de três etapas para revisar um texto fictício, sem iniciar o trabalho. Abra **Goals** na barra ou **Open Goals**, revise cada etapa, defina os limites e confirme **Review & start**. Nenhuma ferramenta do agente, mensagem no Telegram, tarefa agendada ou outra pessoa pode ativar a continuação. Fechar o painel não pausa a execução.
 
@@ -16,3 +16,5 @@ Referência de projeto: [Goals de Rui Carmo](https://github.com/rcarmo/pi-roam-p
 Confira a primeira etapa pendente em Goals. O agente recebe instruções para verificar o trabalho anterior, salvar em Tasks uma nota curta sem dados sensíveis e registrar bloqueios com a informação necessária. O Proactive pode destacar uma tarefa bloqueada se o dono já conectou o Tasks. Nenhuma fonte ou alerta é ativado automaticamente. Dois turnos seguidos sem concluir uma etapa interrompem a execução. Avançar várias etapas num turno também interrompe a continuação. Resolva bloqueios no Tasks antes de uma nova aprovação. A lista sobrevive ao recarregamento; a autorização não.
 
 Com um único vínculo privado verificado, **Telegram: completion or blocker only** é opcional, vem desligado e vale só para aquela execução aprovada. No máximo um aviso fixo após um turno correspondente concluído ou bloqueado. Sem título, nota, resposta do modelo, mensagens intermediárias ou botões. Silêncio, horário restrito, mudança de vínculo ou perda de acesso podem impedir o aviso. Não há nova tentativa. Limites, interrupções, parada manual e entradas alheias não geram esse aviso. A conclusão é informada pelo agente.
+
+**0.2.1** · Respostas finais ausentes, interrompidas ou truncadas não confirmam conclusão, não iniciam outro turno nem geram aviso de encerramento.

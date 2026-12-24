@@ -33,7 +33,7 @@ Com `memory.auto` ativo em um único caderno local, envie uma mensagem isolada n
 
 Depois da resposta, pode haver **uma chamada extra paga** por turno elegível. O provedor recebe a frase inteira, não a conversa nem as notas antigas. O limite é de 256 tokens de saída e oito segundos. Filtros não identificam todos os dados sensíveis. Não envie segredos. Use apenas em sessões privadas com pessoas e provedores de confiança.
 
-A IA classifica uma afirmação de 15 a 220 caracteres ou a descarta. Só a frase original pode ser gravada. Uma nova afirmação aceita substitui o fato automático da mesma pessoa e categoria, sem alterar notas manuais. Projetos diferentes na mesma sessão podem se confundir. Confira e apague notas incorretas. Não há varredura retroativa. Entradas de plugins (incluindo Telegram), perguntas com interrogação, múltiplas entradas, anexos, turnos longos e preferências já reconhecidas localmente não exigem revisão.
+A IA classifica uma afirmação de 15 a 220 caracteres ou a descarta. Só a frase original pode ser gravada. Uma nova afirmação aceita substitui o fato automático da mesma pessoa e categoria, sem alterar notas manuais. Projetos diferentes na mesma sessão podem se confundir. Confira e apague notas incorretas. Não há varredura retroativa. Entradas de plugins (incluindo Telegram), comandos para vincular ou desvincular o Telegram, perguntas com interrogação, múltiplas entradas, anexos, turnos longos e preferências já reconhecidas localmente não passam pela revisão.
 
 ## Episódios, revisão, busca e procedimentos (0.4–0.7)
 
@@ -56,7 +56,7 @@ Um editor autorizado precisa criar um caderno no projeto imediatamente acima da 
 
 `recall` mantém os resultados literais primeiro, dos mais recentes aos mais antigos. Com `related: 1`, acrescenta sugestões ordenadas por BM25, semelhança de grafia e conceitos bilíngues. Por exemplo, `arquitetrua` encontra `arquitetura` e `monitoring` encontra `monitoramento`. A recuperação automática usa o mesmo cálculo, priorizando preferências e notas locais. O BM25 e a correção usam até 32 termos distintos. Palavras de 5 a 32 letras aceitam uma edição ou troca de letras vizinhas. Confira os resultados: termos parecidos podem ter sentidos diferentes.
 
-A frequência é a de termos na chave e no texto, não a de acesso. A data da última gravação dá até 8% de bônus aos resultados relevantes, reduzido à metade após 30 dias. A busca não exige histórico de uso, embeddings, chamadas externas nem migração. O contexto automático inclui até quatro notas de 220 caracteres cada. O JSON escapado tem limite de 1.200 unidades UTF-16, não tokens. A lista termina antes da primeira nota que não cabe.
+A frequência é a de termos na chave e no texto, não a de acesso. A data da última gravação dá até 8% de bônus aos resultados relevantes, reduzido à metade após 30 dias. A busca não exige histórico de uso, embeddings, chamadas externas nem migração. O contexto automático inclui até quatro notas de 220 caracteres cada. O JSON escapado tem limite de 1.200 unidades UTF-16, não tokens. Se uma nota não couber, o plugin a ignora e ainda tenta incluir as menores entre as quatro primeiras.
 
 ## Revisão e restauração (0.9.5)
 
@@ -109,3 +109,5 @@ Novas mensagens de texto individuais do Telegram podem guardar preferências rec
 Na recuperação automática e na retomada da conversa, episódios pessoais com texto idêntico contam uma única vez. A comparação ocorre depois de conferir o autor e antes de encurtar o texto. Chaves manuais diferentes continuam separadas. Se um resultado não couber após a formatação, outro menor entre os quatro primeiros ainda pode entrar no mesmo limite de 1.200 caracteres. Nenhuma nota é apagada ou reescrita.
 
 O Dream pode sinalizar estados opostos (como obrigatório e opcional) e mudanças de unidade de tempo (como dois dias e duas semanas) sobre o mesmo assunto, em português ou inglês. São pistas para revisão, sem conversão de unidades. Em possíveis conflitos, não sugere um texto substituto. A comparação se limita a notas manuais do caderno, sem ler memórias privadas dos bots ou conversas. Não há novas permissões, chamadas de IA ou fusões automáticas.
+
+**1.6.1** · A revisão opcional por IA exclui comandos de consentimento da memória do Telegram e confere o caderno novamente antes de chamar o modelo.

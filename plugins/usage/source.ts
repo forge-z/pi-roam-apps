@@ -46,19 +46,22 @@ export function source(home = homedir(), load = localCodex) {
   const dir = join(home, ".pi-usage");
   let cached: Promise<Window[]> | undefined,
     at = 0;
+  async function settings() {
+    const dirStat = await lstat(dir);
+    if (
+      !dirStat.isDirectory() ||
+      dirStat.uid !== process.getuid?.() ||
+      dirStat.mode & 0o077
+    )
+      throw Error();
+    return read(join(dir, "enabled.json"));
+  }
   return async (): Promise<Group[]> => {
     try {
-      const dirStat = await lstat(dir);
-      if (
-        !dirStat.isDirectory() ||
-        dirStat.uid !== process.getuid?.() ||
-        dirStat.mode & 0o077
-      )
-        return [];
-      const { data } = await read(join(dir, "enabled.json"));
+      const { data, at: revision } = await settings();
       const groups: Group[] = [];
       if (data.codex === true) {
-        if (!cached || Date.now() - at >= 120000) {
+        if (!cached || Date.now() < at || Date.now() - at >= 120000) {
           at = Date.now();
           cached = load(join(dir, "codex"), home).catch(() => []);
         }
@@ -80,6 +83,18 @@ export function source(home = homedir(), load = localCodex) {
             at: snapshot.at,
           });
       }
+      // CLI reads can take seconds. Do not publish a sample after opt-out.
+      if (groups.length) {
+        const latest = await settings();
+        if (
+          latest.at !== revision ||
+          latest.data.codex !== data.codex ||
+          latest.data.claude !== data.claude
+        ) {
+          cached = undefined;
+          return [];
+        }
+      }
       return groups
         .map((g) => ({
           ...g,
@@ -87,6 +102,7 @@ export function source(home = homedir(), load = localCodex) {
         }))
         .filter((g) => g.rows.length > 0);
     } catch {
+      cached = undefined;
       return [];
     }
   };

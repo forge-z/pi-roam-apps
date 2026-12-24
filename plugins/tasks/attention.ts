@@ -10,7 +10,11 @@ import { Board } from "./contract.ts";
 // Trusted, in-process integration. Use the person's own read grant. The attention feed never returns a note or checklist.
 export function offerTasks() {
   const bus = channel("forge.tasks.attention.v1");
-  async function checklist(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+  async function checklist(
+    session: SessionId,
+    ctx: Ctx<PiRoamPrincipal>,
+    attention = false,
+  ) {
     if (ctx.principal?.kind !== "person") throw Error("Person required");
     const found = await ctx.get(ThingsList, {
       workspace: session,
@@ -20,6 +24,8 @@ export function offerTasks() {
     const w = await found.list.watch(ctx);
     const rows = w.value.rows;
     await w.stop();
+    // Proactive treats null as confirmed absence and forgets prior dismissals.
+    if (attention && rows.length > 1) throw Error("Unavailable");
     if (rows.length !== 1) return null;
     const id = rows[0]!.thing;
     const ref = withTicks(
@@ -41,7 +47,7 @@ export function offerTasks() {
     };
   }
   async function read(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
-    const plan = await checklist(session, ctx);
+    const plan = await checklist(session, ctx, true);
     if (!plan) return null;
     const { id } = plan;
     if (plan.status !== "active" && plan.status !== "blocked") return null;

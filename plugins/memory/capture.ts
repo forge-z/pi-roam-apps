@@ -3,7 +3,13 @@ import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
 import { projectContext } from "./project.ts";
 import { episode, journal, procedure } from "./journal.ts";
-import { AI, review, safeStatement, saveRequest } from "./intelligence.ts";
+import {
+  AI,
+  review,
+  safeStatement,
+  saveRequest,
+  telegramCommand,
+} from "./intelligence.ts";
 import { parse } from "./core.ts";
 import { withTicks } from "@earendil-works/pi-roam/v1";
 import { Reports } from "./contract.ts";
@@ -84,10 +90,7 @@ export function capture(
           const input = parts[0].text;
           if (!last.content.some((p) => p.type === "text" && p.text === input))
             return;
-          const link =
-            /^(?:pi memory: telegram (on|off)|(?:ativar|desativar) mem[óo]ria do telegram)[.!]?$/iu.exec(
-              input.trim(),
-            );
+          const link = telegramCommand(input);
           const offHere =
             !peer &&
             !!link &&

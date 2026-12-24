@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Gate, type Signal } from "./contract.ts";
 import { goals } from "./plugin.ts";
+import { finalEvent } from "./core.ts";
 // The session worker returns counters and a continuation signal, never conversation text.
 export default defineFacet((host) => {
   host.serve(
@@ -81,7 +82,7 @@ export default defineFacet((host) => {
               return result("sent");
             }
             if (!tag) return result("idle");
-            let answer: Signal["event"] | undefined;
+            let answer: { stopReason: string; text: string } | undefined;
             for (const entry of page.items) {
               const author = inputAuthor(entry);
               const m = entry.model?.[0];
@@ -90,7 +91,7 @@ export default defineFacet((host) => {
                   author.kind === "plugin" &&
                     author.plugin === goals.name &&
                     author.name === tag
-                    ? (answer ?? "stop")
+                    ? finalEvent(answer)
                     : "changed",
                 );
               if (ResetEntry.is(entry) || m?.role === "user")
@@ -106,14 +107,12 @@ export default defineFacet((host) => {
               if (!Number.isSafeInteger(n) || n <= 0) return result("changed");
               tokens += n;
               if (!answer) {
-                const text = m.content
-                  .map((x) => (x.type === "text" ? x.text : ""))
-                  .join("")
-                  .trim();
-                answer =
-                  m.stopReason === "stop" && text === "GOALS_CONTINUE"
-                    ? "continue"
-                    : "stop";
+                answer = {
+                  stopReason: m.stopReason,
+                  text: m.content
+                    .map((x) => (x.type === "text" ? x.text : ""))
+                    .join(""),
+                };
               }
             }
             return result("changed");

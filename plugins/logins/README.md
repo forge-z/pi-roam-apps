@@ -17,3 +17,5 @@ An optional server adapter supports [Pi Browser](../browser/) with explicit owne
 With Pi Browser 0.4.3, the owner can separately authorize one login per HTTPS origin and private session for 30 days. This allows all agents in that session to sign in without another prompt, including through Telegram. The server stores the approved page, form destination and field names as metadata, not the password. The site receives the credentials; the agent receives a submission receipt, not the credentials. Agents can see and use the signed-in account. Use **Take control → Revoke agent access** in Browser or edit/delete the saved login to stop future submissions. Sign out of the site to end active sessions.
 
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
+
+**0.5.1** · Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.

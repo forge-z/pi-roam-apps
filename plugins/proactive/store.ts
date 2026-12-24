@@ -13,9 +13,12 @@ export function store(file: string) {
       return row ? JSON.parse(String(row.data)) : undefined;
     },
     put(session: string, person: string, data: Data) {
-      db.prepare(
-        "INSERT INTO reviews VALUES(?,?,?) ON CONFLICT(session) DO UPDATE SET data=excluded.data WHERE reviews.person=excluded.person",
-      ).run(session, person, JSON.stringify(data));
+      const result = db
+        .prepare(
+          "INSERT INTO reviews VALUES(?,?,?) ON CONFLICT(session) DO UPDATE SET data=excluded.data WHERE reviews.person=excluded.person",
+        )
+        .run(session, person, JSON.stringify(data));
+      if (!result.changes) throw Error("Unavailable");
     },
     clear(session: string, person: string) {
       db.prepare("DELETE FROM reviews WHERE session=? AND person=?").run(

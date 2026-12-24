@@ -1,6 +1,6 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.0 · Pi Roam 1.10.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.1 · Pi Roam 1.10.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
@@ -41,3 +41,5 @@ A prévia é aproximada. Fontes, diagramas, gráficos, células mescladas, anima
 Após **Take control**, toque numa célula reconhecida na grade de texto, num parágrafo numerado do Word (primeiro trecho) ou no cabeçalho de um slide (primeira forma). A prévia apenas sugere a posição. O Office lê o campo no arquivo selecionado. Confira **Original** e o endereço antes de editar. **Undo edit** restaura o valor lido e **Save a copy** cria outro arquivo. Ao trocar de campo ou arquivo, o painel pede confirmação antes de descartar um rascunho. Recarregar, perder acesso ou alterar em outra aba ainda pode apagar rascunhos.
 
 Em **Visual preview**, vá direto a uma aba, seção ou slide, use **+ / −** e role ou ajuste a imagem. Em apresentações, há um atalho para ler a primeira forma do slide exibido. O PNG não é editável. O campo pode representar só parte do texto. Se o atalho estiver ausente ou ambíguo (por exemplo, um parágrafo identificado por metadados), use **Read field** com a posição exata. Campos incompatíveis e fórmulas continuam protegidos.
+
+**0.4.1** · A conferência de intervalos mesclados no XLSX aceita os dois tipos de aspas XML e espaços em torno do sinal de igualdade. Não é uma validação completa da planilha. Se a gravação temporária falhar, o plugin tenta remover a cópia parcial.

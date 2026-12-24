@@ -14,11 +14,11 @@ Browser reuses configured or detected Chromium. If none is found on non-root Lin
 
 No automatic browser download on plugin installation. No root commands, system packages or container changes. On Debian 13 x64, **Check Chromium** can offer **Install libraries** for a managed browser. A separate confirmation downloads verified packages from Debian and Debian Security using APT, then unpacks them into the browser cache without running package scripts. Allow several hundred MB of free space. Requires the Debian archive keyring, APT and dpkg-deb. These private libraries are not updated by system upgrades; rebuild the managed cache when updating the base image or applying security fixes. Other hosts or sandbox restrictions require operator action. Persist the server user's cache to reuse downloads across container replacements. The installer runs outside the browsing proxy and uses Playwright distribution endpoints. The plugin drives Chromium directly, not via a Playwright service. Keep the plugin updated for browser security fixes.
 
-## Optional Pi Logins 0.3
+## Optional Pi Logins 0.5
 
 Off by default. Only after approval and testing, enable `logins` in `forge.browser.json`. Take control on a trusted HTTPS page, select **Fill** for a matching login and confirm the origin. The site can read both values. The plugin supports a single visible username/password pair in a top-level same-origin POST form. Submit manually. Use **Give control back** on a new fully loaded same-origin GET page without password or OTP fields. This clears tab navigation history before release. Otherwise the tab stays protected until safe navigation or closure. No agent credential retrieval. Trust the machine, installed server code and site; this is not isolation against shell access or a malicious server plugin.
 
-### Optional agent sign-in (Logins 0.3)
+### Optional agent sign-in (Logins 0.5)
 
 On the trusted sign-in page in the **same private session** you use from Telegram, choose **Take control → Allow agent · [login]**. Review the destination, confirm, then **Give control back**. This is separate from manual Fill. For 30 days, **all agents in that session** can use the selected account on this exact HTTPS page and form without further approval, including when the request arrives over Telegram. Only enable it for trusted agents and a secure pairing. No login is delegated just by saving it or enabling Logins.
 
@@ -39,3 +39,5 @@ Based on [Jan Bureš’s browser](https://github.com/jan-bures/pi-roam-plugins/t
 On narrow screens choose **Phone**, **Tablet** or **Desktop** to change the shared page size. **+ / −** magnifies only your view up to 3×. Zooming in starts local pan mode: drag to move the image without clicking the remote page. Tap **Interact** to click or scroll the site, **Pan** to move the image again, or the zoom number to fit. The keyboard and picker also leave pan mode. Changing tabs, address or viewport resets magnification. Pan is not a privacy lock: **Take control** before entering sensitive information.
 
 With the optional Logins connection and manual control on a matching HTTPS page, **Refresh logins** requests fresh choices without reloading the page. Short-lived fill and grant choices expire in the panel after about 40 seconds. Refresh never fills, submits, renews a grant or retries a login. Verify the site and form before confirming a separate action. Changing tabs clears an unfinished address draft.
+
+**0.5.1** · If the requested element is not visible, a screenshot fails instead of capturing the whole page. A change of manual control invalidates pending captures.

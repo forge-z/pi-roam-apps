@@ -64,6 +64,26 @@ test("reject damaged, mismatched and active packages; classify independent fixtu
   assert.equal(data.formulas.length, 1);
   assert.equal(data.merges.length, 1);
 });
+test("worksheet references tolerate XML quoting and spacing without losing merges", () => {
+  const sheet = "xl/worksheets/sheet1.xml";
+  const read = (xml) =>
+    inspect(
+      zip({
+        "[Content_Types].xml": "<Types/>",
+        "_rels/.rels": "<Relationships/>",
+        "xl/workbook.xml": "<workbook/>",
+        [sheet]: `<worksheet>${xml}</worksheet>`,
+      }),
+      "xlsx",
+    );
+  const original = read(`<mergeCell ref='B2:C2'/>`);
+  assert.deepEqual(original.merges, [sheet + ":B2:C2"]);
+  const changed = read(
+    `<c r = 'A1'><f>2+2</f><v>4</v></c><mergeCell ref = "B2:D2"/>`,
+  );
+  assert.deepEqual(changed.formulas, [sheet + ":A1:2+2"]);
+  assert.deepEqual(changed.merges, [sheet + ":B2:D2"]);
+});
 const call = (req, source) => processDocument(req, source, undefined, engine);
 const preview = (format, data) =>
   call(

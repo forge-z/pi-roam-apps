@@ -13,3 +13,5 @@ description: Check prerequisites and install the native shared browser in Pi Roa
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
 
 Browser 0.5: with synthetic data, check Phone/Tablet/Desktop, zoom, local panning without page input, Interact and Fit. Pan is not Take control. Check that Refresh logins only requests options and that expiry never repeats fill, grant or submission. Test with synthetic forms only. Distinguish simulated mobile checks from a real device. Do not reload a browser with active tabs or human control without coordinating first.
+
+0.5.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. If the requested element is not visible, a screenshot fails instead of capturing the whole page. A change of manual control invalidates pending captures.

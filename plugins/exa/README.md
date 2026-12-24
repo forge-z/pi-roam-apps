@@ -2,7 +2,7 @@
 
 A native research panel and agent tools for Pi Roam 1.10.0. [Install and verify](SKILL.md). Use in **a trusted private session**. The web panel and agent use the same server client and vault entry. Opening the panel does not call Exa.
 
-English · [Português](README.pt-BR.md) · 0.3.1
+English · [Português](README.pt-BR.md) · 0.3.2
 
 ## Connect
 
@@ -37,3 +37,5 @@ Refresh the inbox manually. Monitor settings, last reported schedule, summaries,
 ## Optional default across projects
 
 With the owner's approval, set `privatePanel` in the server's `forge.exa.json` to the ID of the owner's connected Exa panel (not its key). Remove that setting to disable. Agents in owner-only private sessions without a local panel can use `search`, `getContents`, `answer` and `findSimilar` across projects. These calls spend the selected account's credits. Keep queries public. Setup, jobs, monitor feed and account management stay in the source session. No key is copied. A local panel takes precedence; shared sessions cannot use the fallback. Disconnecting the source stops new calls. Reconnecting it makes its new owner-connected key available until the setting is removed.
+
+**0.3.2** · The Webset items shortcut pre-fills the selected Webset in the advanced request draft. Review it before sending.

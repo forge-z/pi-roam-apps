@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepare, run } from "./core.ts";
+import { panelDraft, prepare, run } from "./core.ts";
 import { operations, template } from "./catalog.ts";
 const key = "synthetic-only-key";
 test("all catalog templates resolve only to documented paths; account changes require confirmation", () => {
@@ -110,6 +110,19 @@ test("one-time secrets stay out of agent requests, and large responses stop with
     /too large/,
   );
   assert.equal(sent, 1);
+});
+test("Webset item follow-up carries the selected Webset into advanced JSON", () => {
+  const operation = "websets-items-list";
+  const json = JSON.stringify(panelDraft(operation, "ws_selected"));
+  assert.equal(
+    prepare({ operation, json }).url.pathname,
+    "/websets/v0/websets/ws_selected/items",
+  );
+  assert.equal(panelDraft(operation, "").path.webset, "");
+  assert.deepEqual(
+    panelDraft("websets-items-get", "ambiguous"),
+    template("websets-items-get"),
+  );
 });
 test("pagination, monitor metadata and nested Websets requests use the documented encoding", () => {
   const query = { limit: 3, cursor: "a+b", metadata: { project: "demo tag" } };

@@ -168,3 +168,24 @@ test(
     assert.match(await ask({ action: "advance", revision: 4 }), /completed/);
   },
 );
+test("ambiguous boards are unavailable to attention, not a confirmed empty session", async (t) => {
+  const { offerTasks } = await import("./attention.ts");
+  const stop = offerTasks();
+  t.after(stop);
+  const query = { offers: [] };
+  channel("forge.tasks.attention.v1").publish(query);
+  const [read] = query.offers;
+  const rows = [];
+  const context = {
+    principal: { kind: "person" },
+    get: async () => ({
+      list: { watch: async () => ({ value: { rows }, stop: async () => {} }) },
+    }),
+  };
+  assert.equal(await read("session", context), null);
+  rows.push({ thing: "a" }, { thing: "b" });
+  await assert.rejects(read("session", context), /Unavailable/);
+  const goals = { offers: [] };
+  channel("forge.tasks.checklist.v1").publish(goals);
+  assert.equal(await goals.offers[0]("session", context), null);
+});

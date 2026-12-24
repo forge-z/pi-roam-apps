@@ -1,6 +1,6 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.0 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.1 · Pi Roam 1.10.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
@@ -18,7 +18,7 @@ Trusted standard documents only. 8 MiB compressed, 32 MiB inflated, 1,500 entrie
 
 **Structural validation does not verify appearance or totals.** Spreadsheet formula caches can disappear after edits. Recalculate in Excel. A zero warning count does not certify freshness. Check Office formatting, number/date interpretation and layout, especially rich text and shapes, before distribution. Synthetic checks do not replace real Office compatibility testing.
 
-[OfficeCLI 1.0.166](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.166) ([Apache-2.0](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.166/LICENSE)) is downloaded separately only through the operator installer. The worker checks SHA-256 on each call. Requires glibc Linux x64, executable temporary storage, Landlock, seccomp and util-linux with the options in `engine.ts`. No fallback to unrestricted execution. Runs with a minimal environment, invariant globalization, limited write access, blocked network sockets, CPU and output limits; updates and resident mode disabled. Temporary working copies are cleaned up on return, not guaranteed after a crash. Use only with trusted documents and a trusted host.
+[OfficeCLI 1.0.166](https://github.com/iOfficeAI/OfficeCLI/releases/tag/v1.0.166) ([Apache-2.0](https://github.com/iOfficeAI/OfficeCLI/blob/v1.0.166/LICENSE)) is downloaded separately only through the operator installer. The plugin checks SHA-256 on each call. Requires glibc Linux x64, executable temporary storage, Landlock, seccomp and util-linux with the options in `engine.ts`. No fallback to unrestricted execution. Runs with a minimal environment, invariant globalization, limited write access, blocked network sockets, CPU and output limits; updates and resident mode disabled. Temporary working copies are cleaned up on return, not guaranteed after a crash. Use only with trusted documents and a trusted host.
 
 ## Shared panel
 
@@ -41,3 +41,5 @@ Approximation only. Fonts, diagrams, charts, merged cells, animations, paginatio
 After **Take control**, tap a recognized cell in the text grid, a numbered Word paragraph (first text run) or a slide heading (first shape). The preview only suggests a position. Office reads that field from the selected file. Verify **Original** and the address before changing it. **Undo edit** restores the loaded value; **Save a copy** creates a separate file. Changing fields or files asks before discarding a draft. Reloads, access loss or other tabs can still clear drafts.
 
 In **Visual preview**, jump to a sheet, section or slide, zoom with **+ / −**, and scroll or fit. Presentations also have a shortcut to read shape 1 of the displayed slide. The PNG itself is not editable. A field may represent only part of the displayed text. If a shortcut is absent or ambiguous (for example a Word paragraph identified by metadata), use **Read field** with the exact position. Unsupported fields and formulas remain protected.
+
+**0.4.1** · XLSX checks recognize merged ranges with either XML quote style and spaces around the equals sign. These checks are not full spreadsheet validation. A failed staging write triggers cleanup.

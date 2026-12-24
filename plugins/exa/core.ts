@@ -1,4 +1,11 @@
-import { operations } from "./catalog.ts";
+import { operations, template } from "./catalog.ts";
+// Advanced forms read only the JSON draft, not the simple ID field.
+export function panelDraft(operation: string, id: string) {
+  const draft = template(operation);
+  const keys = Object.keys(draft.path ?? {});
+  if (id && draft.path && keys.length === 1) draft.path[keys[0]] = id;
+  return draft;
+}
 export type Request = { operation: string; json?: string; confirm?: boolean };
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);

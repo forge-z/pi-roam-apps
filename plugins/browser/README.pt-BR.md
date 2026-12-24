@@ -14,11 +14,11 @@ O Browser reutiliza o Chromium configurado ou detectado. Se não encontrar nenhu
 
 Instalar o plugin não dispara o download do navegador. O instalador não usa root, não altera pacotes do sistema nem modifica o container. No Debian 13 x64, **Check Chromium** pode oferecer **Install libraries** para o navegador gerenciado. Com confirmação separada, o APT baixa pacotes verificados do Debian e Debian Security e o plugin os extrai no cache do navegador, sem executar scripts de instalação. Reserve algumas centenas de MB. Requer as chaves oficiais do Debian, APT e dpkg-deb. As atualizações do sistema não atualizam as bibliotecas privadas; recrie o cache ao atualizar a imagem ou aplicar correções de segurança. Outros sistemas e restrições do sandbox exigem ação do administrador. Preserve o cache do usuário ao substituir o container. O instalador acessa os servidores de distribuição do Playwright fora do proxy de navegação. O plugin controla o Chromium diretamente, sem serviço Playwright. Mantenha o plugin atualizado para receber correções de segurança do navegador.
 
-## Pi Logins 0.3 opcional
+## Pi Logins 0.5 opcional
 
 Desligado por padrão. Só após autorização e testes, habilite `logins` em `forge.browser.json`. Assuma o controle em uma página HTTPS confiável, escolha **Fill** e confirme a origem. O site poderá ler os dois valores. Requer um único par visível de usuário e senha em formulário POST da mesma origem, fora de frames. Envie manualmente. Use **Give control back** depois de carregar uma nova página GET da mesma origem sem campos de senha ou código temporário. O Browser limpa o histórico de navegação da aba antes de liberá-la. Caso contrário, ela fica protegida até uma navegação segura ou o fechamento. Não há ferramenta para recuperar credenciais. É preciso confiar no servidor, no código instalado e no site. Não há isolamento contra acesso ao terminal ou plugins maliciosos.
 
-### Login opcional pelo agente (Logins 0.3)
+### Login opcional pelo agente (Logins 0.5)
 
 Na página de login confiável, na **mesma sessão privada** usada no Telegram, escolha **Take control → Allow agent · [login]**. Confira o destino, confirme e clique em **Give control back**. Essa autorização é separada do preenchimento manual. Por 30 dias, **todos os agentes dessa sessão** podem usar a conta selecionada nessa página HTTPS e nesse formulário sem nova confirmação, inclusive por solicitação no Telegram. Use apenas com agentes confiáveis e pareamento seguro. Salvar uma conta ou ativar o Logins não concede essa permissão.
 
@@ -39,3 +39,5 @@ O prazo de 30 dias exige Browser 0.4.3 e Logins 0.5 ou posteriores. Autorizaçõ
 Em telas estreitas, escolha **Phone**, **Tablet** ou **Desktop** para mudar o tamanho da página compartilhada. **+ / −** amplia apenas a sua visualização até 3×. Ao ampliar, arraste a imagem sem clicar no site. Toque em **Interact** para clicar ou rolar no site, **Pan** para mover a imagem de novo ou no número do zoom para ajustar à tela. Teclado e seletor de elementos também saem do modo Pan. Trocar de aba, endereço ou tamanho da página redefine o zoom. Pan não bloqueia o agente: use **Take control** antes de digitar dados sensíveis.
 
 Com a conexão opcional ao Logins e controle manual em página HTTPS correspondente, **Refresh logins** consulta novamente as opções sem recarregar o site. As opções temporárias de preenchimento e autorização expiram no painel em cerca de 40 segundos. Atualizar não preenche, não envia o formulário, não renova a autorização nem repete o login. Confira o site e o formulário antes de confirmar cada ação. Trocar de aba limpa o endereço ainda não enviado.
+
+**0.5.1** · Se o elemento solicitado não estiver visível, a captura falha em vez de incluir a página inteira. A troca de controle manual invalida capturas pendentes.

@@ -72,8 +72,11 @@ export function openAgenda(file: string) {
       )
       .get(scope, now) as Row | undefined;
   }
+  function heading(r: Row) {
+    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}`;
+  }
   function describe(r: Row) {
-    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}\n${r.body.slice(0, 90)}`;
+    return heading(r) + "\n" + Array.from(r.body).slice(0, 90).join("");
   }
   function command(scope: string, text: string, now: number): string {
     const input = text
@@ -179,7 +182,7 @@ export function openAgenda(file: string) {
     if (action === "history") return command(scope, "historico", now);
     const old = rows.find((r) => r.id === id);
     if (action !== "create" && !old) return "Reminder not found.";
-    if (action === "get") return describe(old!) + "\n" + old!.body;
+    if (action === "get") return heading(old!) + "\n" + old!.body;
     if (action === "delete" || action === "pause" || action === "resume")
       return command(
         scope,
@@ -298,9 +301,16 @@ export function openAgenda(file: string) {
         .prepare("INSERT INTO history VALUES(?,?,?,?)")
         .run(scope, id, now, status).lastInsertRowid,
     );
+    // Telegram tracks at most one AI turn per binding. Its ticket must
+    // survive a burst of reminders, or finish() cannot confirm the report.
     db.prepare(
-      "DELETE FROM history WHERE scope=? AND rowid NOT IN (SELECT rowid FROM history WHERE scope=? ORDER BY rowid DESC LIMIT 50)",
-    ).run(scope, scope);
+      `DELETE FROM history WHERE scope=? AND rowid NOT IN (
+        SELECT rowid FROM history WHERE scope=?
+        ORDER BY rowid = (SELECT max(rowid) FROM history
+          WHERE scope=? AND status='claimed' AND at BETWEEN ? AND ?) DESC,
+          rowid DESC LIMIT 50
+      )`,
+    ).run(scope, scope, scope, now - 30 * 60_000, now);
     return ticket;
   }
   function handle(q: any, now = Date.now()) {

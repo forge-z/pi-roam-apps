@@ -140,6 +140,7 @@ async function listen(
               console.warn("Pi Telegram: command registration unavailable"),
             );
           await store.read();
+          ready = true;
           timer ??= reminders(
             cfg,
             pi,
@@ -148,7 +149,6 @@ async function listen(
             AbortSignal.any([signal, timerStop.signal]),
             () => ready,
           );
-          ready = true;
           console.info("Pi Telegram: bot verified, polling");
         }
         let stop: (() => void) | undefined;

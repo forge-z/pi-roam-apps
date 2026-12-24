@@ -38,6 +38,14 @@ export function end(r: Run, status: Run["status"], reason: string) {
   r.status = status;
   r.reason = reason;
 }
+// Only a finished reply may qualify for a terminal notice or another turn.
+export function finalEvent(answer?: {
+  stopReason: string;
+  text: string;
+}): Signal["event"] {
+  if (answer?.stopReason !== "stop") return "changed";
+  return answer.text.trim() === "GOALS_CONTINUE" ? "continue" : "stop";
+}
 export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
   if (r.status !== "Active" && r.status !== "Paused") return;
   r.spent += s.tokens;

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { taskTick } from "./tasks.ts";
+import { deliver } from "./agenda.ts";
 for (const kind of ["reply", "skip", "timeout", "abort", "send error"])
   test("AI task: " + kind, async () => {
     const sent = [],
@@ -123,4 +124,82 @@ test("review binds approval to the exact proposal, current main and a one-use bu
   await enable(key);
   await enable(key);
   assert.equal(approvals, 1);
+});
+
+test("losing verification during session lookup defers AI claims", async () => {
+  let verified = true;
+  const operations = [];
+  const tick = taskTick(
+    {
+      taskState: async () => {
+        verified = false;
+        return { main: "fixture", idle: true };
+      },
+    },
+    (q) => {
+      operations.push(q.op);
+      return q.op === "due";
+    },
+    async () => {},
+    new AbortController().signal,
+    () => verified,
+  );
+  await tick();
+  assert.deepEqual(operations, ["due"]);
+});
+
+test("a lost pairing leaves the due reminder unclaimed", async (t) => {
+  const bus = channel("forge.scheduler.telegram.v1");
+  let claims = 0,
+    verified = true;
+  const handler = (q) => {
+    if (q.op === "due") q.result = true;
+    if (q.op === "claim") claims++;
+  };
+  bus.subscribe(handler);
+  t.after(() => bus.unsubscribe(handler));
+  await deliver(
+    { token: "fixture" },
+    { main: async () => "main" },
+    {},
+    async () => {
+      verified = false;
+      return {};
+    },
+    new AbortController().signal,
+    () => verified,
+  );
+  assert.equal(claims, 0);
+});
+
+test("verification lost during inspection defers the matching answer", async () => {
+  let verified = true,
+    inspections = 0,
+    claims = 0;
+  const messages = [];
+  const tick = taskTick(
+    {
+      taskState: async () => ({ main: "fixture", idle: true }),
+      send: async () => {},
+      inspect: async () => {
+        if (++inspections === 1) verified = false;
+        return { kind: "reply", text: "Report" };
+      },
+    },
+    (q) => {
+      if (q.op === "claimTask")
+        return { ticket: ++claims, id: 1, prompt: "Read" };
+      return true;
+    },
+    async (text) => messages.push(text),
+    new AbortController().signal,
+    () => verified,
+  );
+  await tick(1);
+  await tick(2);
+  assert.deepEqual(messages, []);
+  verified = true;
+  await tick(3);
+  assert.deepEqual(messages, ["Report"]);
+  assert.equal(claims, 1);
 });

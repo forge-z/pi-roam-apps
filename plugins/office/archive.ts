@@ -89,7 +89,8 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
             if (!token[2]!.endsWith("/"))
               open = {
                 at: token.index + token[0].length,
-                ref: token[2]!.match(/\br=["']([A-Z]+\d+)["']/)?.[1] ?? "",
+                ref:
+                  token[2]!.match(/\sr\s*=\s*(["'])([A-Z]+\d+)\1/)?.[2] ?? "",
               };
             continue;
           }
@@ -105,10 +106,10 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
         }
         requirePart(!open);
         for (const m of xml.matchAll(
-          /<(?:\w+:)?mergeCell\b[^<>]*\bref="([^"]+)"/g,
+          /<(?:\w+:)?mergeCell\b[^<>]*\sref\s*=\s*(["'])([^"'<>]+)\1/g,
         )) {
           requirePart(merges.length < 25000);
-          merges.push(name + ":" + m[1]);
+          merges.push(name + ":" + m[2]);
         }
       }
     }

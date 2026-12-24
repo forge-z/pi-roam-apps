@@ -14,7 +14,7 @@ const setting = {
   revision: "a",
   date: "today",
 };
-function setup() {
+function setup(onMemo) {
   const calls = [],
     memos = new Map();
   let record;
@@ -51,7 +51,10 @@ function setup() {
     agent: async () => ({ model: { provider: "local", modelId: "normal" } }),
     entries: async () => ({ items: [record] }),
     memo: async (...args) => {
-      if (args.length === 3) memos.set(args[0], args[1]);
+      if (args.length === 3) {
+        memos.set(args[0], args[1]);
+        onMemo?.(ref);
+      }
       return memos.get(args[0]);
     },
   };
@@ -153,6 +156,25 @@ test("missing model, another sender, plugin and local rules do not dispatch", as
   await t.send("Meu editor é Neovim");
   assert.equal(t.calls.length, 0);
   assert.ok(t.notes().some((n) => n.key === "auto.editor"));
+});
+test("Telegram control commands never reach paid review", async () => {
+  const t = setup();
+  await t.send("Pi Memory: IA on");
+  await t.send("Ativar memória do Telegram");
+  await t.send("Desativar memoria do Telegram!");
+  assert.equal(t.calls.length, 0);
+  assert.ok(!t.notes().some((n) => n.key.startsWith("auto.")));
+});
+test("withdrawing consent during memo persistence prevents dispatch", async () => {
+  for (const revoke of [
+    (ref) => ref.granted.clear(),
+    (ref) => (ref.data.value = JSON.stringify([setting])),
+  ]) {
+    const t = setup(revoke);
+    await t.send("Pi Memory: IA on");
+    await t.send(fact);
+    assert.equal(t.calls.length, 0);
+  }
 });
 test("revoked access, cancellation and errors do not write or block answers", async () => {
   for (const kind of ["revoked", "cancelled", "error"]) {

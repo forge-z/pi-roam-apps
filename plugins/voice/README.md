@@ -33,3 +33,5 @@ Only the listed adapters are supported. The main agent writes the answer. The UI
 - The plugin buffers at most 15 seconds of AI-generated audio. It requires a speech segment, 600 ms of trailing quiet, a matching output transcript (outer whitespace ignored) and a confirmed close. Divergence, missing events or late speech suppress playback. This adds latency; even punctuation changes can cause a text fallback. Transcript checks are not independent audio verification. Read important values in chat. Closing the panel stops local playback but cannot recall data already sent. A lost connection can leave final billing uncertain.
 
 [OpenAI Live WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) · [Client delegation](https://developers.openai.com/api/docs/guides/live-delegation) · [Playback controls](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live#check-speech-before-playback)
+
+**0.3.1** · Live input ends after ten 100 ms silence frames, not a separate competing timer. This does not verify playback on a device.

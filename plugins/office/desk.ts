@@ -3,7 +3,7 @@ import {
   mkdir,
   readdir,
   realpath,
-  writeFile,
+  open,
   link,
   unlink,
   lstat,
@@ -54,7 +54,7 @@ async function load(dir: string, name: string) {
   if ((await lstat(path)).nlink !== 1) throw Error("Link");
   return readRegular(path, cap);
 }
-async function publish(
+export async function publish(
   dir: string,
   format: Request["format"],
   output: Buffer,
@@ -66,8 +66,13 @@ async function publish(
   const file = randomUUID() + "-office." + format,
     path = join(dir, file),
     stage = join(dir, "." + randomUUID());
-  await writeFile(stage, output, { flag: "wx", mode: 0o600 });
+  const handle = await open(stage, "wx", 0o600);
   try {
+    try {
+      await handle.writeFile(output);
+    } finally {
+      await handle.close();
+    }
     await check();
     signal?.throwIfAborted();
     state.check(revision);

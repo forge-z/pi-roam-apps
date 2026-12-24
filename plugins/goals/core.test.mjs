@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaults, limit, settle, instruction } from "./core.ts";
+import { defaults, finalEvent, limit, settle, instruction } from "./core.ts";
 const plan = {
   id: "test",
   revision: 1,
@@ -92,4 +92,23 @@ test("checkpoint instruction selects the next step, excludes note and warns afte
   assert.doesNotMatch(instruction(p), /private fixture|Do not repeat it/);
   assert.match(instruction(p, true), /Do not repeat it/);
   assert.match(instruction(p), /action "block"/);
+});
+test("missing or interrupted replies cannot confirm completion or qualify for a notice", () => {
+  const text = "GOALS_CONTINUE";
+  assert.equal(finalEvent({ stopReason: "stop", text }), "continue");
+  assert.equal(finalEvent({ stopReason: "stop", text: "Done" }), "stop");
+  const reasons = [undefined, "aborted", "error", "toolUse", "length"];
+  for (const stopReason of reasons) {
+    const event = finalEvent(stopReason && { stopReason, text });
+    assert.equal(event, "changed");
+    const r = { ...run(), plan: { ...plan, done: 1, revision: 2 } };
+    settle(
+      r,
+      { ...plan, status: "completed", done: 2, revision: 3 },
+      { ...signal, event },
+      1,
+    );
+    assert.equal(r.status, "Blocked");
+    assert.match(r.reason, /interrupted/);
+  }
 });

@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.18.0 — Optional Pi Scheduler 0.6.1: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.18.1 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -22,7 +22,7 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 
 - This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
 - `DATA_DIR/server/forge-telegram/bots.json` is a **plaintext** array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
-- Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or inline approvals. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam.
+- Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or approval of agent permissions. The owner can activate scheduled AI proposals via dedicated buttons. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam.
 - One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending response expires after 15 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
 
 ## Verification
@@ -62,7 +62,7 @@ The paired private chat shows only `/menu` by default. Optional `"menu":"complet
 
 Optional Pi Exa 0.2.0 alerts: enable per managed monitor in Exa. The verified private pairing receives counts and failure notices only, respecting mute and quiet hours. Changing the chat or topic requires opting in again. No new command, forwarding of articles or model call.
 
-With Scheduler 0.3, **Tools → Crons** also reviews AI proposals. Tap **Activate** on the proposal or use **Enable AI task** in the menu. Review the prompt, time and count. Each run uses the private session's model and tools, may cost money and sends its matching final reply to this chat even when Pi is open. Pause withdraws approval for future runs. A 30-minute timeout stops waiting, not the run. Never approve secrets or sensitive actions.
+With Scheduler 0.3, **Tools → Crons** also reviews AI proposals. Tap **Activate** on the proposal or use **Enable AI task** in the menu. Review the prompt, time and count. Each run uses the private session's model and tools, may cost money and sends its matching non-silent final reply to this chat even when Pi is open. Pause withdraws approval for future runs. A 30-minute timeout stops waiting, not the run. Never approve secrets or sensitive actions.
 
 Version 0.11.3 supports optional Pi Proactive count-only alerts. The owner authorizes the exact verified pairing in Proactive. No new commands. Muted, quiet or busy sessions defer unclaimed alerts.
 
@@ -91,7 +91,7 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Agent-decided delivery · Telegram 0.16.1 + Scheduler 0.6.1
+## Agent-decided delivery · Telegram 0.18.1 + Scheduler 0.6.2
 
 Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
@@ -108,3 +108,5 @@ With one verified private pairing, **Telegram: completion or blocker only** is o
 Use Telegram **Reply** in a private owner session. The main agent receives the referenced text or caption as untrusted context, separate from the new message. A selected excerpt must match the parent at Telegram’s UTF-16 offset; only that excerpt is passed. Only one embedded parent from this user or bot in the same private chat and topic since binding is eligible. No history fetch, forwarded or protected source, nested reply chain or quoted media download. If a reference cannot be verified, the agent may need clarification. Quoted content can enter Pi conversation history and reach the model. Reply turns are not batched or tagged for automatic Pi Memory processing. Only the new message can invoke bridge commands. Outgoing replies remain unquoted.
 
 Successful scheduled AI reports contain the answer directly. Failure, timeout and skipped-run notices retain the task number. Silent outcomes and confirmed report context are unchanged.
+
+**0.18.1** · While the binding is unverified, the bridge skips reminder claims, scheduled turn starts and Exa alerts.

@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.0 · Pi Roam 1.10.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.1 · Pi Roam 1.10.0
 
 Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The two optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 
@@ -12,3 +12,5 @@ Open **Proactive** on the session rail or **Open Proactive**. Only the owner in 
 Settings, manual titles, timestamps, opaque pairing fingerprint and observed task revision are local plaintext in the plugin's private SQLite directory. No task title is stored there. No secrets in titles. Clearing does not erase backups or Telegram messages. Trusted local plugins communicate via in-process channels. Treat titles as data. UI and privacy checks adapted from Pi Browser (MIT notices included). Design reference: [OpenBot follow-ups](https://github.com/openbot-hub/openbot/blob/main/docs/architecture/agents.md#personal-follow-ups).
 
 With alerts enabled, a new manual follow-up with an advance review can opt into **one extra count-only alert if overdue**. Off by default, including existing records. If the first check is late, both stages count as one. The usual grouping, hours and delivery limits apply. **Cancel overdue alert**, finishing the item or disconnecting alerts cancels an unclaimed extra. Snoozing changes review time, not the deadline.
+
+**0.2.1** · Done applies to manual follow-ups and Dismiss to Tasks signals. A rejected storage update is not a successful change.

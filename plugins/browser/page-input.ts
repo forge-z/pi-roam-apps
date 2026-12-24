@@ -124,6 +124,7 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 		view.addEventListener("wheel", wheeled, { passive: false });
 		view.addEventListener("contextmenu", menu);
 		return () => {
+			wheel = undefined;
 			view.removeEventListener("pointerdown", down);
 			view.removeEventListener("pointermove", move);
 			view.removeEventListener("pointerup", up);

@@ -1,6 +1,7 @@
 /* The Browser pane (browser-pane.tsx): tabs, address and tools, the live page filling the rest, a status line. */
 
 .pane {
+	position: relative;
 	display: flex;
 	flex: 1;
 	flex-direction: column;
@@ -220,4 +221,42 @@
 }
 .footer {
 	flex-wrap: wrap;
+}
+
+.stage {
+	overflow: auto;
+	overscroll-behavior: contain;
+	justify-content: safe center;
+}
+.stage[data-pan] .page {
+	pointer-events: none;
+}
+.stage[data-pan] {
+	touch-action: pan-x pan-y;
+}
+.mobile {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+.mobile button, .mobile select {
+	min-height: 42px;
+	min-width: 42px;
+	color: inherit;
+	font: inherit;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 8px;
+	background: transparent;
+	padding: 4px 8px;
+}
+.mobile select { flex: 1; font-size: 16px; }
+.mobile option { background: Canvas; color: CanvasText; }
+.mobile button:disabled { opacity: 0.55; }
+.mobile button[aria-pressed=true] { background: var(--semantic-color-background-secondary); }
+@media (max-width: 640px), (pointer: coarse) {
+	.toolbar[data-narrow] button, .footer button, .logins button, .tab button { min-block-size: 42px; }
+	.toolbar[data-narrow] .address input { font-size: 16px; }
+	.logins { max-height: min(8rem, 24dvh); }
+	.tab[data-current] { min-inline-size: min(48vw, 12rem); }
 }

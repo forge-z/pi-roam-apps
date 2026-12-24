@@ -1,3 +1,4 @@
+import { centered, fit } from "./zoom.ts";
 import { SetupView } from "./setup-view.tsx";
 import { LoginView } from "./login-view.tsx";
 // The Browser pane: the session's browser as everyone in the session sees it, with its tabs, address and tools above
@@ -25,7 +26,7 @@ import {
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { addressOf } from "./address-text.ts";
 import styles from "./browser-pane.module.css";
 import { messages } from "./messages.ts";
@@ -47,17 +48,41 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 	const view = useView(session, canvas, box, () => {});
 	const { state, acts, send, added } = view;
 	const stage = useRef<HTMLDivElement>(null);
-	const fitted = useFitted(stage, state);
+	const [zoom, magnify] = useState(1);
+	const [pan, move] = useState(false);
+	const fitted = useFitted(stage, state, zoom);
+	const previous = useRef({ width: 0, height: 0 });
+	const narrow = useNarrowViewport();
 	const live = state?.active != null;
 	const current = state?.tabs.find((t) => t.id === state.active);
+	useLayoutEffect(() => {
+		magnify(1);
+		move(false);
+		setPicking(false);
+	}, [current?.id, current?.url, state?.viewport, acts]);
+	useLayoutEffect(() => {
+		const el = stage.current;
+		if (!el) return;
+		const last = previous.current;
+		el.scrollLeft = centered(el.scrollLeft, el.clientWidth, last.width, fitted.inlineSize);
+		el.scrollTop = centered(el.scrollTop, el.clientHeight, last.height, fitted.blockSize);
+		previous.current = { width: fitted.inlineSize, height: fitted.blockSize };
+	}, [fitted.inlineSize, fitted.blockSize]);
+	const resize = (level: number) => {
+		magnify(level);
+		move(level > 1);
+		setPicking(false);
+		sink.current?.blur();
+	};
 	const origin = current ? URL.parse(current.url)?.origin : undefined;
 	const leave = useCallback(() => address.current?.focus(), []);
 	const cancelPick = useCallback(() => setPicking(false), []);
-	usePageInput({ canvas, sink, on: acts && live, picking, send, leave, cancelPick });
+	usePageInput({ canvas, sink, on: acts && live && !pan, picking, send, leave, cancelPick });
 	// One pick, then the page is itself again.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs at each pick.
 	useEffect(() => setPicking(false), [added]);
 	const pick = () => {
+		move(false);
 		setPicking(!picking);
 		// Its Escape is heard there.
 		sink.current?.focus({ preventScroll: true });
@@ -75,7 +100,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 					{acts ? (
 						<Toolbar
 							address={address}
-							onKeyboard={() => sink.current?.focus()}
+							onKeyboard={() => { move(false); sink.current?.focus(); }}
 							onPick={pick}
 							picking={picking}
 							view={view}
@@ -94,7 +119,25 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 					<Problem view={view} />
 				</>
 			)}
-			<div className={styles.stage} ref={stage}>
+			{shown && acts && state && !view.refused && !view.options && (narrow || zoom > 1) ? (
+				<div className={styles.mobile} role="group" aria-label="Page view">
+					<select aria-label="Page size" value={state.viewport} onChange={(e) => {
+						const viewport = e.target.value;
+						if (viewport === "phone" || viewport === "tablet" || viewport === "desktop") send({ type: "viewport", viewport });
+					}}>
+						<option value="phone">Phone</option><option value="tablet">Tablet</option><option value="desktop">Desktop</option>
+					</select>
+					<button disabled={zoom === 1} aria-label="Zoom out" onClick={() => resize(zoom - 0.5)}>−</button>
+					<button disabled={zoom === 1} aria-label="Fit page" onClick={() => resize(1)}>{zoom === 1 ? "Fit" : zoom + "×"}</button>
+					<button disabled={zoom === 3} aria-label="Zoom in" onClick={() => resize(zoom + 0.5)}>+</button>
+					{zoom > 1 ? <button aria-pressed={pan} onClick={() => {
+						setPicking(false);
+						sink.current?.blur();
+						move(!pan);
+					}}>{pan ? "Interact" : "Pan"}</button> : null}
+				</div>
+			) : null}
+			<div className={styles.stage} data-pan={pan ? "" : undefined} ref={stage}>
 				{live || state === undefined ? null : <Empty acts={acts} session={session} />}
 				<div className={styles.page} data-picking={picking ? "" : undefined} hidden={!shown} style={fitted}>
 					<canvas
@@ -118,18 +161,19 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 						data-browser-sink=""
 						ref={sink}
 						spellCheck={false}
-						tabIndex={shown && acts ? 0 : -1}
+						tabIndex={shown && acts && !pan ? 0 : -1}
 					/>
 				</div>
-				{view.options === undefined ? null : <Options options={view.options} view={view} />}
 			</div>
+			{view.options === undefined ? null : <Options options={view.options} view={view} />}
+			{pan && shown ? <small role="status">Drag to pan. Tap Interact to use the page.</small> : null}
 			{state === undefined || view.refused || !live ? null : <Footer picking={picking} view={view} />}
 		</section>
 	);
 }
 
-/** The page's size on screen: whole in its stage, never larger than it is. Measured: container units stay 0 here. */
-function useFitted(stage: { readonly current: HTMLElement | null }, state: BrowserState | undefined): CSSProperties {
+/** The page's size on screen: fit to the stage before local zoom. Measured: container units stay 0 here. */
+function useFitted(stage: { readonly current: HTMLElement | null }, state: BrowserState | undefined, zoom: number) {
 	const [room, setRoom] = useState({ width: 0, height: 0 });
 	useEffect(() => {
 		if (stage.current === null) return;
@@ -140,8 +184,7 @@ function useFitted(stage: { readonly current: HTMLElement | null }, state: Brows
 		return () => observer.disconnect();
 	}, [stage]);
 	const { width, height } = state ?? { width: 16, height: 10 };
-	const scale = Math.min(1, room.width / width, room.height / height);
-	return { inlineSize: width * scale, blockSize: height * scale };
+	return fit(width, height, room, zoom);
 }
 
 function Tabs({ state, acts, send }: { readonly state: BrowserState } & Pick<View, "acts" | "send">) {
@@ -217,7 +260,7 @@ function Toolbar({ view, address, picking, onPick, onKeyboard, children }: Toolb
 			>
 				{state.loading ? <CloseSmallIcon /> : <RefreshIcon />}
 			</Tool>
-			<Address address={address} view={view} />
+			<Address key={state.active} address={address} view={view} />
 			<Tool disabled={!live} label={t("pick")} on={picking} onClick={onPick}>
 				<DrawIcon />
 			</Tool>

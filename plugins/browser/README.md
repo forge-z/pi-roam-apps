@@ -33,3 +33,9 @@ Ask the agent to open that sign-in page and use `login` with the exact HTTPS ori
 Based on [Jan Bureš’s browser](https://github.com/jan-bures/pi-roam-plugins/tree/main/browser) (MIT, LICENSE). Private-session checks adapted from [Roland Kákonyi’s browser](https://github.com/rolandkakonyi/pi-roam-browser) (MIT, LICENSE.roland).
 
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
+
+## Mobile controls · 0.5
+
+On narrow screens choose **Phone**, **Tablet** or **Desktop** to change the shared page size. **+ / −** magnifies only your view up to 3×. Zooming in starts local pan mode: drag to move the image without clicking the remote page. Tap **Interact** to click or scroll the site, **Pan** to move the image again, or the zoom number to fit. The keyboard and picker also leave pan mode. Changing tabs, address or viewport resets magnification. Pan is not a privacy lock: **Take control** before entering sensitive information.
+
+With the optional Logins connection and manual control on a matching HTTPS page, **Refresh logins** requests fresh choices without reloading the page. Short-lived fill and grant choices expire in the panel after about 40 seconds. Refresh never fills, submits, renews a grant or retries a login. Verify the site and form before confirming a separate action. Changing tabs clears an unfinished address draft.

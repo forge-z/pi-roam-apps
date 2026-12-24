@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.15.0
+# Pi Telegram 0.16.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.5.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.6.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.10.0)
 
@@ -86,3 +86,9 @@ Com o [Pi Usage](../usage/README.pt-BR.md) opcional, Status e `/status` mostram 
 Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quantidades. Novas propostas de IA ficam em Pending. Tarefas de IA pausadas exigem nova revisão e ativação explícita. **History** mostra até 50 registros por vínculo, oito por página, com filtro nos detalhes de cada item. Horários de registro em São Paulo. Uma resposta de IA não comprova entrega. O histórico não mostra pedidos nem respostas.
 
 **Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.
+
+## Entrega condicional · Telegram 0.16 + Scheduler 0.6
+
+Peça uma verificação com IA dizendo “Só avise se algo precisar de atenção” (`delivery: "attention"` na proposta). Confira a regra antes de ativar. Agendamentos existentes continuam em **Always**. Em **Tools → Crons**, escolha a categoria e a tarefa de IA, depois **Delivery → Only if needed** ou **Always deliver**. A mudança vale para as próximas execuções, não ativa propostas e invalida cartões de aprovação anteriores. Revise novamente pelo menu. Lembretes comuns e `/quiet` não mudam.
+
+Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a resposta final correspondente igual a `NOTHING` (ignorando espaços externos) gera silêncio. Não envia resultado no Telegram nem contexto de relatório entregue. **History** mostra `silent`. A execução continua contando, pode gerar custos e permanece no histórico normal do Pi. A regra substitui instruções de resposta sem novidades. O modelo deve informar falhas, dúvidas e verificações incompletas; o plugin não verifica a checagem por conta própria. Outros textos são entregues. Resposta vazia ou ausente não conta como sucesso silencioso. Atualize os dois plugins juntos.

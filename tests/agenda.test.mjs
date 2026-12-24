@@ -299,3 +299,53 @@ test("history pages isolate bindings and items, expose no prompt and return to t
   await click("← Active");
   assert.ok(labels().includes("← Previous"));
 });
+
+test("owner adjusts delivery for future checks without activating, editing the schedule or reviving stale approvals", async (t) => {
+  const { open, click, manage, text, labels, rows } = dashboard(t);
+  const literal = { action: "create", when: "1h", text: "Example" };
+  assert.match(manage({ ...literal, delivery: "attention" }), /only for AI/);
+  manage({ ...literal, action: "propose" });
+  const [initial] = rows();
+  await open();
+  await click("Pending");
+  await click("#1");
+  await click("Delivery");
+  assert.equal(rows()[0].attention, 0);
+  await click("Only if needed");
+  assert.equal(rows()[0].attention, 1);
+  assert.equal(rows()[0].paused, 1);
+  const approve = (r) =>
+    ask(cfg, {
+      op: "enableTask",
+      id: r.id,
+      isolated: true,
+      snapshot: JSON.stringify(r),
+      target: "main",
+    });
+  assert.equal(approve(initial), false);
+  assert.equal(approve(rows()[0]), true);
+  const active = rows()[0];
+  await open();
+  await click("Active");
+  await click("#1");
+  assert.match(text(), /Only if needed/);
+  await click("Delivery");
+  await click("Always deliver");
+  assert.deepEqual(
+    { ...rows()[0] },
+    { ...active, attention: 0, deliveryRevision: 2 },
+  );
+  await open();
+  await click("Active");
+  await click("#1");
+  await click("Delivery");
+  manage({ action: "pause", id: 1 });
+  await click("Only if needed");
+  assert.match(text(), /changed or removed/);
+  assert.equal(rows()[0].attention, 0);
+  manage(literal);
+  await open();
+  await click("Active");
+  await click("#2");
+  assert.ok(!labels().includes("Delivery"));
+});

@@ -68,10 +68,15 @@ export async function offerReview(
     : pt
       ? "Usa o modelo e as ferramentas da conversa principal. Pode gerar custos. Envia o resultado aqui."
       : "Uses the main conversation’s model and tools. May incur charges. Sends results here.";
+  const delivery = r.attention
+    ? pt
+      ? "\nSó avisar quando precisar de atenção ou se a verificação falhar. Sem novidades: apenas no histórico."
+      : "\nOnly report items needing attention or check failures. No news: history only."
+    : "";
   const yes = "a:" + crypto.randomUUID(),
     no = "a:" + crypto.randomUUID();
   const message = await api.controls(
-    `${question} #${id}\n\n${r.body}\n\n${schedule}\n${warning}`,
+    `${question} #${id}\n\n${r.body}\n\n${schedule}\n${warning}${delivery}`,
     [
       [
         { text: pt ? "✅ Ativar" : "✅ Activate", callback_data: yes },

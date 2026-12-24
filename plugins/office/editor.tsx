@@ -59,6 +59,13 @@ export function Editor({
     [files, list] = useState<string[]>([]),
     [busy, wait] = useState(false),
     [message, say] = useState("Opening Office…");
+  const [visual, picture] = useState<{
+    data: string;
+    page: number;
+    pages: number;
+    warning: string;
+  }>();
+  const [zoom, magnify] = useState(false);
   const [preview, show] = useState(""),
     [warning, warn] = useState(""),
     [creating, create] = useState<Format>(),
@@ -98,6 +105,8 @@ export function Editor({
       if (changed) {
         reset();
         show("");
+        picture(undefined);
+        magnify(false);
         warn("");
       }
       if (
@@ -120,7 +129,21 @@ export function Editor({
         else r = read;
       }
       if (!live.current) return;
-      const { download, content, field, ...meta } = r;
+      const { download, content, field, image, pages, ...meta } = r;
+      if (input.action === "visual") {
+        if (image && pages) {
+          picture({
+            data: image.data,
+            page: input.page ?? 1,
+            pages,
+            warning: r.warning ?? "",
+          });
+          magnify(false);
+        } else {
+          picture(undefined);
+          say("Visual preview unavailable. Showing text instead.");
+        }
+      }
       current.current = meta;
       set(meta);
       say(r.status);
@@ -146,6 +169,8 @@ export function Editor({
         current.current = undefined;
         list([]);
         show("");
+        picture(undefined);
+        magnify(false);
         warn("");
         reset();
         say(
@@ -371,9 +396,58 @@ export function Editor({
       )}
       {creating ? null : active && format ? (
         <>
-          <strong>Text preview</strong>
-          <Preview text={preview} format={format} />
-          <small>{warning}</small>
+          <div className={css.actions}>
+            <button
+              disabled={busy}
+              aria-pressed={!!visual}
+              onClick={() =>
+                visual ? picture(undefined) : act("visual", { page: 1 })
+              }
+            >
+              {visual ? "Show text" : "Visual preview"}
+            </button>
+            {visual ? (
+              <>
+                <button
+                  disabled={busy || visual.page === 1}
+                  onClick={() => act("visual", { page: visual.page - 1 })}
+                >
+                  Previous
+                </button>
+                <span>
+                  {format === "xlsx"
+                    ? "Sheet"
+                    : format === "pptx"
+                      ? "Slide"
+                      : "Section"}{" "}
+                  {visual.page} / {visual.pages}
+                </span>
+                <button
+                  disabled={busy || visual.page >= visual.pages}
+                  onClick={() => act("visual", { page: visual.page + 1 })}
+                >
+                  Next
+                </button>
+                <button onClick={() => magnify(!zoom)}>
+                  {zoom ? "Fit" : "Actual size"}
+                </button>
+              </>
+            ) : (
+              <strong>Text preview</strong>
+            )}
+          </div>
+          {visual ? (
+            <div className={css.picture}>
+              <img
+                alt={`${label[format]} preview ${visual.page}`}
+                src={`data:image/png;base64,${visual.data}`}
+                style={{ maxWidth: zoom ? "none" : "100%" }}
+              />
+            </div>
+          ) : (
+            <Preview text={preview} format={format} />
+          )}
+          <small>{visual?.warning ?? warning}</small>
         </>
       ) : (
         <p>

@@ -120,6 +120,10 @@ export async function operation(
     await check();
     state.check(revision);
     if (!output) {
+      if (report.image && req.file && input) {
+        if (!input.equals(await load(dir, req.file))) throw Error("Changed");
+        state.check(revision);
+      }
       if (req.file && input && req.action === "inspect")
         state.select(req.file, input);
       return report;
@@ -226,6 +230,23 @@ export async function panel(
       await check();
       state.check(p.revision);
       return { ...state.snapshot(), field };
+    }
+    if (p.action === "visual") {
+      const report = await processDocument(
+        { action: "inspect", file, format, view: "visual", page: p.page ?? 1 },
+        input,
+        signal,
+      );
+      await check();
+      state.check(p.revision);
+      if (!input.equals(await load(dir, file))) throw Error("Changed");
+      state.check(p.revision);
+      return {
+        ...state.snapshot(report.status),
+        image: report.image!,
+        pages: report.pages!,
+        warning: report.warning!,
+      };
     }
     if (p.action !== "open") throw Error("Not available");
     const report = await processDocument(

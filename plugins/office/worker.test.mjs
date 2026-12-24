@@ -36,6 +36,12 @@ test(
       const dest = server.home + "/.cache/forge-office/" + version;
       await fs.mkdir(dest, { recursive: true });
       await fs.copyFile(executable, dest + "/officecli");
+      if (process.env.OFFICE_VISUAL_TEST)
+        await fs.symlink(
+          prev + "/.cache/forge-browser",
+          server.home + "/.cache/forge-browser",
+          "dir",
+        );
     }
     let h;
     t.after(async () => {
@@ -121,6 +127,25 @@ test(
         target: "/Sheet1/A1",
       });
       assert.equal(field.field, "Example");
+      if (process.env.OFFICE_VISUAL_TEST) {
+        const image = await panel({
+          action: "visual",
+          revision: manual.revision,
+          page: 1,
+        });
+        assert.equal(image.image?.mimeType, "image/png");
+        assert.equal(image.pages, 1);
+        assert.equal(image.revision, manual.revision);
+        assert.match(
+          await ask({
+            action: "inspect",
+            file: manual.active,
+            format: "xlsx",
+            view: "visual",
+          }),
+          /Human control/,
+        );
+      }
       const original = await panel({
         action: "download",
         revision: manual.revision,
@@ -162,6 +187,17 @@ test(
         revision: saved.revision,
       });
       assert.equal(handback.active, saved.active);
+      if (process.env.OFFICE_VISUAL_TEST) {
+        const code = `const r=await tools.forge__office__tools__document(${JSON.stringify({ action: "inspect", file: handback.active, format: "xlsx", view: "visual", page: 1 })});return [r.status,r.image?.mimeType]`;
+        h.respond([
+          fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+            stopReason: "toolUse",
+          }),
+          fauxAssistantMessage([fauxText("OK")]),
+        ]);
+        await h.ask("Inspect visual preview", ctx);
+        assert.match(h.results().at(-1).text, /image\/png/);
+      }
       assert.match(
         await ask({
           action: "inspect",

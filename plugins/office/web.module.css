@@ -132,3 +132,16 @@
 .upload:focus-within {
   outline: 2px solid currentColor;
 }
+.picture {
+  overflow: auto;
+  max-height: 68dvh;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.picture img {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+  background: white;
+}

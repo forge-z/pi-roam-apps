@@ -1,3 +1,4 @@
+import { render } from "./visual.ts";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { cap, inspect } from "./archive.ts";
@@ -90,6 +91,8 @@ export async function processDocument(
       content?: string;
       warning?: string;
       output?: Buffer;
+      image?: { type: "image"; mimeType: "image/png"; data: string };
+      pages?: number;
     }> => {
       if (action === "status") {
         if ((await run("--version")).trim() !== version) throw Error("Version");
@@ -116,6 +119,26 @@ export async function processDocument(
           ? `Detected ${n} formula cells without a cached result. Check recalculation in Excel before relying on totals.`
           : "Check layout in Office before distribution.";
       if (action === "inspect") {
+        if (req.view === "visual") {
+          const page = req.page ?? 1;
+          await run("view", file, "html", "--out", "preview.html");
+          const html = await readRegular(
+            join(work, "preview.html"),
+            4 * 1024 * 1024,
+          );
+          const { image, pages, cropped } = await render(
+            html.toString("utf8"),
+            format,
+            page,
+            signal,
+          );
+          return {
+            image,
+            pages,
+            status: `Visual preview ${page}/${pages}`,
+            warning: `Approximate layout. ${cropped ? "Cropped or limited preview. " : ""}${warning(before!.missing)}`,
+          };
+        }
         const raw = await run("view", file, req.view ?? "outline");
         return {
           status:

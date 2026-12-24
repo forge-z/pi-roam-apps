@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useAction } from "@earendil-works/pi-roam/v1/web";
 import { BotControls, type Choice, type Status } from "./bots.ts";
 const none = [] as const;
 export function TelegramDefaults({
   workspace,
-  pt,
+  linked,
 }: {
   workspace: WorkspaceId;
-  pt: boolean;
+  linked: boolean;
 }) {
   const hold = useHeld(BotControls, { session: workspace as SessionId }, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -16,17 +16,23 @@ export function TelegramDefaults({
   const [state, set] = useState<Status>();
   const [error, failed] = useState(false);
   const [busy, lock] = useState(false);
-  const l = (en: string, br: string) => (pt ? br : en);
-  if (!api) return null;
+  useEffect(() => {
+    if (api) void change("get");
+  }, [!!api]);
+  if (!api)
+    return (
+      <p>
+        {hold.kind === "ready"
+          ? "Telegram settings unavailable."
+          : "Waiting for owner access…"}
+      </p>
+    );
   async function change(choice: Choice) {
     if (!api || busy) return;
     if (
       choice === "enable" &&
       !confirm(
-        l(
-          "Enable private memory for ALL current and future verified bots on this Telegram account? Each bot gets its own separate memory.",
-          "Ativar memória privada para TODOS os bots verificados atuais e futuros desta conta do Telegram? Cada bot terá memória separada.",
-        ),
+        "Enable private memory for ALL current and future verified bots on this Telegram account? Each bot gets its own separate memory.",
       )
     )
       return;
@@ -34,14 +40,8 @@ export function TelegramDefaults({
       (choice === "clear" || choice === "erase") &&
       !confirm(
         choice === "erase"
-          ? l(
-              "Disable and delete all inherited bot memories?",
-              "Desativar e apagar todas as memórias herdadas dos bots?",
-            )
-          : l(
-              "Delete inherited memory for this bot?",
-              "Apagar a memória herdada deste bot?",
-            ),
+          ? "Disable and delete all inherited bot memories?"
+          : "Delete inherited memory for this bot?",
       )
     )
       return;
@@ -60,82 +60,68 @@ export function TelegramDefaults({
       lock(false);
     }
   }
-  const button = (choice: Choice, en: string, br: string) => (
+  const button = (choice: Choice, label: string) => (
     <button disabled={busy} onClick={() => void change(choice)}>
-      {l(en, br)}
+      {label}
     </button>
   );
   return (
-    <details
-      onToggle={(e) => {
-        if (e.currentTarget.open) void change("get");
-      }}
-    >
-      <summary>Telegram · {l("All bots", "Todos os bots")}</summary>
+    <section>
+      <div className="line">
+        <b>Telegram memory</b>
+        {button("get", "Refresh")}
+      </div>
       <p>
-        {l(
-          "Apply to existing and future verified private bots on the same account. Each bot keeps its own preferences, explicit saves and Cron context. No notebook sharing, Dream or paid review.",
-          "Vale para bots privados verificados atuais e futuros da mesma conta. Cada bot mantém preferências, pedidos explícitos de memória e contexto de Crons separados. Não compartilha cadernos nem ativa Dream ou revisão paga.",
-        )}
+        Each private bot keeps separate notes. Dream only reviews notebooks.
       </p>
-      <small>
-        {l(
-          "Existing notebook links take priority and stay independent. Disabling the default keeps stored notes.",
-          "Vínculos individuais com cadernos têm prioridade e continuam independentes. Desativar o padrão preserva as notas.",
-        )}
-      </small>
-      {error && (
-        <p>
-          {l(
-            "Unavailable. Refresh to retry.",
-            "Indisponível. Atualize para tentar novamente.",
-          )}
-        </p>
-      )}
+      {error && <p role="alert">Could not load settings. Refresh to retry.</p>}
+      {!state && !error && <p>Loading…</p>}
       {state && (
         <>
-          <p>
-            {state.enabled
-              ? l("Enabled", "Ativado")
-              : l("Disabled", "Desativado")}
-            {state.suffix && ` · •••${state.suffix}`}
-          </p>
-          {state.enabled ? (
-            button("disable", "Disable default", "Desativar padrão")
-          ) : state.paired ? (
-            button("enable", "Enable for all bots", "Ativar para todos os bots")
-          ) : (
-            <p>
-              {l(
-                "Open a notebook in a paired private session.",
-                "Abra um caderno em uma sessão privada vinculada.",
-              )}
-            </p>
-          )}
+          <div className="card">
+            <div className="line">
+              <b>All bots · {state.enabled ? "On" : "Off"}</b>
+              {state.suffix && <small>Account •••{state.suffix}</small>}
+            </div>
+            <p>Default for current and future verified bots on this account.</p>
+            {state.enabled ? (
+              button("disable", "Turn off default")
+            ) : state.paired ? (
+              button("enable", "Enable for all bots")
+            ) : (
+              <small>Open a paired private session to enable.</small>
+            )}
+          </div>
           {state.matches && (
-            <>
-              <p>
-                {l("This bot", "Este bot")} ·{" "}
-                {state.paused
-                  ? l("Paused", "Pausado")
-                  : l("Inherits", "Herda o padrão")}{" "}
-                · {state.count}/100
-              </p>
+            <div className="card">
+              <div className="line">
+                <b>
+                  This bot ·{" "}
+                  {linked ? "Notebook link" : state.paused ? "Paused" : "On"}
+                </b>
+                <small>{state.count}/100 bot notes</small>
+              </div>
+              {linked ? (
+                <p>An individual link takes priority. Manage it in Settings.</p>
+              ) : null}
               {state.paused
-                ? button("resume", "Resume here", "Retomar aqui")
-                : button("pause", "Pause here", "Pausar aqui")}
-              {!!state.count &&
-                button("clear", "Clear this bot", "Limpar este bot")}
-            </>
+                ? button("resume", "Resume default here")
+                : button("pause", "Pause default here")}
+            </div>
           )}
-          {button(
-            "erase",
-            "Disable and erase inherited memories",
-            "Desativar e apagar memórias herdadas",
-          )}
+          <details>
+            <summary>Data controls</summary>
+            <p>
+              Turning off the default keeps saved notes. Erasing bot notes does
+              not delete notebooks or chats.
+            </p>
+            {state.matches &&
+              !!state.count &&
+              button("clear", "Clear this bot")}
+            {button("erase", "Turn off and erase all bot notes")}
+          </details>
         </>
       )}
-      {button("get", "Refresh", "Atualizar")}
-    </details>
+    </section>
   );
 }

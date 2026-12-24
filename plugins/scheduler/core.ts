@@ -57,6 +57,7 @@ export function openAgenda(file: string) {
   for (const [name, type] of [
     ["remaining", "INTEGER"],
     ["target", "TEXT"],
+    ["revision", "INTEGER DEFAULT 0"],
   ])
     if (!columns.some((c) => c.name === name))
       db.exec("ALTER TABLE reminders ADD COLUMN " + name + " " + type);
@@ -107,7 +108,7 @@ export function openAgenda(file: string) {
         if (edit[1] !== "pausar")
           return "Review and enable this AI task in Tools → Crons.";
         db.prepare(
-          "UPDATE reminders SET paused=1,target=NULL WHERE scope=? AND id=?",
+          "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE scope=? AND id=?",
         ).run(taskScope(scope), r.id);
         return "Paused #" + r.id + ".";
       }
@@ -146,7 +147,7 @@ export function openAgenda(file: string) {
   function rowsFor(scope: string) {
     return db
       .prepare(
-        "SELECT id,body,due,mode,clock,zone,paused,remaining,target FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
+        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
       )
       .all(scope, taskScope(scope)) as Row[];
   }
@@ -161,6 +162,7 @@ export function openAgenda(file: string) {
       runs?: number;
     },
     now: number,
+    receipt?: { id?: number },
   ) {
     const proposed = input.action === "propose";
     const action = proposed ? "create" : input.action,
@@ -258,6 +260,7 @@ export function openAgenda(file: string) {
           "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
         )
         .run(taskScope(scope), body, due, mode, clock, zone, count);
+      if (receipt) receipt.id = Number(result.lastInsertRowid);
       return (
         "Pending AI task #" +
         result.lastInsertRowid +
@@ -299,8 +302,8 @@ export function openAgenda(file: string) {
   function handle(q: any, now = Date.now()) {
     const scope = q.scope;
     if (q.op === "rows") return rowsFor(scope);
-    if (q.op === "manage") return manage(scope, q.input, now);
-    if (q.op === "enableTask") {
+    if (q.op === "manage") return manage(scope, q.input, now, q.receipt);
+    if (q.op === "enableTask" || q.op === "rejectTask") {
       const r = rowsFor(scope).find((r) => r.id === q.id);
       if (
         !r?.remaining ||
@@ -309,7 +312,13 @@ export function openAgenda(file: string) {
         JSON.stringify(r) !== q.snapshot
       )
         return false;
-      if (r.due <= now && r.mode === "em") return false;
+      if (q.op === "rejectTask")
+        return !!db
+          .prepare(
+            "DELETE FROM reminders WHERE scope=? AND id=? AND paused=1 AND target IS NULL",
+          )
+          .run(taskScope(scope), q.id).changes;
+      if (r.due <= now && (r.mode === "em" || q.inline)) return false;
       const due = r.due > now ? r.due : next(now, r.mode, r.clock, r.zone);
       return !!db
         .prepare(

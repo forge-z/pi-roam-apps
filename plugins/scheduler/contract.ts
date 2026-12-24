@@ -13,6 +13,7 @@ export const names = ["reminders"] as const;
 export const Tools = scheduler.thing("tools", toolSwitches(names, "Scheduler"));
 export const args = obj({
   action: str({ max: 12 }),
+  language: opt(str({ max: 10 })),
   runs: opt(int({ min: 1, max: 30 })),
   id: opt(int({ min: 1 })),
   text: opt(str({ min: 1, max: 1000 })),

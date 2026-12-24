@@ -1,5 +1,6 @@
 import type { Catalog, Selection } from "./models.ts";
-import { agendaCommand } from "./agenda.ts";
+import { decide } from "./approvals.ts";
+import { ask, agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
 import { quiet, type Options } from "./options.ts";
 import { select, type Media } from "./media.ts";
@@ -153,6 +154,10 @@ export async function step(
     await api.acknowledge?.(callback.id).catch(() => {});
     if (action === "quiet" || action === "sound") muted = action === "quiet";
     await done(current.delivery);
+    if (token.startsWith("a:")) {
+      await decide(api, pi, (data) => ask(cfg, data), id, token, now);
+      return;
+    }
     await panel(cfg, pi, api, { ...current, muted }, token, now(), id);
     return;
   }

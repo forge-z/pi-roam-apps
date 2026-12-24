@@ -16,8 +16,10 @@ description: Install the Pi Telegram private text bridge on Pi Roam 1.10.0 and v
 
 Version 0.11.0 can deliver optional count-only and failure alerts for Pi Exa 0.2.0. Enable only on request, in Exa, for the same verified private pairing. No Exa installation is required for normal Telegram operation.
 
-For optional AI schedules use Scheduler 0.3 with Telegram 0.11. Explain model/tool access, potential charges and Telegram result delivery. Check that a proposal stays paused until the person reviews and enables it in Tools → Crons. Never approve one on their behalf. Ask before any live test.
+For optional AI schedules use Scheduler 0.3 with Telegram 0.11. Explain model/tool access, potential charges and Telegram result delivery. Check that a proposal stays paused until the person reviews and enables it via the inline card or Tools → Crons. Never approve one on their behalf. Ask before any live test.
 
 Version 0.11.3 supports optional count-only alerts authorized by the owner in Pi Proactive. Never opt in on behalf of the owner or test a live delivery without approval.
 AI task tracking ends after 30 minutes without stopping the agent. Ordinary Telegram replies and menu expiry remain at 15 minutes.
 Version 0.11.3 adds a best-effort 👀 receipt. Set `"receipts":false` to opt out. Test with synthetic updates before any authorized live reload.
+
+For inline approval, pair Telegram 0.11.4 with Scheduler 0.3.2. Run `node --test tests/cron-approval.test.mjs` at repository root. Never click Activate for the owner.

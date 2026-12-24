@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.11.3
+# Pi Telegram 0.11.4
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -58,6 +58,8 @@ Por padrão, só `/menu` aparece no chat privado vinculado. A opção `"menu":"c
 
 Avisos opcionais do Pi Exa 0.2.0: habilite por monitor no Exa. O pareamento privado verificado recebe apenas contagens e falhas, respeitando silêncio e horários configurados. Ao trocar de chat ou tópico, reative a opção. Sem novo comando, encaminhamento de artigos ou chamada de modelo.
 
-Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Só **Enable AI task** ativa uma tarefa. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 30 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.
+Com Scheduler 0.3, **Tools → Crons** também mostra propostas com IA. Toque em **Ativar** na proposta ou use **Enable AI task** no menu. Confira texto, horário e quantidade. Cada execução usa o modelo e as ferramentas da sessão privada, pode gerar custos e envia a resposta final correspondente a este chat mesmo com o Pi aberto. Pausar retira a autorização para execuções futuras. Após 30 minutos, termina a espera, não a execução. Não aprove segredos ou ações sensíveis.
 
 A versão 0.11.3 aceita alertas opcionais do Pi Proactive apenas com a contagem. O dono autoriza o vínculo verificado no painel Proactive. Sem novos comandos. Em silêncio ou com a sessão ocupada, os avisos ainda não registrados ficam para depois.
+
+Com Telegram 0.11.4 e Scheduler 0.3.2, cada proposta de IA chega sem som no Telegram privado. **Ativar** aprova a tarefa exibida; **Cancelar** exclui só aquela proposta pendente. Os botões expiram após 15 minutos ou ao recarregar a integração. Se estiverem indisponíveis, use Tools → Crons. A proposta sozinha nunca ativa a tarefa.

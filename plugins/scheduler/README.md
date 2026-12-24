@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.11.0 on Pi Roam 1.10.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.15.0 on Pi Roam 1.10.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -10,7 +10,7 @@ Telegram polls the scheduler every five seconds in-process via `forge.scheduler.
 
 ## Scheduled AI tasks (0.3)
 
-Ask “Every Monday at 09:00, summarize public technology news, four times.” The same tool uses **propose** with `text`, `when` and `runs` (1–30, default 1). Tap **Activate** directly in Telegram or use **Telegram → /menu → Tools → Crons → select task → Enable AI task**. Review the entire prompt, time and count. Pause to withdraw approval; re-enable manually. To edit, delete and propose again. A past one-time proposal needs replacing. Old clients cannot activate tasks. The same 16-item limit covers pending tasks and reminders.
+Ask “Every Monday at 09:00, summarize public technology news, four times.” The same tool uses **propose** with `text`, `when` and `runs` (1–30, default 1). Tap **Activate** directly in Telegram or use **Telegram → /menu → Tools → Crons → Pending → select task → Enable AI task**. Review the entire prompt, time and count. Pause to withdraw approval; re-enable manually. To edit, delete and propose again. A past one-time proposal needs replacing. Old clients cannot activate tasks. The same 16-item limit covers pending tasks and reminders.
 
 Legacy approvals and the main mode start one turn in the approved main conversation of the owner's private session, with its current model, context and tools. This can spend credits and send the matching final answer to the paired chat even with Pi open. Use a trusted, least-privilege session. Not a sandbox or cost cap. Never include secrets; don't schedule sensitive actions. Prompts persist in the local agenda and, when run, in the session. Tool switches for managing schedules do not cancel existing approvals.
 
@@ -25,3 +25,9 @@ With Telegram 0.11.4 and Scheduler 0.3.2, new AI proposals get a silent private 
 With Telegram 0.12 and Scheduler 0.4, **Activate** on a new proposal approves the displayed separate mode: one fresh Pi conversation per occurrence, even while the main chat is busy. Give it a self-contained task. It shares the session model, workspace and authorized tools (including available MCP tools), not the interactive transcript. This is not a sandbox. Unsupported custom filters or location overrides fail closed. Existing approvals stay in main mode; use **Tools → Crons** to pause and approve a different mode. No automatic retry. Tracking ends after 30 minutes, not execution. Literal reminders are unchanged.
 
 Optional Pi Memory 1.3: enable local automatic mode and personally send `Pi Memory: Telegram on` in the private Pi Roam chat with the verified memory-enabled bot. Only complete Telegram deliveries are eligible. The next eligible plain message in the private main chat (web or paired Telegram) can receive up to three new reports from the last 24 hours as untrusted context, up to 2,000 characters each. No extra turn or notebook copy. The scheduler indexes delivery references and hashes, not report bodies. Expired references are pruned on subsequent report operations. **Tools → Crons → Clear report context** clears references, not Telegram messages or native session history (including separate conversations). `Pi Memory: Telegram off` stops recall. Reloading the bridge during execution can lose tracking.
+
+## Cron management · Telegram 0.15 + Scheduler 0.5
+
+Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. New AI proposals appear in Pending. Paused AI tasks still require explicit review and activation. **History** shows up to 50 recorded outcomes per pairing, eight per page, with a filter in each item's details. Times are recorded in São Paulo time; an AI answer is not proof of delivery. No prompts or results in history.
+
+**Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.

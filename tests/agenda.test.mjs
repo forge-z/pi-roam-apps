@@ -140,6 +140,7 @@ test("verified binding exposes agent operations only to its session; buttons req
   await click();
   await click("Tools");
   await click("Crons");
+  await click("Active");
   await click("Walk");
   await click("Pause");
   assert.match(body, /Paused/);
@@ -150,6 +151,7 @@ test("verified binding exposes agent operations only to its session; buttons req
   await click("Delete");
   assert.match(body, /changed/);
   await click("Crons");
+  await click("Active");
   await click("Run");
   await click("Delete");
   await click("Delete");
@@ -158,4 +160,142 @@ test("verified binding exposes agent operations only to its session; buttons req
   abort.abort();
   await task;
   assert.equal(await q.call({ action: "list" }), "Pairing changed.");
+});
+
+import { panel } from "../plugins/telegram/menu.ts";
+import { ask } from "../plugins/telegram/agenda.ts";
+function dashboard(t) {
+  const agenda = openAgenda(":memory:");
+  t.after(() => agenda.close());
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-12-20T12:00Z"),
+  });
+  let buttons = [],
+    body = "";
+  const transport = {
+    controls: async (text, rows) => {
+      buttons = rows.flat();
+      body = text;
+      return 7;
+    },
+    send: async () => assert.fail("unexpected send"),
+  };
+  const open = () => panel(cfg, pi, transport, {}, "crons", Date.now());
+  const click = async (label) => {
+    const b = buttons.find((b) => b.text.startsWith(label));
+    assert.ok(
+      b,
+      `${label} missing: ${JSON.stringify(buttons.map((x) => x.text))}`,
+    );
+    await panel(cfg, pi, transport, {}, b.callback_data, Date.now(), 7);
+  };
+  const manage = (input) => ask(cfg, { op: "manage", input });
+  return {
+    open,
+    click,
+    manage,
+    text: () => body,
+    labels: () => buttons.map((b) => b.text),
+    rows: () => ask(cfg, { op: "rows" }),
+  };
+}
+test("Cron filters distinguish approvals, withdrawn tasks and active reminders without enabling anything", async (t) => {
+  const { open, click, manage, text, labels, rows } = dashboard(t);
+  manage({
+    action: "propose",
+    when: "daily 15:00",
+    runs: 3,
+    text: "Read public news",
+  });
+  manage({ action: "create", when: "1h", text: "Break" });
+  await open();
+  assert.deepEqual(labels().slice(0, 3), [
+    "Active · 1",
+    "Paused · 0",
+    "Pending · 1",
+  ]);
+  await click("Pending");
+  await click("#1");
+  assert.match(text(), /3 run/);
+  assert.ok(labels().includes("Enable AI task"));
+  await click("Edit");
+  assert.match(text(), /new approval/);
+  assert.ok(!labels().includes("Save"));
+  assert.equal(rows()[0].id, 2);
+  manage({ action: "pause", id: 1 });
+  await open();
+  assert.ok(labels().includes("Paused · 1"));
+  await click("Paused");
+  await click("#1");
+  assert.ok(!labels().includes("Resume"));
+  assert.ok(labels().includes("Enable AI task"));
+  assert.equal(rows()[1].target, null);
+});
+test("time edits preview first, reject stale saves, retain recurrence and pause, and cross midnight for once", async (t) => {
+  const { open, click, manage, text, rows } = dashboard(t);
+  manage({ action: "create", when: "weekdays 09:30", text: "Stretch" });
+  manage({ action: "pause", id: 1 });
+  await open();
+  await click("Paused");
+  await click("#1");
+  await click("Edit");
+  await click("+30");
+  assert.match(text(), /weekdays 10:00/);
+  assert.equal(rows()[0].clock, "09:30");
+  manage({ action: "update", id: 1, text: "Changed" });
+  await click("Save");
+  assert.match(text(), /changed or removed/);
+  assert.equal(rows()[0].clock, "09:30");
+  await open();
+  await click("Paused");
+  await click("#1");
+  await click("Edit");
+  await click("-60");
+  await click("Save");
+  assert.equal(rows()[0].clock, "08:30");
+  assert.equal(rows()[0].paused, 1);
+  assert.equal(rows()[0].mode, "uteis");
+  manage({ action: "create", when: "2026-12-20T23:45", text: "One" });
+  await open();
+  await click("Active");
+  await click("#2");
+  await click("Edit");
+  await click("+30");
+  assert.match(text(), /2026-12-21T00:15/);
+  await click("Save");
+  assert.equal(
+    rows().find((r) => r.id === 2).due,
+    Date.parse("2026-12-21T03:15Z"),
+  );
+});
+test("history pages isolate bindings and items, expose no prompt and return to the selected list page", async (t) => {
+  const { open, click, manage, text, labels } = dashboard(t);
+  for (let i = 0; i < 9; i++)
+    manage({ action: "create", text: "Hidden text", when: "daily 10:00" });
+  t.mock.timers.tick(3600001);
+  for (let i = 0; i < 9; i++) {
+    const { ticket } = ask(cfg, { op: "claim" });
+    ask(cfg, { op: "finish", ticket, ok: i !== 0 });
+  }
+  assert.deepEqual(
+    ask({ ...cfg, person: "other" }, { op: "rows", history: true }).events,
+    [],
+  );
+  await open();
+  await click("History");
+  assert.match(text(), /#9 .*sent/);
+  assert.doesNotMatch(text(), /Hidden|failed/);
+  await click("Next");
+  assert.match(text(), /#1 .*failed/);
+  await click("← Crons");
+  await click("Active");
+  await click("Next");
+  await click("#8");
+  await click("History");
+  assert.match(text(), /#8 .*sent/);
+  assert.doesNotMatch(text(), /#9|Hidden/);
+  await click("← Cron #8");
+  await click("← Active");
+  assert.ok(labels().includes("← Previous"));
 });

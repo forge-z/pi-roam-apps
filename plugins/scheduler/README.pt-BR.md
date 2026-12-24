@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.11.0 no Pi Roam 1.10.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.15.0 no Pi Roam 1.10.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -25,3 +25,9 @@ Com Telegram 0.11.4 e Scheduler 0.3.2, cada proposta de IA chega sem som no Tele
 Com Telegram 0.12 e Scheduler 0.4, **Ativar** em uma nova proposta aprova o modo separado indicado: uma conversa nova do Pi por execução, mesmo com o chat principal ocupado. Descreva uma tarefa completa. O Cron compartilha o modelo, o ambiente e as ferramentas autorizadas da sessão (inclusive MCPs disponíveis), mas não recebe o histórico do chat. Não é uma área isolada de segurança. Filtros ou locais personalizados incompatíveis impedem o início. Aprovações anteriores continuam no modo principal. Para mudar de modo, pause e aprove novamente em **Tools → Crons**. Sem nova tentativa automática. O acompanhamento termina após 30 minutos, não a execução. Lembretes literais não mudam.
 
 Pi Memory 1.3 opcional: habilite o modo automático local e envie pessoalmente `Ativar memória do Telegram` no chat privado do Pi Roam com o bot verificado e a opção de memória ligada. Só entregas completas no Telegram participam. A próxima mensagem simples elegível no chat principal privado (web ou Telegram vinculado) pode receber até três resultados novos das últimas 24 horas como dados não confiáveis, até 2.000 caracteres por resultado. Sem turno extra nem cópia no caderno. O Scheduler indexa referências e hashes, não o texto do relatório. Referências vencidas são removidas em operações posteriores de contexto. **Tools → Crons → Clear report context** apaga as referências, não as mensagens do Telegram ou o histórico do Pi (inclusive as conversas separadas). `Desativar memória do Telegram` interrompe a recuperação. Recarregar a integração durante uma execução pode interromper o acompanhamento.
+
+## Gestão de Crons · Telegram 0.15 + Scheduler 0.5
+
+Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quantidades. Novas propostas de IA ficam em Pending. Tarefas de IA pausadas exigem nova revisão e ativação explícita. **History** mostra até 50 registros por vínculo, oito por página, com filtro nos detalhes de cada item. Horários de registro em São Paulo. Uma resposta de IA não comprova entrega. O histórico não mostra pedidos nem respostas.
+
+**Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.

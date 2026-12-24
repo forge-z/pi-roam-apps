@@ -14,7 +14,32 @@ type Reminder = {
   paused: number;
   remaining?: number;
   target?: string | null;
+  revision?: number;
 };
+function group(r: Reminder) {
+  return !r.paused
+    ? "Active"
+    : r.remaining && !r.revision
+      ? "Pending"
+      : "Paused";
+}
+function shifted(r: Reminder, minutes: number) {
+  if (r.remaining || ![-60, -30, 30, 60].includes(minutes)) return;
+  if (r.mode === "em")
+    return Temporal.Instant.fromEpochMilliseconds(r.due)
+      .add({ minutes })
+      .toZonedDateTimeISO(r.zone)
+      .toPlainDateTime()
+      .toString({ smallestUnit: "minute" });
+  const time = Temporal.PlainTime.from(r.clock)
+    .add({ minutes })
+    .toString({ smallestUnit: "minute" });
+  return (
+    (r.mode === "diario" ? "daily" : r.mode === "uteis" ? "weekdays" : r.mode) +
+    " " +
+    time
+  );
+}
 const panels = new WeakMap<
   Transport,
   {
@@ -68,7 +93,7 @@ export async function panel(
     snapshot: string | undefined,
     reviewedMain: string | undefined;
   const muted = state.muted === true;
-  const [page, value] = route.split(":");
+  const [page, value, param, origin, start] = route.split(":");
   const id = Number(value);
   const available = () => ask(c, { op: "due" }) !== undefined;
   if (/^(model|thinking|select)(\||$)/.test(route)) {
@@ -107,6 +132,12 @@ export async function panel(
   } else if (
     [
       "crons",
+      "Active",
+      "Paused",
+      "Pending",
+      "edit",
+      "shift",
+      "saveTime",
       "history",
       "detail",
       "enable",
@@ -140,40 +171,153 @@ export async function panel(
           : " · Unavailable";
       row(["← Crons", "crons"]);
     } else if (page === "crons") {
-      const offset = id || 0;
       text +=
-        " · Crons\n\n" +
-        (items.length
-          ? `${items.filter((x) => !x.paused).length} active · ${items.filter((x) => x.paused).length} paused`
-          : "No reminders. Ask me to set one in chat.");
-      for (const r of items.slice(offset, offset + 6))
-        row([
-          `${r.paused ? "○" : "●"} ${r.remaining ? "AI · " : ""} ${r.body.replace(/\s+/g, " ").slice(0, 38)}`,
-          `detail:${r.id}`,
-        ]);
-      if (offset) row(["← Previous", `crons:${offset - 6}`]);
-      if (items.length > offset + 6) row(["Next →", `crons:${offset + 6}`]);
-      row(["History", "history"]);
+        " · Crons" +
+        (items.length ? "" : "\n\nNo reminders. Ask me to set one in chat.");
+      const tab = (name: string): [string, string] => [
+        name + " · " + items.filter((r) => group(r) === name).length,
+        name,
+      ];
+      row(tab("Active"), tab("Paused"));
+      row(tab("Pending"), ["History", "history"]);
       if (ask(c, { op: "due", features: true }) === "isolated-v1")
         row(["Clear report context", "clearReports"]);
       row(["← Tools", "tools"]);
-    } else if (page === "history") {
-      text += " · History\n\n" + manage("history");
+    } else if (["Active", "Paused", "Pending"].includes(page)) {
+      const list = items.filter((r) => group(r) === page),
+        offset = id || 0;
+      text += " · Crons · " + page + " (" + list.length + ")";
+      if (!list.length) text += "\n\nNothing here.";
+      if (page === "Pending" && list.length)
+        text += "\n\nReview each AI task before activation.";
+      for (const r of list.slice(offset, offset + 6))
+        row([
+          "#" +
+            r.id +
+            (r.remaining ? " · AI" : "") +
+            " · " +
+            Array.from(r.body.replace(/\s+/g, " ")).slice(0, 34).join(""),
+          "detail:" + r.id + ":0:" + page + ":" + offset,
+        ]);
+      if (offset) row(["← Previous", page + ":" + (offset - 6)]);
+      if (list.length > offset + 6) row(["Next →", page + ":" + (offset + 6)]);
       row(["← Crons", "crons"]);
+    } else if (page === "history") {
+      const offset = Number(param) || 0;
+      const events: { id: number; at: number; status: string }[] | undefined =
+        ask(c, { op: "rows", history: true, id: id || undefined })?.events;
+      text += " · History" + (id ? " · #" + id : "") + "\n\n";
+      if (!events)
+        text += id
+          ? "Per-item history requires Scheduler 0.5."
+          : manage("history");
+      else if (!events.length) text += "No runs yet.";
+      else {
+        const labels: Record<string, string> = {
+          enviado: "sent",
+          falha: "failed",
+          incerto: "unknown",
+          claimed: "claimed · outcome unknown",
+          answered: "AI answered",
+        };
+        text +=
+          "Recorded · America/Sao_Paulo\n" +
+          events
+            .slice(offset, offset + 8)
+            .map(
+              (h) =>
+                "#" +
+                h.id +
+                " · " +
+                new Date(h.at).toLocaleString("en-GB", {
+                  timeZone: "America/Sao_Paulo",
+                  dateStyle: "short",
+                  timeStyle: "short",
+                }) +
+                " · " +
+                (labels[h.status] ?? h.status),
+            )
+            .join("\n");
+        const link = (n: number) =>
+          ["history", id || 0, n, origin, start].join(":");
+        if (offset) row(["← Previous", link(offset - 8)]);
+        if (events.length > offset + 8) row(["Next →", link(offset + 8)]);
+      }
+      if (item)
+        row(["← Cron #" + id, ["detail", id, 0, origin, start].join(":")]);
+      else row(["← Crons", "crons"]);
     } else if (
       !item ||
-      (["pause", "resume", "confirm", "enable", "isolate"].includes(page) &&
+      ([
+        "pause",
+        "resume",
+        "confirm",
+        "enable",
+        "isolate",
+        "edit",
+        "shift",
+        "saveTime",
+      ].includes(page) &&
         previous?.snapshot !== JSON.stringify(item))
     ) {
       text += " · Reminder changed or removed.";
       row(["← Crons", "crons"]);
+    } else if (page === "edit" || page === "shift" || page === "saveTime") {
+      snapshot = JSON.stringify(item);
+      const backTo = ["detail", id, 0, origin, start].join(":");
+      const minutes = Number(param),
+        when = shifted(item, minutes);
+      text += " · Edit #" + id + "\n\n";
+      if (item.remaining)
+        text +=
+          "AI changes require a new approval. Delete this task and ask for a replacement in chat.";
+      else if (page === "edit") {
+        text +=
+          (item.mode === "em"
+            ? new Date(item.due).toLocaleString("en-GB", {
+                timeZone: item.zone,
+              })
+            : item.clock) +
+          " · " +
+          item.zone +
+          "\nChange the " +
+          (item.mode === "em"
+            ? "scheduled time"
+            : "clock time on the same weekdays") +
+          ". For other changes, ask in chat using #" +
+          id +
+          ".";
+        const adjust = (n: number): [string, string] => [
+          (n > 0 ? "+" : "") + n + " min",
+          ["shift", id, n, origin, start].join(":"),
+        ];
+        row(adjust(-60), adjust(-30));
+        row(adjust(30), adjust(60));
+      } else if (!when) text += "Invalid change.";
+      else if (page === "shift") {
+        text +=
+          item.body +
+          "\n\nNew schedule: " +
+          when +
+          " · " +
+          item.zone +
+          (item.paused ? " · stays paused" : "");
+        row(["Save", ["saveTime", id, minutes, origin, start].join(":")]);
+      } else
+        text +=
+          ask(c, { op: "manage", input: { action: "update", id, when } }) ??
+          "Unavailable";
+      row(["← Cron #" + id, backTo]);
     } else if (page === "confirm") {
       text += " · " + manage("delete");
       row(["← Crons", "crons"]);
     } else if (page === "delete") {
       snapshot = JSON.stringify(item);
       text += ` · Delete #${id}?\n\n${item.body}`;
-      row(["Delete", `confirm:${id}`], ["Cancel", `detail:${id}`]);
+      row(
+        ["Delete", `confirm:${id}`],
+        ["Cancel", ["detail", id, 0, origin, start].join(":")],
+      );
     } else {
       if (page === "enable" || page === "isolate") {
         const state = await pi.taskState?.().catch(() => undefined);
@@ -212,7 +356,7 @@ export async function panel(
               : r.mode === "uteis"
                 ? "Weekdays"
                 : r.mode.toUpperCase();
-        text += ` · Cron #${id}\n\n${r.body}\n\n${mode} ${r.clock} · ${r.zone}\n${r.paused ? "Paused" : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
+        text += ` · Cron #${id}\n\n${r.body}\n\n${mode} ${r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
         if (r.remaining) {
           text += "\nAI · " + r.remaining + " run(s) left";
           if (r.paused) {
@@ -238,8 +382,12 @@ export async function panel(
           }
         } else if (r.mode !== "em")
           row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
-        row(["Delete", `delete:${id}`]);
-        row(["← Crons", "crons"]);
+        const tab = group(r),
+          offset = tab === origin ? Number(start) || 0 : 0;
+        const link = (action: string) => [action, id, 0, tab, offset].join(":");
+        row(["Edit", link("edit")], ["History", link("history")]);
+        row(["Delete", link("delete")]);
+        row(["← " + tab, tab + ":" + offset]);
       }
     }
   } else {

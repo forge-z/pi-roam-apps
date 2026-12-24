@@ -1,3 +1,4 @@
+import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
 import { useState } from "react";
 import { useMe, useAction } from "@earendil-works/pi-roam/v1/web";
@@ -113,10 +114,11 @@ function Notebook({ held, workspace }: Props) {
       <style>{`.pm1 button,.pm1 input,.pm1 textarea{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:7px;padding:6px 10px;max-width:100%;box-sizing:border-box}.pm1 button,.pm1 summary{cursor:pointer}.pm1 button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}.pm1 button:disabled{opacity:.45}.pm1 details,.pm1 article{border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent);padding:12px 0}.pm1 small{opacity:.75}.pm1 p{margin:8px 0}.pm1 button{margin:3px}.pm1 textarea{width:100%}`}</style>
       <div className="pm1">
         <small>
-          PI MEMORY · 1.2 · {notes.length}/100 ·{" "}
+          PI MEMORY · 1.4 · {notes.length}/100 ·{" "}
           {write ? l("Editor", "Editor") : l("Read only", "Somente leitura")}
         </small>
         <h2>{l("Notebook", "Caderno")}</h2>
+        {person && review && <TelegramDefaults workspace={workspace} pt={pt} />}
         <details>
           <summary>{l("Scope and settings", "Escopo e configurações")}</summary>
           <p>Workspace · {String(workspace)}</p>

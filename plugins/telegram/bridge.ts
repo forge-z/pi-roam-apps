@@ -23,6 +23,7 @@ export type Request = {
 };
 export type Pi = {
   launch?(req: Request & { text: string }): Promise<string>;
+  privateMain?(): Promise<string>;
   taskState?(): Promise<{ main: string; idle: boolean }>;
   models?(pick?: Selection): Promise<Catalog | string>;
   main(): Promise<string>;
@@ -194,7 +195,7 @@ export async function step(
     await done(current.delivery);
     await api.send(
       cfg.memory
-        ? `Memory setup · Pi Roam\n\nTo link this account, send the following line directly in the corresponding Pi Roam web chat with local memory enabled:\n\nPi Memory: Telegram on\n\nTo disconnect there: Pi Memory: Telegram off`
+        ? `Memory setup · Pi Roam\n\nFor all private bots on your account, open a paired Pi Memory notebook → Telegram → All bots in Pi Roam. For one individual notebook link, send the following line directly in the corresponding Pi Roam web chat with local memory enabled:\n\nPi Memory: Telegram on\n\nTo disconnect there: Pi Memory: Telegram off`
         : "Memory sharing is disabled for this bot.",
       true,
     );

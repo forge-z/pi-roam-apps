@@ -1,3 +1,4 @@
+import { botServer } from "./bot-server.ts";
 import { due, summarize } from "./dream.ts";
 import { contribute, untilAborted } from "@earendil-works/pi-roam/v1";
 import { channel } from "node:diagnostics_channel";
@@ -44,6 +45,7 @@ const Store = memory.local("store", {
   },
 });
 export default defineFacet((host) => {
+  botServer(host);
   host.serve(
     Reports,
     (_, __, { session }) => ({

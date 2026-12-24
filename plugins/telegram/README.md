@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.12.0 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.13.0 — Optional Pi Scheduler 0.4.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -76,3 +76,9 @@ With explicit owner consent, place `memory-default.json` alongside `bots.json` (
 With Telegram 0.12 and Scheduler 0.4, **Activate** on a new proposal approves the displayed separate mode: one fresh Pi conversation per occurrence, even while the main chat is busy. Give it a self-contained task. It shares the session model, workspace and authorized tools (including available MCP tools), not the interactive transcript. This is not a sandbox. Unsupported custom filters or location overrides fail closed. Existing approvals stay in main mode; use **Tools → Crons** to pause and approve a different mode. No automatic retry. Tracking ends after 30 minutes, not execution. Literal reminders are unchanged.
 
 Optional Pi Memory 1.3: enable local automatic mode and personally send `Pi Memory: Telegram on` in the private Pi Roam chat with the verified memory-enabled bot. Only complete Telegram deliveries are eligible. The next eligible plain message in the private main chat (web or paired Telegram) can receive up to three new reports from the last 24 hours as untrusted context, up to 2,000 characters each. No extra turn or notebook copy. The scheduler indexes delivery references and hashes, not report bodies. Expired references are pruned on subsequent report operations. **Tools → Crons → Clear report context** clears references, not Telegram messages or native session history (including separate conversations). `Pi Memory: Telegram off` stops recall. Reloading the bridge during execution can lose tracking.
+
+### One approval for private bots (Memory 1.4 + Telegram 0.13)
+
+Off by default. As the owner, open a Pi Memory notebook in a verified private Telegram session on the web. Expand **Telegram → All bots**, check the account suffix, choose **Enable for all bots** and confirm. Only a direct owner action in the web panel can grant this. Existing and future private bots matching the same Pi owner and Telegram account must have memory metadata enabled (explicitly or by `memory-default.json`). No groups, shared sessions or ambiguous pairings. Each bot uses its own local store scoped to session, bot, account and topic, even without a notebook. No old notebook contents are imported or shared. An individual notebook link takes priority and stays independent.
+
+New single Telegram texts can save recognized preferences and explicit safe notes (100 total per binding) and recall relevant entries. No retroactive scan, project access, paid AI review or Dream. With Scheduler 0.4, confirmed separate Cron deliveries can also reach the next eligible private main turn on web or Telegram. **Pause here** suspends inheritance for this binding. In its Pi Roam web chat, `Pi Memory: Telegram off` also pauses an active default and disconnects an individual link. **Resume here** requires the owner panel. **Disable default** retains stored entries and individual links; the erase button deletes inherited stores for this owner, not chat history or notebooks. Keep server backups private.

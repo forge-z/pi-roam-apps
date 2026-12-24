@@ -90,6 +90,11 @@ export function adapter(
         if (lane === main) throw Error("Invalid lane");
         return lane;
       }),
+    privateMain: () =>
+      access(async (root, main) => {
+        await privateSession(root);
+        return main;
+      }),
     taskState: () =>
       access(async (root, main) => {
         await privateSession(root);

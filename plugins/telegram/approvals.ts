@@ -63,20 +63,15 @@ export async function offerReview(
     launch && ask({ op: "due", features: true }) === "isolated-v1";
   const warning = isolated
     ? pt
-      ? "Conversa separada a cada execução. Usa o modelo, as ferramentas e o ambiente da sessão. Pode gerar custos. Resultado aqui. Com Pi Memory vinculado, até 3 resultados entregues em 24 h entram na próxima conversa privada."
-      : "Fresh conversation per run with session model, tools and workspace. May incur charges. Results here. With linked Pi Memory, up to 3 delivered reports from 24h go to your next private message."
+      ? "Conversa separada a cada execução. Usa o modelo, as ferramentas e o ambiente da sessão. Pode gerar custos. Se não houver nada a relatar, a execução fica só no histórico. Com Pi Memory vinculado, até 3 resultados entregues em 24 h entram na próxima conversa privada."
+      : "Fresh conversation per run with session model, tools and workspace. May incur charges. Nothing to report: history only. With linked Pi Memory, up to 3 delivered reports from 24h go to your next private message."
     : pt
-      ? "Usa o modelo e as ferramentas da conversa principal. Pode gerar custos. Envia o resultado aqui."
-      : "Uses the main conversation’s model and tools. May incur charges. Sends results here.";
-  const delivery = r.attention
-    ? pt
-      ? "\nSó avisar quando precisar de atenção ou se a verificação falhar. Sem novidades: apenas no histórico."
-      : "\nOnly report items needing attention or check failures. No news: history only."
-    : "";
+      ? "Usa o modelo e as ferramentas da conversa principal. Pode gerar custos. Se não houver nada a relatar, a execução fica só no histórico."
+      : "Uses the main conversation’s model and tools. May incur charges. Nothing to report: history only.";
   const yes = "a:" + crypto.randomUUID(),
     no = "a:" + crypto.randomUUID();
   const message = await api.controls(
-    `${question} #${id}\n\n${r.body}\n\n${schedule}\n${warning}${delivery}`,
+    `${question} #${id}\n\n${r.body}\n\n${schedule}\n${warning}`,
     [
       [
         { text: pt ? "✅ Ativar" : "✅ Activate", callback_data: yes },

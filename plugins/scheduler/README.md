@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.16.0 on Pi Roam 1.10.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.16.1 on Pi Roam 1.10.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -32,8 +32,8 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Conditional delivery · Telegram 0.16 + Scheduler 0.6
+## Agent-decided delivery · Telegram 0.16.1 + Scheduler 0.6.1
 
-For an AI check, ask “Only notify me if something needs attention” (`delivery: "attention"` on proposals). Review the delivery rule before activation. Existing schedules default to **Always**. In **Tools → Crons** select a category and AI task, then **Delivery → Only if needed** or **Always deliver**. Changes affect future claims only, do not activate a proposal and invalidate old approval cards. Use the menu to review it again. Literal reminders and `/quiet` are unchanged.
+Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
 As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matching final reply of exactly `NOTHING` (ignoring outer whitespace) counts as silent. No Telegram result or delivered-report context; History shows `silent`. The run still consumes an occurrence and may incur charges. The normal Pi run history remains. This instruction overrides no-news wording. The model must report errors, uncertainty and incomplete checks; the bridge does not verify the check itself. Other text is delivered, empty or missing replies are not a successful silent run. Upgrade both plugins together.

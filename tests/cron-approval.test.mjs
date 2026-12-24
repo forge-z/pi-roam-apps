@@ -95,6 +95,7 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   const rows = () => ask(c, { op: "rows" });
   const item = (id) => rows().find((r) => r.id === id);
   assert.match(await propose(), /review sent/);
+  assert.match(cards[0].text, /só no histórico/);
   assert.match(
     cards[0].text,
     /Resumo das notícias.*Todos os dias · 08:00 · America\/Sao_Paulo.*4×/s,
@@ -149,10 +150,4 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   delete pi.launch;
   await click(8);
   assert.equal(item(10).paused, 1);
-  await propose({ delivery: "attention" });
-  assert.match(cards[8].text, /Só avisar/);
-  assert.equal(item(11).paused, 1);
-  await click(9);
-  assert.equal(item(11).attention, 1);
-  assert.equal(item(11).paused, 0);
 });

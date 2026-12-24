@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import type { PanelInput, PanelState, Request } from "./contract.ts";
 import { fileFormat } from "./format.ts";
+import { cellAt, paragraphAt, slideAt, type Position } from "./shortcuts.ts";
 import css from "./web.module.css";
 type Format = Request["format"];
 const formats = ["xlsx", "docx", "pptx"] as const;
@@ -10,13 +11,32 @@ const short = (name: string) =>
     /^([0-9a-f-]{8,36})-/i,
     (_, id: string) => id.slice(0, 6) + " · ",
   );
-function Preview({ text, format }: { text: string; format: Format }) {
+function Preview({
+  text,
+  format,
+  pick,
+  busy,
+}: {
+  text: string;
+  format: Format;
+  pick?: (p: Position) => void;
+  busy: boolean;
+}) {
   return (
     <div className={css.preview}>
       {text
         .split("\n")
         .slice(0, 220)
         .map((line, i) => {
+          const slide = format === "pptx" && slideAt(line);
+          if (pick && slide)
+            return (
+              <h4 key={i}>
+                <button disabled={busy} onClick={() => pick(slide)}>
+                  Slide {slide.first} · Read shape 1
+                </button>
+              </h4>
+            );
           if (line.startsWith("==="))
             return <h4 key={i}>{line.replace(/===/g, "").trim()}</h4>;
           const clean = line.replace(/^\[\/[^\n]*?\]\]\s?/, "");
@@ -25,6 +45,20 @@ function Preview({ text, format }: { text: string; format: Format }) {
               <div className={css.row} key={i}>
                 {clean.split("\t").map((part, j) => {
                   const at = part.indexOf("=");
+                  const pos = cellAt(line, part);
+                  if (pick && pos)
+                    return (
+                      <div key={j}>
+                        <button
+                          disabled={busy}
+                          aria-label={"Read " + pos.first + " " + pos.second}
+                          onClick={() => pick(pos)}
+                        >
+                          <small>{pos.second}</small>
+                          {part.slice(at + 1)}
+                        </button>
+                      </div>
+                    );
                   return (
                     <div key={j}>
                       {at > 0 ? (
@@ -39,6 +73,16 @@ function Preview({ text, format }: { text: string; format: Format }) {
                   );
                 })}
               </div>
+            );
+          const para = format === "docx" && paragraphAt(line);
+          if (pick && para)
+            return (
+              <p key={i}>
+                <button disabled={busy} onClick={() => pick(para)}>
+                  Read paragraph {para.first} · run 1
+                </button>{" "}
+                {clean}
+              </p>
             );
           return <p key={i}>{clean}</p>;
         })}
@@ -65,7 +109,11 @@ export function Editor({
     pages: number;
     warning: string;
   }>();
-  const [zoom, magnify] = useState(false);
+  const [nativeWidth, size] = useState(0);
+  const [zoom, magnify] = useState(0),
+    [original, remember] = useState("");
+  const form = useRef<HTMLFieldSetElement>(null);
+  const focus = useRef(false);
   const [preview, show] = useState(""),
     [warning, warn] = useState(""),
     [creating, create] = useState<Format>(),
@@ -79,9 +127,17 @@ export function Editor({
     locked = useRef(false),
     current = useRef<PanelState | undefined>(undefined);
   const format = creating ?? fileFormat(state?.active ?? "");
-  function reset() {
+  const dirty = creating ? !!value : !!loaded && value !== original;
+  function discard() {
+    return !dirty || confirm("Discard your unsaved changes?");
+  }
+  function clearField() {
     write("");
     load("");
+    remember("");
+  }
+  function reset() {
+    clearField();
     create(undefined);
     a("1");
     b("1");
@@ -95,6 +151,10 @@ export function Editor({
     }
     locked.current = true;
     if (!quiet) wait(true);
+    if (input.action === "field") {
+      clearField();
+      focus.current = true;
+    }
     try {
       let r = await rpc.current(input);
       if (!live.current) return;
@@ -106,7 +166,7 @@ export function Editor({
         reset();
         show("");
         picture(undefined);
-        magnify(false);
+        magnify(0);
         warn("");
       }
       if (
@@ -138,20 +198,24 @@ export function Editor({
             pages,
             warning: r.warning ?? "",
           });
-          magnify(false);
+          magnify(0);
         } else {
           picture(undefined);
-          say("Visual preview unavailable. Showing text instead.");
         }
       }
       current.current = meta;
       set(meta);
-      say(r.status);
+      say(
+        input.action === "visual" && !image
+          ? "Visual preview unavailable. Showing text instead."
+          : r.status,
+      );
       if (content !== undefined) {
         show(content);
         warn(r.warning ?? "");
       }
-      if (field !== undefined && input.target) {
+      if (!changed && field !== undefined && input.target && r.taken) {
+        remember(field);
         write(field);
         load(input.target);
       }
@@ -170,7 +234,7 @@ export function Editor({
         list([]);
         show("");
         picture(undefined);
-        magnify(false);
+        magnify(0);
         warn("");
         reset();
         say(
@@ -193,6 +257,12 @@ export function Editor({
       clearInterval(timer);
     };
   }, []);
+  useEffect(() => {
+    if (!busy && focus.current) {
+      focus.current = false;
+      form.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [busy, loaded]);
   const active = state?.active ?? "",
     taken = !!state?.taken;
   const target =
@@ -203,6 +273,31 @@ export function Editor({
         : `/slide[${first}]/shape[${second}]`;
   const act = (action: PanelInput["action"], extra: Partial<PanelInput> = {}) =>
     void call({ action, revision: state?.revision, ...extra });
+  function pick(pos: Position) {
+    if (!taken || busy || locked.current || creating || !format || !discard())
+      return;
+    const { first: x, second: y } = pos;
+    if (format === "xlsx") {
+      tab(x);
+      address(y);
+    } else {
+      a(x);
+      b(y);
+    }
+    act("field", {
+      target:
+        format === "xlsx"
+          ? "/" + x + "/" + y
+          : format === "docx"
+            ? "/body/p[" + x + "]/r[" + y + "]"
+            : "/slide[" + x + "]/shape[" + y + "]",
+    });
+  }
+  function position(update: (v: string) => void, v: string) {
+    if (!discard()) return;
+    clearField();
+    update(v);
+  }
   function save() {
     if (!format) return;
     const change =
@@ -225,7 +320,7 @@ export function Editor({
           onClick={() => {
             if (
               !taken ||
-              !value ||
+              !dirty ||
               confirm("Discard your unsaved field and return control?")
             )
               act(taken ? "release" : "take");
@@ -240,7 +335,8 @@ export function Editor({
           aria-label="Session files"
           value={creating ? "" : active}
           onChange={(e) => {
-            if (e.target.value) act("open", { file: e.target.value });
+            if (e.target.value && discard())
+              act("open", { file: e.target.value });
           }}
         >
           <option value="" disabled>
@@ -273,7 +369,7 @@ export function Editor({
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (!f) return;
+                if (!f || !discard()) return;
                 if (f.size > 8388608 || !fileFormat(f.name)) {
                   say("Choose an XLSX, DOCX or PPTX up to 8 MiB.");
                   return;
@@ -300,6 +396,7 @@ export function Editor({
               key={f}
               disabled={busy}
               onClick={() => {
+                if (!discard()) return;
                 reset();
                 create(f);
               }}
@@ -311,15 +408,7 @@ export function Editor({
       )}
       <small role="status">{busy ? "Working…" : message}</small>
       {format && taken && (
-        <fieldset
-          disabled={busy}
-          onChangeCapture={(e) => {
-            if ((e.target as HTMLElement).tagName === "INPUT") {
-              load("");
-              write("");
-            }
-          }}
-        >
+        <fieldset ref={form} disabled={busy}>
           <legend>
             {creating ? "New " + label[creating] : `Edit ${label[format]}`}
           </legend>
@@ -331,7 +420,7 @@ export function Editor({
                   <input
                     maxLength={31}
                     value={sheet}
-                    onChange={(e) => tab(e.target.value)}
+                    onChange={(e) => position(tab, e.target.value)}
                   />
                 </label>
               )}
@@ -340,7 +429,9 @@ export function Editor({
                 <input
                   maxLength={10}
                   value={cell}
-                  onChange={(e) => address(e.target.value.toUpperCase())}
+                  onChange={(e) =>
+                    position(address, e.target.value.toUpperCase())
+                  }
                 />
               </label>
             </div>
@@ -353,7 +444,7 @@ export function Editor({
                     type="number"
                     min="1"
                     value={first}
-                    onChange={(e) => a(e.target.value)}
+                    onChange={(e) => position(a, e.target.value)}
                   />
                 </label>
                 <label>
@@ -362,17 +453,29 @@ export function Editor({
                     type="number"
                     min="1"
                     value={second}
-                    onChange={(e) => b(e.target.value)}
+                    onChange={(e) => position(b, e.target.value)}
                   />
                 </label>
               </div>
             )
           )}
           {!creating && (
-            <button onClick={() => act("field", { target })}>Read field</button>
+            <button
+              onClick={() => {
+                if (discard()) act("field", { target });
+              }}
+            >
+              Read field
+            </button>
           )}
           {(creating || loaded === target) && (
             <>
+              {!creating && (
+                <div className={css.original}>
+                  <small>Original · {target}</small>
+                  <p>{original || "(empty)"}</p>
+                </div>
+              )}
               <label>
                 {creating === "pptx"
                   ? "Slide title"
@@ -386,12 +489,23 @@ export function Editor({
                   onChange={(e) => write(e.target.value)}
                 />
               </label>
-              <button disabled={!value.trim()} onClick={save}>
+              {!creating && dirty && (
+                <button onClick={() => write(original)}>Undo edit</button>
+              )}
+              <button disabled={!value.trim() || !dirty} onClick={save}>
                 {creating ? "Create" : "Save a copy"}
               </button>
             </>
           )}
-          {creating && <button onClick={reset}>Cancel</button>}
+          {creating && (
+            <button
+              onClick={() => {
+                if (discard()) reset();
+              }}
+            >
+              Cancel
+            </button>
+          )}
         </fieldset>
       )}
       {creating ? null : active && format ? (
@@ -428,24 +542,74 @@ export function Editor({
                 >
                   Next
                 </button>
-                <button onClick={() => magnify(!zoom)}>
+                <select
+                  aria-label="Go to page"
+                  disabled={busy}
+                  value={visual.page}
+                  onChange={(e) =>
+                    act("visual", { page: Number(e.target.value) })
+                  }
+                >
+                  {Array.from(
+                    { length: Math.min(visual.pages, 200) },
+                    (_, i) => (
+                      <option value={i + 1} key={i}>
+                        Go to {i + 1}
+                      </option>
+                    ),
+                  )}
+                </select>
+                <button onClick={() => magnify(zoom ? 0 : 1)}>
                   {zoom ? "Fit" : "Actual size"}
                 </button>
+                <button
+                  aria-label="Zoom in"
+                  disabled={zoom >= 4}
+                  onClick={() => magnify(zoom < 2 ? 2 : zoom + 1)}
+                >
+                  +
+                </button>
+                <button
+                  aria-label="Zoom out"
+                  disabled={!zoom}
+                  onClick={() => magnify(zoom - 1)}
+                >
+                  −
+                </button>
+                {taken && format === "pptx" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      pick({ first: String(visual.page), second: "1" })
+                    }
+                  >
+                    Read slide {visual.page} · shape 1
+                  </button>
+                )}
               </>
             ) : (
               <strong>Text preview</strong>
             )}
           </div>
           {visual ? (
-            <div className={css.picture}>
+            <div className={css.picture} key={visual.page}>
               <img
+                onLoad={(e) => size(e.currentTarget.naturalWidth)}
                 alt={`${label[format]} preview ${visual.page}`}
                 src={`data:image/png;base64,${visual.data}`}
-                style={{ maxWidth: zoom ? "none" : "100%" }}
+                style={{
+                  maxWidth: zoom ? "none" : "100%",
+                  width: zoom >= 2 && nativeWidth ? nativeWidth * zoom : "auto",
+                }}
               />
             </div>
           ) : (
-            <Preview text={preview} format={format} />
+            <Preview
+              text={preview}
+              format={format}
+              busy={busy}
+              pick={taken ? pick : undefined}
+            />
           )}
           <small>{visual?.warning ?? warning}</small>
         </>

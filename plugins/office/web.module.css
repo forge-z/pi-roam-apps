@@ -145,3 +145,44 @@
   margin: 0 auto;
   background: white;
 }
+.original {
+  padding: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.original p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.row button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.desk fieldset {
+  scroll-margin: 10px;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .desk {
+    padding: 10px;
+    gap: 8px;
+  }
+  .desk button,
+  .desk input,
+  .desk select,
+  .desk .upload {
+    min-height: 44px;
+    font-size: 16px;
+    box-sizing: border-box;
+  }
+  .desk .upload {
+    display: flex;
+    align-items: center;
+  }
+  .desk .actions select {
+    flex: 1 1 100%;
+  }
+  .picture {
+    max-height: 58dvh;
+  }
+}

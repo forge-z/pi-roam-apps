@@ -1,6 +1,6 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.3.0 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.0 · Pi Roam 1.10.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
@@ -35,3 +35,9 @@ Open a trusted document, then **Visual preview**. Choose **Previous / Next** for
 Requires the local sandboxed Chromium revision 1260 installed by [Pi Browser](../browser/), not a running browser session. No installation on demand. OfficeCLI validates a temporary copy and generates static HTML locally. A separate temporary Chromium profile with scripts disabled, restrictive CSP and offline network settings rasterizes it via a private pipe. No shared tabs, cookies or logins. Only the PNG leaves this rendering path. One visual render at a time. If unavailable, use text. No unsandboxed fallback.
 
 Approximation only. Fonts, diagrams, charts, merged cells, animations, pagination and formula results can differ or be missing. Up to 200 items, 4 MiB intermediate HTML, 15 seconds in the renderer, top-left region up to 1920 × 2400 CSS pixels, output up to 1600 × 2000 and 4 million base64 characters. Large content may be cropped or rejected. Check the original in Office before sharing. Use trusted material only.
+
+## Mobile editing (0.4)
+
+After **Take control**, tap a recognized cell in the text grid, a numbered Word paragraph (first text run) or a slide heading (first shape). The preview only suggests a position. Office reads that field from the selected file. Verify **Original** and the address before changing it. **Undo edit** restores the loaded value; **Save a copy** creates a separate file. Changing fields or files asks before discarding a draft. Reloads, access loss or other tabs can still clear drafts.
+
+In **Visual preview**, jump to a sheet, section or slide, zoom with **+ / −**, and scroll or fit. Presentations also have a shortcut to read shape 1 of the displayed slide. The PNG itself is not editable. A field may represent only part of the displayed text. If a shortcut is absent or ambiguous (for example a Word paragraph identified by metadata), use **Read field** with the exact position. Unsupported fields and formulas remain protected.

@@ -2,11 +2,11 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.0
+[English](README.md) · Português · 0.3.1
 
 ## Conectar
 
-1. Peça ao agente para criar um único painel Exa na sessão. Clique em **Exa** abaixo de **Search** na barra lateral do Coding (no celular, no menu lateral). O atalho abre o painel existente da sessão atual e só aparece quando há um painel local acessível.
+1. Peça ao agente para criar um único painel Exa na sessão. Clique em **Exa** abaixo de **Search** na barra lateral do Coding (no celular, no menu lateral). O painel local tem prioridade. Sem ele, o proprietário pode abrir o painel padrão configurado na sessão de origem a partir de qualquer chat privado exclusivo dele. Reabra a sessão após mudanças na configuração.
 2. Crie uma [chave dedicada da Exa](https://dashboard.exa.ai/api-keys) com limites. Insira-a apenas no campo de senha do painel em uma conexão segura. **Nunca envie a chave pelo chat, Telegram, JSON, instruções ou repositório.** Não use chave administrativa. **Save key** salva no cofre; faça uma busca pequena para validar. A consulta pode consumir créditos.
 3. Com um único painel utilizável conectado, as instruções da sessão orientam o agente a pesquisar a web pública primeiro na Exa. Não há interceptação global de rede nem alteração da pesquisa de conversas do Pi. O Telegram vinculado à mesma sessão pode pedir buscas em linguagem natural.
 4. Em **Settings**, troque ou desconecte a chave. Revogue uma chave comprometida diretamente na Exa. Desconectar não interrompe tarefas e monitores remotos.
@@ -36,4 +36,4 @@ Atualize o painel manualmente. Configuração, última previsão, resumos, links
 
 ## Padrão opcional entre projetos
 
-Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do servidor com o ID do painel Exa conectado pelo proprietário (não a chave). Remova a opção para desativar. Agentes em sessões privadas exclusivas do proprietário sem painel local podem usar `search`, `getContents`, `answer` e `findSimilar` em qualquer projeto. As consultas consomem créditos da conta selecionada. Use apenas consultas públicas. O atalho, a configuração, as tarefas, os monitores e a gestão da conta continuam na sessão de origem. A chave não é copiada. Um painel local tem prioridade; sessões compartilhadas não podem usar a conexão padrão. Desconectar o painel interrompe as chamadas. Ao reconectá-lo, a nova chave vinculada pelo proprietário ficará disponível até a remoção da opção.
+Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do servidor com o ID do painel Exa conectado pelo proprietário (não a chave). Remova a opção para desativar. Agentes em sessões privadas exclusivas do proprietário sem painel local podem usar `search`, `getContents`, `answer` e `findSimilar` em qualquer projeto. As consultas consomem créditos da conta selecionada. Use apenas consultas públicas. A configuração, as tarefas, os monitores e a gestão da conta continuam na sessão de origem. A chave não é copiada. Um painel local tem prioridade; sessões compartilhadas não podem usar a conexão padrão. Desconectar o painel interrompe as chamadas. Ao reconectá-lo, a nova chave vinculada pelo proprietário ficará disponível até a remoção da opção.

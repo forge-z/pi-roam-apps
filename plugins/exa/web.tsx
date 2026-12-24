@@ -7,14 +7,22 @@ import {
 import { exa } from "./plugin.ts";
 import type { Feed } from "./monitor.ts";
 import { useEffect, useRef, useState } from "react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+  defineFacet,
+  type SessionId,
+  type WorkspaceId,
+  type IdOf,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
+import {
+  useHeld,
+  useLinks,
   usePageView,
   thingPage,
   type ThingViewProps,
   useAction,
 } from "@earendil-works/pi-roam/v1/web";
-import { Panel, labels, view } from "./contract.ts";
+import { Destination, Panel, labels, view } from "./contract.ts";
 import { operations, template } from "./catalog.ts";
 import styles from "./web.module.css";
 // One transparent mark for the sidebar, tab and workbench header.
@@ -81,6 +89,8 @@ function SessionShortcut({
   const panels = level.content.filter(
     (row) => row.thingKind === Panel.name && row.letIn && !row.hidden,
   );
+  if (!panels.length)
+    return <DefaultShortcut key={session} session={session as SessionId} />;
   return panels.map((row) => (
     <ButtonLink
       key={row.thing}
@@ -91,6 +101,38 @@ function SessionShortcut({
       {panels.length === 1 ? "Exa" : row.name}
     </ButtonLink>
   ));
+}
+const none = [] as const;
+function DefaultShortcut({ session }: { session: SessionId }) {
+  const links = useLinks(),
+    hold = useHeld(Destination, { session }, none);
+  const api = hold.kind === "ready" ? hold.held.plain : undefined;
+  const { overlap } = useAction(api);
+  const [target, setTarget] = useState<{
+    workspace: WorkspaceId;
+    thing: IdOf<typeof Panel>;
+  }>();
+  useEffect(() => {
+    let current = true;
+    setTarget(undefined);
+    if (api)
+      void overlap((ctx) => api.resolve({}, ctx)).then((result) => {
+        if (current && result.kind === "done") setTarget(result.value.target);
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, overlap]);
+  if (!api || !target) return null;
+  return (
+    <ButtonLink
+      hierarchy="tertiary"
+      iconStart={<ExaLogo />}
+      href={links.href({ kind: "thing", ...target })}
+    >
+      Exa
+    </ButtonLink>
+  );
 }
 type Props = ThingViewProps<typeof Panel, ["connected"]>;
 function Page(props: Props) {

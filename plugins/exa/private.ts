@@ -1,4 +1,5 @@
 import {
+  type SessionId,
   type Ctx,
   type FacetHost,
   type PiRoamPrincipal,
@@ -55,11 +56,20 @@ export function serveSelection(host: FacetHost<PiRoamPrincipal>) {
   });
 }
 // Check actual session and agent shares, not just the worker's identity.
-export async function privateOwner(ctx: Ctx<PiRoamPrincipal>) {
+export async function privateOwner(
+  ctx: Ctx<PiRoamPrincipal>,
+  viewing?: SessionId,
+) {
   const who = ctx.principal;
-  if (who?.kind !== "worker") return;
-  const session = who.session;
+  const session =
+    who?.kind === "worker"
+      ? who.session
+      : who?.kind === "person"
+        ? viewing
+        : undefined;
+  if (!session || !who) return;
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
+  if (who.kind === "person" && who.person !== owner) return;
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(who),

@@ -1,7 +1,11 @@
 import { Selected, serveSelection, privateOwner } from "./private.ts";
 import { constant, allow, deny } from "@earendil-works/pi-roam/v1";
 import { contribute } from "@earendil-works/pi-roam/v1";
-import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
+import {
+  admitOwner,
+  Http,
+  PublicAddresses,
+} from "@earendil-works/pi-roam/v1/server";
 import {
   initial,
   ingest,
@@ -24,7 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Panel, panel, Research } from "./contract.ts";
+import { Destination, Panel, panel, Research } from "./contract.ts";
 import { exa } from "./plugin.ts";
 import { run } from "./core.ts";
 // Connections and managed monitors store opaque handles, never credentials.
@@ -65,6 +69,36 @@ const Store = exa.local("store", {
 const empty = { person: "", workspace: "", token: "" };
 export default defineFacet((host) => {
   serveSelection(host);
+  host.serve(
+    Destination,
+    ({ session }, who, _, self) => {
+      const selected = self.registry(Selected),
+        store = self.get(Store, {});
+      return {
+        resolve: async (_input, ctx) => {
+          const thing = selected.value;
+          if (
+            !thing ||
+            who.kind !== "person" ||
+            who.person !== (await privateOwner(ctx, session))
+          )
+            return {};
+          const link = await store.lookup({ panel: thing }, ctx);
+          if (
+            !link.token ||
+            link.person !== who.person ||
+            selected.value !== thing ||
+            link.workspace === session
+          )
+            return {};
+          return {
+            target: { thing, workspace: link.workspace as typeof session },
+          };
+        },
+      };
+    },
+    { admit: admitOwner, untraced: true },
+  );
   host.serve(
     Research,
     (_params, _principal, _admitted, self) => {

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Workspace, withTicks } from "@earendil-works/pi-roam/v1";
 import { person } from "@earendil-works/pi-roam/v1/testing";
-import { Panel } from "./contract.ts";
+import { Destination, Panel } from "./contract.ts";
 import { owner } from "@earendil-works/pi-roam/v1/testing";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -85,11 +85,26 @@ test(
     const second = await testHarness(server, { plugins: [ROOT] }, ctx);
     try {
       h = second;
+      const shortcut = async (who = principal, session = h.workspace) =>
+        (await server.client(who, ctx)).root(
+          async (root) =>
+            (await root.get(Destination, { session })).resolve({}, root),
+          ctx,
+        );
+      assert.equal((await shortcut()).target, undefined);
       const probe = `return await tools.forge__exa__panel__request({operation:'search',json:'{}'})`;
       assert.match(await ask(probe), /Connect an Exa key/);
       const config = join(server.dataDir, "forge.exa.json");
       await writeFile(config, JSON.stringify({ privatePanel: panel }));
       await new Promise((resolve) => setTimeout(resolve, 1500));
+      const { target } = await shortcut();
+      assert.equal(target.thing, panel);
+      assert.equal(target.workspace, source.workspace);
+      assert.deepEqual(Object.keys(target).sort(), ["thing", "workspace"]);
+      assert.equal(
+        (await shortcut(principal, source.workspace)).target,
+        undefined,
+      );
       assert.match(await ask(probe), /JSON body is required/);
       assert.match(
         await ask(
@@ -110,6 +125,8 @@ test(
         ctx,
         { principal },
       );
+      assert.equal((await shortcut()).target, undefined);
+      await assert.rejects(shortcut(other));
       assert.match(await ask(probe), /Private owner session required/);
       await writeFile(config, "{}");
       await new Promise((resolve) => setTimeout(resolve, 1500));

@@ -19,11 +19,17 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     [title, label] = useState(""),
     [due, when] = useState(""),
     [reply, toggle] = useState(false),
+    [lead, windowHours] = useState<NonNullable<Command["lead"]>>("24"),
+    [extra, extraAlert] = useState(false),
     [busy, wait] = useState(false);
   const rpc = useRef(send);
   rpc.current = send;
   const lock = useRef(false);
-  async function act(action: Command["action"], id?: string) {
+  async function act(
+    action: Command["action"],
+    id?: string,
+    delay?: Command["delay"],
+  ) {
     if (lock.current) return;
     lock.current = true;
     wait(true);
@@ -31,14 +37,24 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       const data = await rpc.current({
         action,
         ...(action !== "get" && s ? { revision: s.revision } : {}),
+        ...(delay ? { delay } : {}),
         ...(id ? { id } : {}),
         ...(action === "add"
-          ? { title, due, topic: reply ? "reply" : "deadline" }
+          ? {
+              title,
+              due,
+              lead,
+              overdueAlert: !!s?.alerts && lead !== "0" && extra,
+              topic: reply ? "reply" : "deadline",
+            }
           : {}),
       });
       set(data);
+      if (!data.alerts) extraAlert(false);
       say(data.message);
       if ((action === "add" || action === "clear") && !data.message) {
+        windowHours("24");
+        extraAlert(false);
         label("");
         when("");
       }
@@ -63,13 +79,27 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     return (
       <article key={i.id}>
         <small>
+          {i.overdue && <b>Overdue · </b>}
           {task ? "Tasks" : "Manual"} · {i.kind} · {time(i.due)}{" "}
           {i.snoozed ? " · Snoozed" : ""}
         </small>
         <strong>{i.title}</strong>
         <p>{hints[i.kind]}</p>
+        {(i.snoozed || (!s?.paused && !i.ready)) && (
+          <small className={css.review}>Review · {time(i.review)}</small>
+        )}
+        {i.overdueAlert && (
+          <button onClick={() => act("cancelExtra", i.id)}>
+            Cancel overdue alert
+          </button>
+        )}
         {i.ready && (
-          <button onClick={() => act("snooze", i.id)}>Snooze 4h</button>
+          <>
+            <button onClick={() => act("snooze", i.id)}>Snooze 4h</button>
+            <button onClick={() => act("snooze", i.id, "tomorrow")}>
+              Tomorrow 09:00
+            </button>
+          </>
         )}
         <button onClick={() => act(task ? "dismiss" : "done", i.id)}>
           {task ? "Dismiss" : "Done"}
@@ -106,6 +136,12 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               {s.paused ? "Checks paused" : `${ready.length} to review`} · São
               Paulo time
             </p>
+            {ready.some((i) => i.overdue || i.kind === "blocked") && (
+              <strong>
+                {ready.filter((i) => i.kind === "blocked").length} blocked ·{" "}
+                {ready.filter((i) => i.overdue).length} overdue
+              </strong>
+            )}
             {ready.slice(0, 3).map(card)}
             {ready.length > 3 && (
               <details>
@@ -114,7 +150,9 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               </details>
             )}
             <details>
-              <summary>Upcoming & snoozed</summary>
+              <summary>
+                Upcoming & snoozed · {s.items.length - ready.length}
+              </summary>
               {s.items.filter((i) => !i.ready).map(card)}
             </details>
             <details>
@@ -146,9 +184,34 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                   onChange={(e) => when(e.target.value)}
                 />
               </label>
+              <label>
+                Start review
+                <select
+                  value={lead}
+                  onChange={(e) => {
+                    windowHours(e.target.value as NonNullable<Command["lead"]>);
+                    extraAlert(false);
+                  }}
+                >
+                  <option value="0">At due time</option>
+                  <option value="4">4 hours before</option>
+                  <option value="24">1 day before</option>
+                  <option value="48">2 days before</option>
+                </select>
+              </label>
+              {s.alerts && lead !== "0" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={extra}
+                    onChange={(e) => extraAlert(e.target.checked)}
+                  />{" "}
+                  One extra count-only alert if overdue
+                </label>
+              )}
               <small>
-                Review starts 24 hours before this time. This is not a precise
-                reminder.
+                Reviews are approximate. Snoozing delays review, not the
+                deadline.
               </small>
               <br />
               <button

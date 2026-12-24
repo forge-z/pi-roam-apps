@@ -71,3 +71,10 @@
   border: 0;
   border-top: 1px solid var(--line);
 }
+.panel input[type="checkbox"] {
+  width: auto;
+}
+.panel .review {
+  display: block;
+  margin: 4px 0;
+}

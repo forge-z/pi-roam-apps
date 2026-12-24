@@ -28,11 +28,15 @@ const command = obj({
     "done",
     "dismiss",
     "snooze",
+    "cancelExtra",
   ),
   revision: opt(int({ min: 0 })),
   id: opt(str({ max: 128 })),
   title: opt(str({ min: 1, max: 120 })),
   topic: opt(topic),
+  lead: opt(oneOf("0", "4", "24", "48")),
+  overdueAlert: opt(bool()),
+  delay: opt(oneOf("tomorrow", "4h")),
   due: opt(str({ max: 24 })),
 });
 const state = obj({
@@ -50,6 +54,9 @@ const state = obj({
       kind: str(),
       due: str(),
       ready: bool(),
+      overdue: bool(),
+      review: str(),
+      overdueAlert: bool(),
       snoozed: bool(),
     }),
   ),
@@ -57,7 +64,7 @@ const state = obj({
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = proactive.remote("review", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

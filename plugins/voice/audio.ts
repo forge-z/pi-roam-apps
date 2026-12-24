@@ -21,8 +21,8 @@ export function encoder(rate: number) {
     return btoa(binary);
   };
 }
-export function microphone() {
-  const context = new AudioContext();
+export function microphone(shared?: AudioContext) {
+  const context = shared ?? new AudioContext();
   let media: MediaStream | undefined,
     node: ScriptProcessorNode | undefined,
     source: MediaStreamAudioSourceNode | undefined,
@@ -34,8 +34,11 @@ export function microphone() {
       node.disconnect();
     }
     source?.disconnect();
-    media?.getTracks().forEach((t) => t.stop());
-    void context.close().catch(() => {});
+    media?.getTracks().forEach((t) => {
+      t.onended = null;
+      t.stop();
+    });
+    if (!shared) void context.close().catch(() => {});
   }
   return {
     stop,
@@ -49,7 +52,7 @@ export function microphone() {
         stop();
         throw Error();
       }
-      await resume;
+      await deadline(resume);
     },
     start(onChunk: (data: string, signal: string) => void, onEnd: () => void) {
       if (closed || !media || context.state !== "running") throw Error();
@@ -91,18 +94,53 @@ export function detector(rate: number) {
     return "listen";
   };
 }
-// Open on a foreground gesture; the server returns a complete checked PCM clip, never a live speaker track.
+// Safari may keep resume() pending until a new foreground gesture.
+async function deadline(promise: Promise<void>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error("Audio blocked")), 2500);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// Keep one gesture-opened context for the call. Capture tracks still stop before playback.
 export function player() {
   const context = new AudioContext();
   const ready = context.resume();
   ready.catch(() => {});
+  let closed = false,
+    src: AudioBufferSourceNode | undefined,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  function stop() {
+    clearTimeout(timer);
+    if (src) {
+      src.onended = null;
+      try {
+        src.stop();
+      } catch {}
+      src.disconnect();
+      src = undefined;
+    }
+  }
   return {
+    context,
     close() {
+      if (closed) return;
+      closed = true;
+      stop();
       void context.close().catch(() => {});
     },
-    async play(clip: string, done: () => void) {
-      if (context.state !== "running") throw Error();
-      await ready;
+    async play(clip: string, done: () => void, blocked: () => void) {
+      if (closed) throw Error("Closed");
+      if (context.state !== "running") await deadline(ready);
+      if (context.state !== "running") await deadline(context.resume());
+      if (closed || context.state !== "running") throw Error("Audio blocked");
+      stop();
       const bytes = atob(clip);
       if (!bytes.length || bytes.length % 2 || bytes.length > 720000)
         throw Error();
@@ -114,11 +152,26 @@ export function player() {
             16) >>
             16) /
           32768;
-      const src = context.createBufferSource();
+      src = context.createBufferSource();
       src.buffer = buffer;
       src.connect(context.destination);
-      src.onended = done;
-      src.start();
+      src.onended = () => {
+        stop();
+        if (!closed) done();
+      };
+      timer = setTimeout(
+        () => {
+          stop();
+          if (!closed) blocked();
+        },
+        3000 + bytes.length / 48,
+      );
+      try {
+        src.start();
+      } catch (error) {
+        stop();
+        throw error;
+      }
     },
   };
 }

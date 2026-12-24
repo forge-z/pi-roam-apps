@@ -39,7 +39,7 @@ test(
       await copyFile(fileURLToPath(new URL(f, import.meta.url)), join(dir, f));
     await writeFile(
       join(dir, "live.ts"),
-      `export const LIVE="gpt-live-1.2";export function liveSession(k,text){return {result:Promise.resolve(Buffer.from(text).toString("base64")),close(){}}}`,
+      `export const LIVE="gpt-live-1.2";let reads=0;export function liveSession(k,text){return {result:Promise.resolve(reads++?"":Buffer.from(text).toString("base64")),close(){}}}`,
     );
     await writeFile(
       join(dir, "providers.ts"),
@@ -131,6 +131,23 @@ test(
       expected,
     );
     assert.ok((await call(render)).message);
+    await act("start", { model: "gpt-live-1.2" });
+    await act("audio", { data: "AAAA" });
+    await act("finish");
+    await act("send", { data: "Another question" });
+    for (let i = 0; i < 35 && s.phase === "waiting"; i++) {
+      await wait(200);
+      await act("answer");
+    }
+    assert.equal(s.phase, "reply");
+    const matched = s.text;
+    assert.ok(matched);
+    const pending = { action: "render", id: s.id, revision: s.revision };
+    const fallback = await call(pending);
+    assert.equal(fallback.phase, "reply");
+    assert.equal(fallback.text, matched);
+    assert.equal(fallback.clip, undefined);
+    assert.ok((await call(pending)).message);
     await act("remove");
     assert.equal(s.revision, "");
   },

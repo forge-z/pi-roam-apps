@@ -1,3 +1,4 @@
+import { final, pulse } from "./turn.ts";
 import {
   allow,
   constant,
@@ -29,6 +30,30 @@ export default defineFacet((host) => {
       const harness = self.registry(SessionHarness),
         settings = self.registry(SessionSettings);
       return {
+        interactive: async ({ main, tag }, ctx) => {
+          const opened = harness.value;
+          if (!opened || opened.closing) throw Error("Unavailable");
+          const conv = await opened.durable.conversation(
+            conversationId(main),
+            ctx,
+          );
+          if (!conv) throw Error("Unavailable");
+          return conv.commit(async (tx) => {
+            const live = await tx.doc(LiveDoc, conv.id);
+            const result = live.run
+              ? { kind: "wait" as const, text: "" }
+              : await final(tx, conv.id, tag);
+            const current = settings.value;
+            if (
+              !current?.known ||
+              current.ended ||
+              current.main !== main ||
+              opened.closing
+            )
+              throw Error("Unavailable");
+            return result;
+          }, ctx);
+        },
         progress: async ({ main, tag }, ctx) => {
           const opened = harness.value;
           const active = () =>
@@ -44,12 +69,8 @@ export default defineFacet((host) => {
           if (!conv) throw Error("Unavailable");
           return conv.commit(async (tx) => {
             const live = await tx.doc(LiveDoc, conv.id);
-            if (!live.run) return summarize([], tag);
-            const page = await tx.scanEntries(
-              { conversationId: conv.id, order: "descending" },
-              200,
-            );
-            return summarize(active() ? page.items : [], tag);
+            const result = await pulse(tx, conv.id, live.run, tag);
+            return active() ? result : summarize([], tag);
           }, ctx);
         },
         launch: async (input, ctx) => {

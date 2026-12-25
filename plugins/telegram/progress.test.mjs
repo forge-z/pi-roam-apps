@@ -224,7 +224,9 @@ test("one temporary Telegram message across recovery, cleanup targets only its c
       calls.push([method, JSON.parse(init.body)]);
       return Response.json({
         ok: true,
-        result: { message_id: 80 + calls.length },
+        result: {
+          message_id: method === "editMessageText" ? 81 : 80 + calls.length,
+        },
       });
     },
   );
@@ -260,6 +262,7 @@ test("one temporary Telegram message across recovery, cleanup targets only its c
   assert.equal(calls[1][1].message_id, 81);
   assert.deepEqual(calls[4][1], { chat_id: "42", message_id: 81 });
   assert.equal(calls[3][1].text, "Final");
+  assert.deepEqual(h.read().edits, { attempted: 1, confirmed: 1 });
   assert.equal(h.read().pending, undefined);
 });
 test("one cleanup on timeout, supersession, suppression and recovery expiry", async () => {
@@ -346,4 +349,21 @@ test("every minute uses one temporary message; milestones, recovery and missed p
   h.finish();
   await turn.poll();
   assert.deepEqual(h.removed, [81]);
+});
+
+test("an uncertain edit is counted, never replaced or marked confirmed", async () => {
+  const h = setup(),
+    t = await h.start();
+  h.advance(minute);
+  await t.poll();
+  h.api.progress = async () => {
+    throw Error("uncertain");
+  };
+  h.advance(minute);
+  await t.poll();
+  h.finish();
+  await t.poll();
+  assert.deepEqual(h.read().edits, { attempted: 1, confirmed: 0 });
+  assert.equal(h.sent.length, 2);
+  assert.equal(h.sent[1][0], "Final");
 });

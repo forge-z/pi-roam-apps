@@ -1,6 +1,6 @@
 {
   "name": "forge.telegram",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "title": "Pi Telegram",
   "description": "Continue an existing Pi Roam session from an allowlisted Telegram private chat."
 }

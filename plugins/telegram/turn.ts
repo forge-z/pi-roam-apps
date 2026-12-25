@@ -1,0 +1,106 @@
+import {
+  AssistantEntry,
+  CompactionEntry,
+  ResetEntry,
+} from "@earendil-works/pi-roam/v1";
+import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import type {
+  Tx,
+  ConversationId,
+  LiveState,
+} from "@earendil-works/pi-roam/v1/worker";
+import { telegram } from "./plugin.ts";
+import { summarize } from "./progress.ts";
+
+// Pi Roam 1.10 SessionControl.send namespaces the request by plugin.
+// Its answer() attributes a final to the nearest user-role entry, which can
+// instead be a compaction. Bind to the actual durable input and answer IDs.
+async function bound(tx: Tx, conversation: ConversationId, tag: string) {
+  const m = /^Telegram (\d+)\/(\d+)(?: @[^ ]+)?$/.exec(tag);
+  if (!m) return;
+  const sub = await tx.submissionByRequest(
+    conversation,
+    `inputs:plugin:${telegram.name}:telegram:${m[1]}:${m[2]}`,
+  );
+  if (
+    sub?.type !== "input" ||
+    sub.conversationId !== conversation ||
+    !sub.entry
+  )
+    return;
+  const entry = await tx.entry(sub.entry);
+  if (!entry || entry.conversationId !== conversation) return;
+  const a = inputAuthor(entry);
+  if (a?.kind !== "plugin" || a.plugin !== telegram.name || a.name !== tag)
+    return;
+  return { sub, entry };
+}
+export async function pulse(
+  tx: Tx,
+  conversationId: ConversationId,
+  run: LiveState["run"],
+  tag: string,
+) {
+  const no = () => summarize([], tag);
+  if (!run || run.inputs.length !== 1) return no();
+  const b = await bound(tx, conversationId, tag);
+  if (
+    !b ||
+    b.sub.status !== "placed" ||
+    run.inputs[0] !== b.sub.id ||
+    run.first !== b.entry.id
+  )
+    return no();
+  const page = await tx.scanEntries(
+    { conversationId, minEntryId: b.entry.id, order: "descending" },
+    200,
+  );
+  // If the window is full, the one active submission still identifies the
+  // turn. Counts in that case describe only the most recent 200 entries.
+  return summarize([...page.items, b.entry], tag);
+}
+const skip = { kind: "skip", text: "" } as const;
+export async function final(
+  tx: Tx,
+  conversationId: ConversationId,
+  tag: string,
+) {
+  const b = await bound(tx, conversationId, tag);
+  if (!b || b.sub.status !== "done") return skip;
+  const { answer } = b.sub;
+  const entry = await tx.entry(answer);
+  if (
+    !entry ||
+    entry.conversationId !== conversationId ||
+    !AssistantEntry.is(entry)
+  )
+    return skip;
+  const m = entry.model?.[0];
+  if (m?.role !== "assistant" || m.stopReason !== "stop") return skip;
+  const text = m.content
+    .flatMap((p) => (p.type === "text" ? [p.text] : []))
+    .join("");
+  if (!text.trim()) return skip;
+  // Never attribute a shared/steered answer to the original Telegram sender.
+  const query = {
+    conversationId,
+    minEntryId: b.entry.id,
+    order: "descending" as const,
+  };
+  let page = await tx.scanEntries(query, 100);
+  for (;;) {
+    for (const e of page.items) {
+      if (e.id === b.entry.id) return { kind: "reply" as const, text };
+      if (CompactionEntry.is(e)) continue;
+      if (
+        e.id > answer ||
+        ResetEntry.is(e) ||
+        inputAuthor(e) ||
+        e.model?.some((p) => p.role === "user")
+      )
+        return skip;
+    }
+    if (!page.next) return skip;
+    page = await tx.scanEntries(query, 100, page.next);
+  }
+}

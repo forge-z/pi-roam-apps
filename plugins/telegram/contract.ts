@@ -23,11 +23,15 @@ const pulse = obj({
 });
 export type Pulse = Static<typeof pulse>;
 export const Lane = telegram.remote("scheduled-turn", {
-  version: 2,
+  version: 3,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
+    interactive: method(
+      obj({ main: ConversationKey, tag: str({ max: 150 }) }),
+      obj({ kind: oneOf("wait", "skip", "reply"), text: str() }),
+    ),
     progress: method(
       obj({ main: ConversationKey, tag: str({ max: 150 }) }),
       pulse,

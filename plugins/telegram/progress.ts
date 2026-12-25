@@ -1,5 +1,6 @@
 import {
   AssistantEntry,
+  CompactionEntry,
   ResetEntry,
   ToolResultEntry,
 } from "@earendil-works/pi-roam/v1";
@@ -46,6 +47,7 @@ export function summarize(entries: readonly Entry[], tag: string): Pulse {
   const p: Pulse = { ...no, matched: true };
   if (!/^Telegram \d+\/\d+(?: @[^ ]+)?$/.test(tag)) return no;
   for (const entry of entries) {
+    if (CompactionEntry.is(entry)) continue;
     const who = inputAuthor(entry);
     if (who)
       return who.kind === "plugin" &&

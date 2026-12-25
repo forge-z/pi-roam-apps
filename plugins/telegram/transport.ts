@@ -121,7 +121,12 @@ export function transport(
       if (id !== undefined) {
         if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError(0);
         // A missing or unchanged message must never cause another send.
-        await call("editMessageText", { ...payload, message_id: id }, 3000);
+        const edited = await call<{ message_id: number }>(
+          "editMessageText",
+          { ...payload, message_id: id },
+          5000,
+        );
+        if (edited?.message_id !== id) throw new ApiError(0);
         return id;
       }
       const sent = await call<{ message_id: number }>(

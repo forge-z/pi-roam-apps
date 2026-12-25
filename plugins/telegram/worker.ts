@@ -13,7 +13,8 @@ import {
   inputDraft,
   type ConversationKey,
 } from "@earendil-works/pi-roam/v1/harness";
-import { AgentDoc } from "@earendil-works/pi-roam/v1/worker";
+import { summarize } from "./progress.ts";
+import { AgentDoc, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import {
   SessionHarness,
   SessionSettings,
@@ -28,6 +29,29 @@ export default defineFacet((host) => {
       const harness = self.registry(SessionHarness),
         settings = self.registry(SessionSettings);
       return {
+        progress: async ({ main, tag }, ctx) => {
+          const opened = harness.value;
+          const active = () =>
+            !opened?.closing &&
+            settings.value?.known &&
+            !settings.value.ended &&
+            settings.value.main === main;
+          if (!opened || !active()) throw Error("Unavailable");
+          const conv = await opened.durable.conversation(
+            conversationId(main),
+            ctx,
+          );
+          if (!conv) throw Error("Unavailable");
+          return conv.commit(async (tx) => {
+            const live = await tx.doc(LiveDoc, conv.id);
+            if (!live.run) return summarize([], tag);
+            const page = await tx.scanEntries(
+              { conversationId: conv.id, order: "descending" },
+              200,
+            );
+            return summarize(active() ? page.items : [], tag);
+          }, ctx);
+        },
         launch: async (input, ctx) => {
           const opened = await until(harness, (v) => v !== undefined, ctx);
           if (!opened) throw Error("Unavailable");

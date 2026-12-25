@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.18.1 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.19.0 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -23,7 +23,7 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 - This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
 - `DATA_DIR/server/forge-telegram/bots.json` is a **plaintext** array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
 - Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or approval of agent permissions. The owner can activate scheduled AI proposals via dedicated buttons. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam.
-- One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending response expires after 15 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
+- One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending interactive response expires after 60 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
 
 ## Verification
 
@@ -51,7 +51,7 @@ One polling response can combine up to four adjacent authorized texts (512 chara
 
 In a private binding object, optionally add:
 
-- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` (local hours, exclusive end). `"progress":true` adds one silent notice after a minute.
+- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` (local hours, exclusive end). `"progress":false` disables private progress notices.
 - `"media":true` allows JPEG/PNG photos, PDF, TXT, CSV, Markdown, JSON and OGG messages, 5 MiB each. A random local path and caption go to the agent, not a model attachment. Tools on that machine must be able to access the file. No built-in transcription, execution or forwarding to another service. Treat all bytes as untrusted. Up to 20 files per bot under `server/forge-telegram/inbox-BOTID`, private mode, cleaned after an hour while media polling runs. Purge leftovers manually after disabling. The transcript can retain captions, paths and extracted data.
 - `"memory":true` includes mapped IDs in plugin sender metadata for single text messages. With Pi Memory, enable local capture first. Send `Pi Memory: Telegram on` directly in the matching Pi Roam web session. The local server resolves exactly one verified listener for that session and person; a replacement account needs fresh consent. `/memory` only shows instructions. Older explicit numeric pins remain supported. Only the pinned binding can use the automatic hook for local rule preferences and local recall, including manual notes. No automatic project recall, AI review, reactions, batches, files or configuration commands through this hook. Disconnect with `Pi Memory: Telegram off` in Pi Roam. This does not restrict normal agent tools.
 - Instead of `token`, set `"secret":"pi_telegram_main"` and mount the plain token read-only at `/run/secrets/pi_telegram_main`. Only `pi_telegram_` plus letters, digits, underscores and hyphens allowed. This keeps it out of the persistent config, not out of reach of processes with the same file access. No automatic migration. The setup helper still creates inline bindings. A missing secret or invalid config pauses all listeners.
@@ -110,3 +110,11 @@ Use Telegram **Reply** in a private owner session. The main agent receives the r
 Successful scheduled AI reports contain the answer directly. Failure, timeout and skipped-run notices retain the task number. Silent outcomes and confirmed report context are unchanged.
 
 **0.18.1** · While the binding is unverified, the bridge skips reminder claims, scheduled turn starts and Exa alerts.
+
+## Long interactive turns · 0.19
+
+Private owner bindings now receive silent progress by default. Set `"progress":false` to opt out. Mute and quiet hours suppress progress entirely. The bridge samples at most once per 12 seconds. After two minutes and then five minutes since the last update, it reports elapsed time and real tool result counts, not an estimated percentage. Reads and writes count direct successful tool results, not files or successful tasks. The language is Portuguese for Telegram `pt` locales, English otherwise.
+
+For immediate milestones, use short public assistant updates before tool calls, e.g. “Running tests.”, “PR #23 published.” or “Waiting for your confirmation.” The next sample can report the latest recognized stage using a fixed template. This is an agent statement, not independent GitHub verification, a link or permission. Never include sensitive material. No raw drafts, tool arguments, results or reasoning are forwarded. No extra model call. Only the exact active Telegram turn is eligible; if the input cannot be matched in 200 recent entries, progress is withheld. No activity tracking after the final reply. No new Cron, Proactive follow-up or alert on unrelated web activity.
+
+One interactive request still occupies the binding until settlement or timeout (now 60 minutes). This does not extend the 15-minute menu and approval windows, change scheduled run tracking or stop the agent at timeout. Automatic progress messages do not replace the final answer or `/file`.

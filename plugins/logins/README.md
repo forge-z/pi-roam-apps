@@ -19,3 +19,5 @@ With Pi Browser 0.4.3, the owner can separately authorize one login per HTTPS or
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
 
 **0.5.1** · Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.
+
+**0.5.2** · Refreshing the login list or changing an entry retries cleanup of credentials. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.

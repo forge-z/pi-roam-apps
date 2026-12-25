@@ -13,13 +13,11 @@ import {
   callerKeyOf,
   NO_THING,
   ShareList,
+  withAbortSignal,
   until,
 } from "@earendil-works/pi-roam/v1";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
-import {
-  SessionControl,
-  AgentKind,
-} from "@earendil-works/pi-roam/v1/sessions";
+import { SessionControl, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { telegram } from "./plugin.ts";
 import type { BridgeConfig, Pi } from "./bridge.ts";
 
@@ -88,6 +86,23 @@ export function adapter(
         ).launch({ main, id, tag, text }, root);
         if (lane === main) throw Error("Invalid lane");
         return lane;
+      }),
+    progress: ({ conversation, tag }) =>
+      access(async (root, main) => {
+        if (main !== conversation) return;
+        await privateSession(root);
+        const remote = await root.get(Lane, { session });
+        const timeout = AbortSignal.timeout(2500);
+        const result = await remote.progress(
+          { main, tag },
+          withAbortSignal(
+            root.abortSignal
+              ? AbortSignal.any([root.abortSignal, timeout])
+              : timeout,
+            root,
+          ),
+        );
+        return result.matched ? result : undefined;
       }),
     privateMain: () =>
       access(async (root, main) => {

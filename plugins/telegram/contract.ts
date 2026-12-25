@@ -1,4 +1,8 @@
 import {
+  bool,
+  int,
+  oneOf,
+  type Static,
   obj,
   str,
   method,
@@ -7,12 +11,27 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { telegram } from "./plugin.ts";
+const pulse = obj({
+  matched: bool(),
+  tools: int({ min: 0, max: 200 }),
+  errors: int({ min: 0, max: 200 }),
+  reads: int({ min: 0, max: 200 }),
+  changes: int({ min: 0, max: 200 }),
+  pr: int({ min: 0, max: 9999999 }),
+  stage: oneOf("none", "pr", "tests", "review"),
+  event: int({ min: 0 }),
+});
+export type Pulse = Static<typeof pulse>;
 export const Lane = telegram.remote("scheduled-turn", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
+    progress: method(
+      obj({ main: ConversationKey, tag: str({ max: 150 }) }),
+      pulse,
+    ),
     launch: method(
       obj({
         main: ConversationKey,

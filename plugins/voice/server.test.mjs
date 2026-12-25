@@ -13,6 +13,7 @@ import {
   owner,
   person,
 } from "@earendil-works/pi-roam/v1/testing";
+import { Index } from "./server.ts";
 import { Review } from "./contract.ts";
 test(
   "isolated owner, Vault, manual review, one main-agent reply and disconnect",
@@ -78,6 +79,44 @@ test(
     };
     await act("connect", { key: "synthetic-example" });
     assert.deepEqual(s.models, ["synthetic", "gpt-live-1.2"]);
+    const scope = { person: admin.person, provider: "OpenAI" };
+    await server.host.root(async (root) => {
+      const index = await root.get(Index, {});
+      const live = await index.read(scope, root);
+      assert.ok(live.handle);
+      // An interrupted publication and a contradictory row for a live key.
+      for (const handle of ["abandoned", live.handle])
+        await index.stage({ person: admin.person, handle }, root);
+      assert.deepEqual(await index.pending({ person: admin.person }, root), [
+        "abandoned",
+      ]);
+      assert.equal(
+        await index.write(
+          {
+            ...scope,
+            expected: s.revision,
+            revision: "late",
+            handle: "abandoned",
+            models: [],
+          },
+          root,
+        ),
+        "stale",
+      );
+    }, ctx);
+    const races = await Promise.all(
+      [1, 2].map(() =>
+        call({
+          action: "connect",
+          revision: s.revision,
+          key: "synthetic-example",
+        }),
+      ),
+    );
+    assert.equal(races.filter((r) => !r.message).length, 1);
+    s = await call({ action: "get" });
+    assert.equal(s.revision, races.find((r) => !r.message).revision);
+    await act("refresh");
     assert.ok((await call({ action: "remove", revision: "" })).message);
     assert.match(
       (

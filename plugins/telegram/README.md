@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.19.1 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.19.2 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -113,10 +113,10 @@ Successful scheduled AI reports contain the answer directly. Failure, timeout an
 
 ## Long interactive turns · 0.19
 
-Private owner bindings now receive silent progress by default. Set `"progress":false` to opt out. Mute and quiet hours suppress progress entirely. The bridge samples at most once per 12 seconds. After two minutes and then five minutes since the last update, it reports elapsed time and real tool result counts, not an estimated percentage. Reads and writes count direct successful tool results, not files or successful tasks. The language is Portuguese for Telegram `pt` locales, English otherwise.
+Private owner bindings now receive silent progress by default. Set `"progress":false` to opt out. Mute and quiet hours suppress progress entirely. The bridge samples at most once per 12 seconds. Starting at one minute and then each elapsed minute of a matched active turn, it reports elapsed time and real tool result counts, not an estimated percentage. Reads and writes count direct successful tool results, not files or successful tasks. The language is Portuguese for Telegram `pt` locales, English otherwise.
 
 For immediate milestones, use short public assistant updates before tool calls, e.g. “Running tests.”, “PR #23 published.” or “Waiting for your confirmation.” The next sample can report the latest recognized stage using a fixed template. This is an agent statement, not independent GitHub verification, a link or permission. Never include sensitive material. No raw drafts, tool arguments, results or reasoning are forwarded. No extra model call. Only the exact active Telegram turn is eligible; if the input cannot be matched in 200 recent entries, progress is withheld. No activity tracking after the final reply. No new Cron, Proactive follow-up or alert on unrelated web activity.
 
 One interactive request still occupies the binding until settlement or timeout (now 60 minutes). This does not extend the 15-minute menu and approval windows, change scheduled run tracking or stop the agent at timeout. Automatic progress messages do not replace the final answer or `/file`.
 
-**0.19.1** · Routine progress and test updates edit one silent message per turn. The bot tries to delete it when the turn ends, times out or is superseded. PR and confirmation notices, errors and final replies remain. Cleanup is best effort: a lost Telegram receipt, crash or failed deletion can leave a message behind. No search or retroactive deletion. An ambiguous send or failed edit never creates a replacement.
+**0.19.2** · Routine progress and test updates edit one silent message per turn. Milestones do not reset the clock. Edits do not send new notifications. Missed minutes are not replayed. The bot tries to delete it when the turn ends, times out or is superseded. PR and confirmation notices, errors and final replies remain. Cleanup is best effort: a lost Telegram receipt, crash or failed deletion can leave a message behind. No search or retroactive deletion. An ambiguous send or failed edit never creates a replacement.

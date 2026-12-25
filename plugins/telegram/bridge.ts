@@ -6,7 +6,7 @@ import { decide } from "./approvals.ts";
 import { ask, agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
 import { quiet, type Options } from "./options.ts";
-import { select, type Media } from "./media.ts";
+import { isZip, select, type Media } from "./media.ts";
 import { receive, settle, type Binding } from "./routing.ts";
 import { feedback, type Reaction, type Targets } from "./feedback.ts";
 export type BridgeConfig = Options & {
@@ -18,6 +18,7 @@ export type BridgeConfig = Options & {
 };
 export type Request = {
   task?: true;
+  zip?: true;
   lane?: string;
   conversation: string;
   id: string;
@@ -195,18 +196,21 @@ export async function step(
     return;
   }
   const media = !!(m.photo || m.voice || m.document);
+  const zip = isZip(m);
   if (media) {
-    if (!cfg.media || !api.attachment || !select(m)) {
+    if (!api.attachment || !select(m, cfg)) {
       await done("unsupported");
       await api.send(
-        !cfg.media
-          ? "Attachments are disabled."
-          : (m.document?.file_size ??
-                m.voice?.file_size ??
-                m.photo?.at(-1)?.file_size ??
-                0) > 5242880
-            ? "File exceeds 5 MiB."
-            : "Unsupported attachment or missing file information.",
+        zip && !cfg.zip
+          ? "ZIP reception is disabled for this bot."
+          : !zip && !cfg.media
+            ? "Attachments are disabled."
+            : (m.document?.file_size ??
+                  m.voice?.file_size ??
+                  m.photo?.at(-1)?.file_size ??
+                  0) > 5242880
+              ? "File exceeds 5 MiB."
+              : "Unsupported attachment or missing file information.",
         true,
       );
       return;
@@ -348,14 +352,24 @@ export async function step(
   };
   const state = receive(bind, {}, turn);
   if (!state.latest) return done();
-  const request = { conversation, tag, started, id: `telegram:${bot}:${n}` };
+  const request: Request = {
+    conversation,
+    tag,
+    started,
+    id: `telegram:${bot}:${n}`,
+    ...(zip ? { zip: true } : {}),
+  };
   // SessionControl deduplicates retries by plugin, conversation and requestId.
   indicate(true);
   if (!pending.sent) {
     if (media) {
       if ((await pi.main()) !== conversation) return done();
       try {
+        if (zip && (await pi.privateMain?.()) !== conversation)
+          throw Error("Private main required");
         input = await api.attachment!(m);
+        if (zip && (await pi.privateMain?.()) !== conversation)
+          throw Error("Private main changed");
       } catch {
         await done("attachment-failed");
         await api.send("Could not receive attachment. Please try again.", true);

@@ -2,6 +2,7 @@ import type { BridgeConfig } from "./bridge.ts";
 export type Options = {
   menu?: "essential" | "complete";
   media?: boolean;
+  zip?: boolean;
   progress?: boolean;
   receipts?: boolean;
   quiet?: { start: number; end: number; zone: string };
@@ -10,7 +11,7 @@ export type Options = {
 export function checkOptions(c: Options) {
   if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
     throw Error("Invalid menu");
-  for (const flag of [c.media, c.progress, c.memory, c.receipts])
+  for (const flag of [c.media, c.zip, c.progress, c.memory, c.receipts])
     if (flag !== undefined && typeof flag !== "boolean")
       throw Error("Invalid option");
   if (c.quiet !== undefined) {

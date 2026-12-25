@@ -128,7 +128,7 @@ async function listen(
   try {
     while (!signal.aborted) {
       try {
-        if (cfg.media && Date.now() - cleaned > 60000) {
+        if ((cfg.media || cfg.zip) && Date.now() - cleaned > 60000) {
           await cleanup(inbox);
           cleaned = Date.now();
         }

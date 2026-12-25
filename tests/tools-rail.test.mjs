@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 // Separate facet bundles have no shared module state. Only stub the host's
 // session context and icons; render the actual disclosure and Elanor button.
-const names = ["browser", "exa", "office", "proactive", "voice", "goals"];
+const names = ["browser", "exa", "office", "proactive", "voice", "goals", "fallback"];
 const fixture =
   "data:text/javascript," +
   encodeURIComponent(`
@@ -96,7 +96,7 @@ test("expanded order, independent bundles, disabled plugins and no unrelated row
     else delete globalThis.localStorage;
     setKind("session");
   });
-  for (let mask = 0; mask < 64; mask++) {
+  for (let mask = 0; mask < 2 ** entries.length; mask++) {
     const members = entries.filter((_, i) => mask & (1 << i)),
       html = render(members);
     assert.equal(

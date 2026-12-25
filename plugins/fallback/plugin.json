@@ -1,0 +1,7 @@
+{
+  "name": "forge.fallback",
+  "title": "Pi Fallback",
+  "version": "0.1.0",
+  "description": "Owner-reviewed, answer-only recovery after a model usage limit.",
+  "requires": ["pi.coding", "pi.transcript", "pi.harness"]
+}

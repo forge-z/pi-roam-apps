@@ -1,3 +1,4 @@
+import { routerWorker } from "./router-worker.ts";
 import { createHash } from "node:crypto";
 import {
   allow,
@@ -24,7 +25,6 @@ import {
   type HookApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
-  HarnessPlugins,
   SessionHarness,
   SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -93,7 +93,7 @@ const guard = defineExtension({
 });
 const none: Signal = { status: "unavailable", source: "", revision: "" };
 export default defineFacet((host, part) => {
-  part.contribute(HarnessPlugins, [guard]);
+  routerWorker(host, part, guard);
   host.serve(
     Gate,
     (_, __, ___, self) => {

@@ -1,7 +1,7 @@
 {
   "name": "forge.fallback",
   "title": "Pi Fallback",
-  "version": "0.1.0",
-  "description": "Owner-reviewed, answer-only recovery after a model usage limit.",
-  "requires": ["pi.coding", "pi.transcript", "pi.harness"]
+  "version": "0.2.0",
+  "description": "Optional automatic model routing for private chat usage limits and manual answer recovery.",
+  "requires": ["pi.coding", "pi.transcript", "pi.harness", "pi.providers"]
 }

@@ -93,7 +93,10 @@ export class BrowserHost {
 	open(session: string): Promise<SessionBrowser> {
 		return this.#inTurn(async () => {
 			const held = this.#sessions.get(session);
-			if (held !== undefined) return held;
+			if (held !== undefined) {
+				held.usedAt = Date.now();
+				return held;
+			}
 			if (this.#stopped) throw new Refused("the browser is restarting; try again");
 			if (this.#sessions.size >= MAX_SESSIONS && !(await this.#makeRoom()))
 				throw new Refused(`${MAX_SESSIONS} sessions have a browser open already; close one there first`);
@@ -112,10 +115,13 @@ export class BrowserHost {
 	}
 
 	/** A new tab in the session's browser, shown. */
-	async tab(session: string): Promise<{ browser: SessionBrowser; tab: Tab }> {
+	async tab(session: string, current = () => true): Promise<{ browser: SessionBrowser; tab: Tab }> {
 		const browser = await this.open(session);
-		browser.usedAt = Date.now();
-		return { browser, tab: await browser.open() };
+		const check = () => {
+			if (!current() || this.find(session) !== browser || browser.filling) throw new Refused("pane unavailable");
+		};
+		check();
+		return { browser, tab: await browser.open(check) };
 	}
 
 	close(session: string): Promise<void> {
@@ -128,11 +134,10 @@ export class BrowserHost {
 		watchers.add(watcher);
 		this.#sessions.get(session)?.watchersChanged();
 		return () => {
-			watchers.delete(watcher);
+			if (!watchers.delete(watcher)) return;
 			const browser = this.#sessions.get(session);
 			if (browser !== undefined) {
 				browser.usedAt = Date.now();
-				browser.watch();
 				browser.watchersChanged();
 			} else if (watchers.size === 0) this.#watchers.delete(session);
 		};
@@ -219,8 +224,14 @@ export class BrowserHost {
 		this.#sessions.clear();
 		for (const [session, browser] of sessions) {
 			browser.end();
-			for (const watcher of this.#watchersOf(session)) watcher.state(this.state(session, true));
+			this.#notifyClosed(session, true);
 		}
+	}
+
+	#notifyClosed(session: string, idle: boolean): void {
+		const watchers = this.#watchers.get(session);
+		if (!watchers?.size) this.#watchers.delete(session);
+		else for (const watcher of watchers) watcher.state(this.state(session, idle));
 	}
 
 	async #close(session: string, idle: boolean): Promise<void> {
@@ -228,7 +239,7 @@ export class BrowserHost {
 		if (browser === undefined) return;
 		this.#sessions.delete(session);
 		browser.end();
-		for (const watcher of this.#watchersOf(session)) watcher.state(this.state(session, idle));
+		this.#notifyClosed(session, idle);
 		if (this.#sessions.size === 0) return this.#stop();
 		await this.#running?.chrome.pipe
 			.send("Target.disposeBrowserContext", { browserContextId: browser.context })
@@ -239,18 +250,27 @@ export class BrowserHost {
 	async #sweep(): Promise<void> {
 		const before = Date.now() - (this.#options.idleMs ?? IDLE_MS);
 		for (const [session, browser] of this.#sessions)
-			if (browser.usedAt < before && !this.#watched(session))
-				await this.#inTurn(() => this.#close(session, true)).catch(() => {});
+			if (this.#idle(session, browser, before))
+				await this.#inTurn(async () => {
+					// A pane, operation or replacement context may have arrived in the queue.
+					if (this.find(session) === browser && this.#idle(session, browser, before))
+						await this.#close(session, true);
+				}).catch(() => {});
 	}
 
-	#watched(session: string): boolean {
-		return [...this.#watchersOf(session)].some(({ visible }) => visible);
+	#idle(session: string, browser: SessionBrowser, before: number): boolean {
+		return (
+			browser.usedAt < before &&
+			!browser.filling &&
+			!this.busy(session) &&
+			![...this.#watchersOf(session)].some(({ visible }) => visible)
+		);
 	}
 
 	/** Closes the browser used longest ago, if one is neither watched nor used in the last minutes. */
 	async #makeRoom(): Promise<boolean> {
 		const [oldest] = [...this.#sessions]
-			.filter(([session, { usedAt }]) => !this.#watched(session) && usedAt < Date.now() - 2 * 60_000)
+			.filter(([session, browser]) => this.#idle(session, browser, Date.now() - 2 * 60_000))
 			.sort(([, a], [, b]) => a.usedAt - b.usedAt);
 		if (oldest === undefined) return false;
 		await this.#close(oldest[0], true);
@@ -265,7 +285,7 @@ export class BrowserHost {
 		}
 		switch (method) {
 			case "Target.attachedToTarget":
-				this.#in(params.targetInfo)?.attached(params.sessionId, params.targetInfo.targetId);
+				this.#in(params.targetInfo)?.attached(params.sessionId, params.targetInfo.targetId, !!params.targetInfo.openerId);
 				return;
 			case "Target.targetInfoChanged":
 				for (const tab of this.#in(params.targetInfo)?.tabs.values() ?? [])
@@ -280,7 +300,9 @@ export class BrowserHost {
 						[...browser.tabs.values()].some(({ target }) => target === params.targetId) &&
 						!browser.detached(params.targetId)
 					)
-						void this.close(session);
+						void this.#inTurn(async () => {
+							if (this.find(session) === browser && !browser.hasPages) await this.#close(session, false);
+						});
 				return;
 		}
 	}

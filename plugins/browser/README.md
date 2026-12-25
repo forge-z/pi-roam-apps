@@ -41,3 +41,5 @@ On narrow screens choose **Phone**, **Tablet** or **Desktop** to change the shar
 With the optional Logins connection and manual control on a matching HTTPS page, **Refresh logins** requests fresh choices without reloading the page. Short-lived fill and grant choices expire in the panel after about 40 seconds. Refresh never fills, submits, renews a grant or retries a login. Verify the site and form before confirming a separate action. Changing tabs clears an unfinished address draft.
 
 **0.5.1** · If the requested element is not visible, a screenshot fails instead of capturing the whole page. A change of manual control invalidates pending captures.
+
+**0.5.2** · Closing the pane during a protected handback keeps manual control. The chat notice has up to 30 seconds for access checks and delivery. If delivery is uncertain, check the chat first: Browser does not resend it. Concurrent tabs are matched by target ID, and idle cleanup rechecks activity and viewers before closing.

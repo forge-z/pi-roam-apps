@@ -167,15 +167,17 @@ async function attach(
 	} catch {
 		return socket.close(CLOSE_FORBIDDEN, "forbidden");
 	}
-	const followed = await followAccess(session as SessionId, ctx);
+	if (socket.readyState !== socket.OPEN) return;
+	const followed = await followAccess(session as SessionId, ctx).catch(() => undefined);
+	if (!followed) return socket.close(CLOSE_FORBIDDEN, "forbidden");
 	if (followed.access === "none" || socket.readyState !== socket.OPEN) {
 		followed.stop();
 		return socket.close(CLOSE_FORBIDDEN, "forbidden");
 	}
+	socket.once("close", () => followed.stop());
 	followed.onChange((now) =>
 		now === "none" ? socket.close(CLOSE_FORBIDDEN, "forbidden") : socket.close(CLOSE_ACCESS, "access"),
 	);
-	socket.once("close", () => followed.stop());
 	const principal = ctx.principal as PiRoamPrincipal;
 	new Pane(socket, browser, session, followed.access === "use", (current) =>
 		notifyHandback(host, session as SessionId, principal, ctx, current),

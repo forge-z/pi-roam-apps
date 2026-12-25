@@ -72,19 +72,28 @@ export async function followAccess(session: SessionId, ctx: Ctx): Promise<Follow
 	const accessIn = (rows: readonly { readonly machine: MachineId; readonly access: MachineAccess }[]) =>
 		rows.find(({ machine }) => machine === device)?.access ?? "none";
 	const access = accessIn(watch.value.rows);
+	let stopped = false;
 	return {
 		access,
 		onChange: (changed) => {
+			let notified = false;
+			const notify = (now: MachineAccess | "unknown") => {
+				if (stopped || notified || now === access) return;
+				notified = true;
+				changed(now);
+			};
 			watch.start(async (call) => {
 				// A failed read keeps the last value, which can't tell an access that was taken away.
 				const now = call.kind === "failed" ? "unknown" : accessIn(call.value.rows);
-				if (now !== access) changed(now);
+				notify(now);
 			});
 			void watch.closed.then((ended) => {
-				if (ended.kind !== "stopped") changed("unknown");
+				if (ended.kind !== "stopped") notify("unknown");
 			});
 		},
 		stop: () => {
+			if (stopped) return;
+			stopped = true;
 			void watch.stop();
 			machines.release();
 		},

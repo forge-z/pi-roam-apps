@@ -41,3 +41,5 @@ Em telas estreitas, escolha **Phone**, **Tablet** ou **Desktop** para mudar o ta
 Com a conexão opcional ao Logins e controle manual em página HTTPS correspondente, **Refresh logins** consulta novamente as opções sem recarregar o site. As opções temporárias de preenchimento e autorização expiram no painel em cerca de 40 segundos. Atualizar não preenche, não envia o formulário, não renova a autorização nem repete o login. Confira o site e o formulário antes de confirmar cada ação. Trocar de aba limpa o endereço ainda não enviado.
 
 **0.5.1** · Se o elemento solicitado não estiver visível, a captura falha em vez de incluir a página inteira. A troca de controle manual invalida capturas pendentes.
+
+**0.5.2** · Fechar o painel durante a verificação de uma aba protegida mantém o controle manual. O aviso no chat tem até 30 segundos para verificar o acesso e ser enviado. Na dúvida, confira o chat: o Browser não reenvia o aviso. Abas abertas ao mesmo tempo são identificadas pelo ID do destino. Antes de fechar por inatividade, o Browser confere de novo se há uso ou alguém assistindo.

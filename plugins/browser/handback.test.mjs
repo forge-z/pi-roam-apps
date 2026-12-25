@@ -59,7 +59,7 @@ import { testServer, testModelProvider, ids, TEST_MODEL_PROVIDER, owner } from "
 import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { notifyHandback } from "./handback.ts";
-test("private session receives a plugin input, never a person message", { timeout: 45000 }, async (t) => {
+test("private session receives a plugin input, never a person message", { timeout: 120_000 }, async (t) => {
 	const server = await testServer(
 		{ plugins: [fileURLToPath(new URL("./", import.meta.url)), TEST_MODEL_PROVIDER] },
 		ctx,
@@ -88,10 +88,12 @@ test("private session receives a plugin input, never a person message", { timeou
 	const answer = () =>
 		server.host.root(async (root) => (await root.get(SessionControl, { session })).answer({ entries: 20 }, root), ctx);
 	let result;
-	for (let i = 0; i < 100; i++) {
+	// The isolated worker may cold-start well after delivery on a loaded machine.
+	const deadline = performance.now() + 45_000;
+	while (performance.now() < deadline) {
 		result = (await answer()).answers.at(-1);
 		if (result?.text === "Control received.") break;
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await new Promise((resolve) => setTimeout(resolve, 200));
 	}
 	assert.equal(result?.text, "Control received.");
 	assert.equal(result.author.kind, "plugin");
@@ -120,4 +122,75 @@ test("a pending attachment is discarded even if another pane already returned co
 	await shot();
 	assert.equal(picks.length, 1);
 	assert.equal(browser.pictureOf(picks[0].pick), "synthetic");
+});
+
+test("closing a pane during protected handback leaves control with the person", async (t) => {
+	const check = Promise.withResolvers();
+	let notices = 0;
+	const { browser, socket, send } = fixture(t, true, async () => notices++);
+	await send(true);
+	const tab = { prepareHandback: () => check.promise };
+	browser.show(tab);
+	browser.protectedTabs.add(tab);
+	await send(false);
+	assert.ok(browser.filling);
+	socket.emit("close");
+	check.resolve(true);
+	await tick();
+	assert.ok(browser.taken && !browser.filling && browser.protectedTabs.has(tab));
+	assert.equal(notices, 0);
+});
+
+test("a queued release cannot undo another pane's new takeover", async (t) => {
+	const { browser, socket, send } = fixture(t);
+	await send(true);
+	socket.emit("message", Buffer.from(JSON.stringify({ type: "control", take: false })), false);
+	browser.control(false);
+	browser.control(true);
+	await tick();
+	assert.ok(browser.taken);
+});
+
+test("slow preflight, cancellation and ambiguous delivery: check again, never replay", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	t.mock.method(AbortSignal, "timeout", (ms) => {
+		const controller = new AbortController();
+		setTimeout(() => controller.abort(), ms);
+		return controller.signal;
+	});
+	let elapsed = 12_000, attempts = 0, current = true, cancel = false;
+	let ticks = ["send"];
+	const principal = { kind: "person" };
+	const host = {
+		root: async (fn, bounded, options) => {
+			if (options) {
+				assert.equal(options.principal, principal);
+				t.mock.timers.tick(elapsed);
+				if (cancel) current = false;
+				return { ticks };
+			}
+			const send = async (input) => {
+				attempts++;
+				assert.equal(input.whenBusy, "followUp");
+				assert.equal(input.text, "Browser control returned.");
+				if (attempts > 1) throw Error("lost acknowledgement");
+			};
+			return fn({ get: async () => ({ send }) });
+		},
+	};
+	const run = () => notifyHandback(host, "fixture", principal, ctx, () => current);
+	await run();
+	assert.equal(attempts, 1);
+	await assert.rejects(run(), /lost acknowledgement/);
+	assert.equal(attempts, 2);
+	cancel = true;
+	await run();
+	cancel = false;
+	current = true;
+	ticks = ["read"];
+	await assert.rejects(run(), /permission/);
+	ticks = ["send"];
+	elapsed = 31_000;
+	await assert.rejects(run(), /abort/i);
+	assert.equal(attempts, 2);
 });

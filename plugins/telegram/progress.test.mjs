@@ -140,20 +140,20 @@ function setup(config = {}, muted = false) {
       ),
   };
 }
-test("two minutes, five minute cadence, single milestone across reopen, then normal delivery beyond fifteen minutes", async () => {
+test("one minute cadence, single milestone across reopen, then normal delivery beyond fifteen minutes", async () => {
   const h = setup();
   let turn = await h.start();
-  h.advance(minute);
+  h.advance(48000);
   await turn.poll();
   assert.equal(h.sent.length, 0);
-  h.advance(minute);
+  h.advance(12000);
   await turn.poll();
-  assert.match(h.sent[0][0], /2 min.*ferramentas: 1.*Erros: 1/);
+  assert.match(h.sent[0][0], /1 min.*ferramentas: 1.*Erros: 1/);
   assert.equal(h.sent[0][1], true);
-  h.advance(4 * minute);
+  h.advance(48000);
   await turn.poll();
   assert.equal(h.sent.length, 1);
-  h.advance(minute);
+  h.advance(12000);
   await turn.poll();
   assert.equal(h.sent.length, 2);
   assert.equal(h.sent[1][2], 81);
@@ -163,11 +163,11 @@ test("two minutes, five minute cadence, single milestone across reopen, then nor
   assert.match(h.sent[2][0], /PR/);
   assert.doesNotMatch(JSON.stringify(h.read()), /sample|publicado|Final/);
   turn = await h.start();
-  h.advance(minute);
+  h.advance(12000);
   await turn.poll();
   assert.equal(h.sent.length, 3);
   assert.equal(h.dispatches(), 1);
-  h.advance(10 * minute);
+  h.advance(15 * minute);
   h.finish();
   assert.equal(await turn.poll(), true);
   assert.deepEqual(h.removed, [81]);
@@ -318,4 +318,32 @@ test("a failed final delivery still clears only the temporary status", async () 
   await assert.rejects(t.poll(), /delivery failed/);
   assert.deepEqual(h.removed, [81]);
   assert.equal(h.read().delivery, "send-failed");
+});
+test("every minute uses one temporary message; milestones, recovery and missed polls do not shift the clock", async () => {
+  const h = setup();
+  let turn = await h.start();
+  for (let tick = 1; tick <= 20; tick++) {
+    h.advance(12000);
+    if (tick === 9) h.stage("PR #23 publicado.");
+    if (tick === 12) turn = await h.start();
+    await turn.poll();
+  }
+  assert.deepEqual(
+    h.sent.map(([s]) => s.match(/^🔄 (\d+) min/)?.[1] ?? "PR"),
+    ["1", "PR", "2", "3", "4"],
+  );
+  assert.deepEqual(
+    h.sent.map(([, , id]) => id),
+    [undefined, undefined, 81, 81, 81],
+  );
+  h.advance(4 * minute + 2500);
+  await turn.poll();
+  assert.equal(h.sent.length, 6);
+  assert.match(h.sent.at(-1)[0], /8 min/);
+  h.advance(12000);
+  await turn.poll();
+  assert.equal(h.sent.length, 6);
+  h.finish();
+  await turn.poll();
+  assert.deepEqual(h.removed, [81]);
 });

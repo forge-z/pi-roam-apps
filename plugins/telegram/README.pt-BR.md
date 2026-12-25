@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.19.1
+# Pi Telegram 0.19.2
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -109,10 +109,10 @@ Relatórios de Crons com IA chegam diretamente com a resposta. Avisos de falha, 
 
 ## Conversas demoradas · 0.19
 
-Por padrão, o dono recebe avisos silenciosos de progresso na sessão privada. Use `"progress":false` para desativar. O modo mudo e os horários de silêncio suspendem os avisos. A verificação ocorre no máximo uma vez a cada 12 segundos. Após dois minutos e depois de cinco minutos desde o último aviso, o bot informa o tempo e a contagem real de retornos de ferramentas, sem estimar porcentagens. Leituras e gravações contam chamadas diretas bem-sucedidas, não arquivos ou tarefas concluídas. O idioma é português para a configuração `pt` do Telegram e inglês nos demais casos.
+Por padrão, o dono recebe avisos silenciosos de progresso na sessão privada. Use `"progress":false` para desativar. O modo mudo e os horários de silêncio suspendem os avisos. A verificação ocorre no máximo uma vez a cada 12 segundos. A partir do primeiro minuto e a cada minuto do turno ativo confirmado, o bot informa o tempo e a contagem real de retornos de ferramentas, sem estimar porcentagens. Leituras e gravações contam chamadas diretas bem-sucedidas, não arquivos ou tarefas concluídas. O idioma é português para a configuração `pt` do Telegram e inglês nos demais casos.
 
 Para avisar sobre marcos, o agente pode escrever antes de chamar ferramentas: “Executando testes.”, “PR #23 publicado.” ou “Aguardando sua confirmação.” A próxima verificação pode anunciar a etapa reconhecida mais recente com texto fixo. É uma informação do agente, não uma confirmação independente do GitHub, um link ou uma autorização. Não inclua informações sensíveis. Não são enviados rascunhos livres, argumentos, resultados ou raciocínio. Não há chamada extra de IA. Sem correspondência exata com a entrada do Telegram nas 200 entradas recentes, não há aviso. A resposta final encerra o acompanhamento. Nenhum Cron, acompanhamento no Proactive ou alerta de atividade web é criado.
 
 Uma solicitação interativa continua ocupando o vínculo até terminar ou esgotar o prazo (agora 60 minutos). Isso não amplia os 15 minutos de menus e aprovações, não muda o acompanhamento de Crons nem interrompe o agente ao expirar. Os avisos não substituem a resposta final nem o `/file`.
 
-**0.19.1** · O andamento e a execução de testes atualizam uma única mensagem silenciosa por turno. O bot tenta apagá-la quando o turno termina, expira ou é substituído. Avisos de PR, pedidos de confirmação, erros e respostas finais permanecem. Se faltar a confirmação do Telegram, ocorrer uma queda ou a exclusão falhar, o aviso pode ficar no histórico. Não há busca nem exclusão retroativa. Envio incerto ou edição recusada não gera outra mensagem.
+**0.19.2** · O andamento e a execução de testes atualizam uma única mensagem silenciosa por turno. Marcos não reiniciam o relógio. Edições não geram novas notificações. Minutos perdidos não são reenviados. O bot tenta apagá-la quando o turno termina, expira ou é substituído. Avisos de PR, pedidos de confirmação, erros e respostas finais permanecem. Se faltar a confirmação do Telegram, ocorrer uma queda ou a exclusão falhar, o aviso pode ficar no histórico. Não há busca nem exclusão retroativa. Envio incerto ou edição recusada não gera outra mensagem.

@@ -414,7 +414,10 @@ export async function step(
           const p = await pi.progress(request).catch(() => undefined);
           const previous = pending!.progressAt;
           const fresh = !!p?.event && p.event > (pending!.milestone ?? 0);
-          const due = at - (previous ?? started) >= (previous ? 5 : 2) * minute;
+          // Anchor updates to the turn, not to incidental milestones or poll latency.
+          // After a gap show only the current minute, never replay missed ticks.
+          const tick = started + Math.floor((at - started) / minute) * minute;
+          const due = tick > (previous ?? started);
           if (
             p?.matched &&
             (fresh || due) &&
@@ -429,7 +432,7 @@ export async function step(
               ...pending!,
               progressId,
               sent: true,
-              progressAt: at,
+              progressAt: fresh ? previous : tick,
               milestone: p.event || pending!.milestone,
             };
             await save({ ...current, pending });

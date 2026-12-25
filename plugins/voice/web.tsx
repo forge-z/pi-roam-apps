@@ -1,11 +1,11 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
+import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   plugin,
-  DescriptionIcon,
   useAction,
   useHeld,
   usePageView,
@@ -23,6 +23,23 @@ import {
 import { voice } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
+function MicIcon() {
+  return (
+    <svg
+      width="1em"
+      height="1em"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="2" width="6" height="13" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
+    </svg>
+  );
+}
 const pane = plugin("forge.voice").sidePart<string | undefined>("pane");
 const labels = voice.messages({
   en: { title: "Voice", open: "Open Voice" },
@@ -30,7 +47,7 @@ const labels = voice.messages({
 const show = {
   id: voice.id("open"),
   title: labels.message("open"),
-  icon: DescriptionIcon,
+  icon: MicIcon,
 };
 export default defineFacet((_, self) => {
   self.contribute(Translations, labels.translations);
@@ -38,7 +55,7 @@ export default defineFacet((_, self) => {
     sidePart({
       token: pane,
       title: labels.message("title"),
-      icon: DescriptionIcon,
+      icon: MicIcon,
       component: View,
       commands: Commands,
       route: {
@@ -49,12 +66,7 @@ export default defineFacet((_, self) => {
     }),
   ]);
   self.contribute(CodingRailSections, [
-    {
-      slot: "header",
-      part: voice.id("shortcut"),
-      order: 6,
-      component: Shortcut,
-    },
+    tool(voice.id("shortcut"), 7, Shortcut),
   ]);
   command(self, show);
 });
@@ -75,7 +87,7 @@ function Shortcut() {
   return (
     <Button
       hierarchy="tertiary"
-      iconStart={<DescriptionIcon />}
+      iconStart={<MicIcon />}
       onClick={() =>
         links.open(place, {
           kind: "app",

@@ -16,4 +16,6 @@ Browser 0.5: with synthetic data, check Phone/Tablet/Desktop, zoom, local pannin
 
 0.5.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. If the requested element is not visible, a screenshot fails instead of capturing the whole page. A change of manual control invalidates pending captures.
 
-0.5.2 verification: run the isolated integrations serially. Check that closing the pane during protected handback keeps manual control. Allow up to 30 seconds for the notice, including access checks. If delivery is uncertain, inspect the chat rather than repeating the action. Verify concurrent tabs and popups, watcher cleanup and idle revalidation with the synthetic tests.
+0.5.3 verification: run the isolated integrations serially. Check that closing the pane during protected handback keeps manual control. Allow up to 30 seconds for the notice, including access checks. If delivery is uncertain, inspect the chat rather than repeating the action. Verify concurrent tabs and popups, watcher cleanup and idle revalidation with the synthetic tests.
+
+Verify the 0.5.3 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.

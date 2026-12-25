@@ -2,11 +2,11 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.3
+[English](README.md) · Português · 0.3.4
 
 ## Conectar
 
-1. Peça ao agente para criar um único painel Exa na sessão. Clique em **Exa** abaixo de **Search** na barra lateral do Coding (no celular, no menu lateral). O painel local tem prioridade. Sem ele, o proprietário pode abrir o painel padrão configurado na sessão de origem a partir de qualquer chat privado exclusivo dele. Reabra a sessão após mudanças na configuração.
+1. Peça ao agente para criar um único painel Exa na sessão. Abra **Tools** se aparecer e clique em **Exa** na barra lateral do Coding (no celular, no menu lateral). O painel local tem prioridade. Sem ele, o proprietário pode abrir o painel padrão configurado na sessão de origem a partir de qualquer chat privado exclusivo dele. Reabra a sessão após mudanças na configuração.
 2. Crie uma [chave dedicada da Exa](https://dashboard.exa.ai/api-keys) com limites. Insira-a apenas no campo de senha do painel em uma conexão segura. **Nunca envie a chave pelo chat, Telegram, JSON, instruções ou repositório.** Não use chave administrativa. **Save key** salva no cofre; faça uma busca pequena para validar. A consulta pode consumir créditos.
 3. Com um único painel utilizável conectado, as instruções da sessão orientam o agente a pesquisar a web pública primeiro na Exa. Não há interceptação global de rede nem alteração da pesquisa de conversas do Pi. O Telegram vinculado à mesma sessão pode pedir buscas em linguagem natural.
 4. Em **Settings**, troque ou desconecte a chave. Revogue uma chave comprometida diretamente na Exa. Desconectar não interrompe tarefas e monitores remotos.
@@ -41,3 +41,5 @@ Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do
 **0.3.2** · O atalho de itens preenche o Webset selecionado no rascunho avançado. Confira antes de enviar.
 
 **0.3.3** · Ao conectar, desconectar, cadastrar um monitor ou ler o feed do painel conectado, o Exa tenta novamente limpar chaves de API e segredos de webhook. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.
+
+**0.3.4** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.

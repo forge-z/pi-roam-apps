@@ -1,11 +1,12 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
+import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   plugin,
-  DescriptionIcon,
+  TaskAltIcon,
   useAction,
   useHeld,
   usePageView,
@@ -30,7 +31,7 @@ const labels = goals.messages({
 const show = {
   id: goals.id("open"),
   title: labels.message("open"),
-  icon: DescriptionIcon,
+  icon: TaskAltIcon,
 };
 export default defineFacet((_, self) => {
   self.contribute(Translations, labels.translations);
@@ -38,7 +39,7 @@ export default defineFacet((_, self) => {
     sidePart({
       token: pane,
       title: labels.message("title"),
-      icon: DescriptionIcon,
+      icon: TaskAltIcon,
       component: View,
       commands: Commands,
       route: {
@@ -49,12 +50,7 @@ export default defineFacet((_, self) => {
     }),
   ]);
   self.contribute(CodingRailSections, [
-    {
-      slot: "header",
-      part: goals.id("shortcut"),
-      order: 7,
-      component: Shortcut,
-    },
+    tool(goals.id("shortcut"), 8, Shortcut),
   ]);
   command(self, show);
 });
@@ -75,7 +71,7 @@ function Shortcut() {
   return (
     <Button
       hierarchy="tertiary"
-      iconStart={<DescriptionIcon />}
+      iconStart={<TaskAltIcon />}
       onClick={() =>
         links.open(place, {
           kind: "app",

@@ -1,11 +1,12 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
+import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   plugin,
-  DescriptionIcon,
+  MonitoringIcon,
   useAction,
   useHeld,
   usePageView,
@@ -30,7 +31,7 @@ const labels = proactive.messages({
 const show = {
   id: proactive.id("open"),
   title: labels.message("open"),
-  icon: DescriptionIcon,
+  icon: MonitoringIcon,
 };
 export default defineFacet((_, self) => {
   self.contribute(Translations, labels.translations);
@@ -38,7 +39,7 @@ export default defineFacet((_, self) => {
     sidePart({
       token: pane,
       title: labels.message("title"),
-      icon: DescriptionIcon,
+      icon: MonitoringIcon,
       component: View,
       commands: Commands,
       route: {
@@ -49,12 +50,7 @@ export default defineFacet((_, self) => {
     }),
   ]);
   self.contribute(CodingRailSections, [
-    {
-      slot: "header",
-      part: proactive.id("shortcut"),
-      order: 5,
-      component: Shortcut,
-    },
+    tool(proactive.id("shortcut"), 6, Shortcut),
   ]);
   command(self, show);
 });
@@ -75,7 +71,7 @@ function Shortcut() {
   return (
     <Button
       hierarchy="tertiary"
-      iconStart={<DescriptionIcon />}
+      iconStart={<MonitoringIcon />}
       onClick={() =>
         links.open(place, {
           kind: "app",

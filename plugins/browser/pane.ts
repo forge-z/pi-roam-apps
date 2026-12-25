@@ -26,6 +26,7 @@ export class Pane implements Watcher {
 	readonly #handback: (current: () => boolean) => Promise<void>;
 	readonly #unwatch: () => void;
 	readonly #ping: ReturnType<typeof setInterval>;
+	#ended = false;
 	/** Whether the last picture sent was drawn, and the newest that waits for it. */
 	#drawing = false;
 	#next: Buffer | undefined;
@@ -72,7 +73,7 @@ export class Pane implements Watcher {
 	}
 
 	get #open(): boolean {
-		return this.#socket.readyState === this.#socket.OPEN;
+		return !this.#ended && this.#socket.readyState === this.#socket.OPEN;
 	}
 
 	get #browser(): SessionBrowser | undefined {
@@ -80,6 +81,9 @@ export class Pane implements Watcher {
 	}
 
 	#end(): void {
+		this.#ended = true;
+		this.#next = undefined;
+		this.#list = undefined;
 		this.visible = false;
 		clearInterval(this.#ping);
 		this.#unwatch();
@@ -110,9 +114,17 @@ export class Pane implements Watcher {
 	}
 
 	#queue(message: PaneMessage): void {
+		// A release queued behind other input must not unlock a newer takeover.
+		const release = message.type === "control" && !message.take ? this.#browser : undefined;
+		const generation = release?.generation;
 		this.#waiting++;
 		this.#turn = this.#turn
-			.then(() => this.#do(message))
+			.then(() => {
+				if (message.type === "control" && !message.take) {
+					if (!release || release !== this.#browser || release.generation !== generation) return;
+				}
+				return this.#do(message);
+			})
 			.catch((error: unknown) => {
 				// A page that went away meanwhile is no news: the state says so.
 				if (error instanceof Refused) this.#refused(error);
@@ -146,7 +158,8 @@ export class Pane implements Watcher {
 		if (this.#browser?.filling) throw new Refused("login in progress");
 		if (message.type === "open" || (message.type === "go" && this.#browser?.active === undefined)) {
 			const url = message.url === undefined ? undefined : typedAddress(message.url);
-			const { browser, tab } = await this.#host.tab(this.#session);
+			const { browser, tab } = await this.#host.tab(this.#session, () => this.#open);
+			if (!this.#open || browser !== this.#browser || browser.filling) return;
 			browser.personActs();
 			// Not waited for: a slow page must not hold the person's next click.
 			if (url !== undefined) this.#going(tab.go(url));
@@ -161,14 +174,17 @@ export class Pane implements Watcher {
 			// Only an explicit, successful taken -> free transition. Ignore stale clicks across panes.
 			if (browser.taken === message.take) return;
 			if (message.take) browser.control(true);
-			else if (await browser.giveBack()) {
-				const generation = browser.generation;
+			else {
+				const generation = browser.generation + 1;
+				if (!(await browser.giveBack(() => this.#open && this.#browser === browser))) return;
 				const current = () =>
 					this.#open && this.#browser === browser && !browser.taken && browser.generation === generation;
 				// Never block the input queue: the person can immediately take control again.
 				void this.#handback(current).catch(() => {
-					if (current())
-						this.#refused(new Refused("control returned but chat notification failed; tell the agent manually"));
+					if (current()) {
+						const why = "control returned but chat delivery is unconfirmed; check chat before following up";
+						this.#refused(new Refused(why));
+					}
 				});
 			}
 			return;
@@ -212,6 +228,7 @@ export class Pane implements Watcher {
 			case "mouse": {
 				if (message.kind === "down" && (message.button ?? "left") === "left") {
 					const list = await tab.optionsAt(at.x, at.y);
+					if (!this.#open || this.#browser !== browser || browser.active !== tab || browser.filling) return;
 					this.#list = list === undefined ? undefined : { tab, at: list.at };
 					if (list !== undefined) return this.#send({ type: "options", options: list.options });
 				}

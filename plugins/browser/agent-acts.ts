@@ -19,7 +19,8 @@ export async function act(
 		const tab = await browser.agentActs(async (free) => {
 			if (ask.viewport !== undefined) await browser.resize(ask.viewport);
 			// The first tab stands empty after a browser is opened with none.
-			const opened = await browser.open();
+			free();
+			const opened = await browser.open(free);
 			free();
 			if (url !== undefined) await go(opened, url);
 			return opened;

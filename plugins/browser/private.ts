@@ -30,13 +30,18 @@ export async function requirePrivate(
 		const current = await until(share.list, (value) => value !== undefined, ctx);
 		if (live) {
 			const watch = await share.list.watch(ctx);
+			let stopped = false;
 			live.cleanup(() => {
+				if (stopped) return;
+				stopped = true;
 				void watch.stop();
 			});
-			if (JSON.stringify(current) !== JSON.stringify(watch.value)) throw denied();
-			watch.start(async () => live.revoke());
+			if (stopped || JSON.stringify(current) !== JSON.stringify(watch.value)) throw denied();
+			watch.start(async () => {
+				if (!stopped) live.revoke();
+			});
 			void watch.closed.then((end) => {
-				if (end.kind !== "stopped") live.revoke();
+				if (!stopped && end.kind !== "stopped") live.revoke();
 			});
 		}
 		const { rows } = current;

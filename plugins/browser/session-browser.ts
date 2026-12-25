@@ -63,7 +63,10 @@ export class SessionBrowser {
 	#agents: Promise<unknown> = Promise.resolve();
 	#count = 0;
 	#told = false;
-	/** Tabs being opened by this browser: a page target that attaches otherwise is a page's own popup. */
+	// Attach precedes createTarget's answer. Only its returned target ID identifies our tab;
+	// other pages (including noopener popups) may attach before any of the answers.
+	readonly #unclaimed = new Map<string, { tab: Tab; input: number }>();
+	#input = 0;
 	#opening = 0;
 	#cast:
 		| {
@@ -127,37 +130,46 @@ export class SessionBrowser {
 
 	// Tabs.
 
-	async open(): Promise<Tab> {
-		if (this.tabs.size + this.#opening >= MAX_TABS)
+	get hasPages(): boolean {
+		return this.tabs.size > 0 || this.#opening > 0;
+	}
+
+	async open(free?: () => void): Promise<Tab> {
+		const input = this.#input;
+		if (this.tabs.size >= MAX_TABS || this.tabs.size - this.#unclaimed.size + this.#opening >= MAX_TABS)
 			throw new Refused(`${MAX_TABS} tabs are open already; close one first`);
 		this.#opening++;
-		let targetId: string;
+		let tab: Tab | undefined;
 		try {
 			// A window of its own: a tab behind another one would not be drawn.
-			({ targetId } = await this.#send("Target.createTarget", {
+			const { targetId } = await this.#send("Target.createTarget", {
 				url: "about:blank",
 				browserContextId: this.context,
 				newWindow: true,
-			}));
+			});
+			tab = this.#unclaimed.get(targetId)?.tab;
+			this.#unclaimed.delete(targetId);
 		} finally {
-			this.#opening--;
+			if (--this.#opening === 0) {
+				for (const popup of this.#unclaimed.values()) void this.#popup(popup.tab, popup.input);
+				this.#unclaimed.clear();
+			}
 		}
-		// Its attach event came before the answer; its start may still be under way.
-		const tab = [...this.tabs.values()].find((each) => each.target === targetId);
 		if (tab === undefined) throw new Error("the tab closed");
 		await this.#starting.get(tab);
 		if (this.#closed || this.tabs.get(tab.id) !== tab) throw new Error("the tab closed");
-		this.show(tab);
+		free?.();
+		if (input === this.#input) this.show(tab);
 		return tab;
 	}
 
 	readonly #starting = new Map<Tab, Promise<void>>();
 
 	/** A page of this context appeared, held still until it is followed: a tab opened here, or a page's popup. */
-	attached(session: string, target: string): void {
-		const popup = this.#opening === 0;
+	attached(session: string, target: string, hasOpener = false): void {
 		const run = () => this.#send("Runtime.runIfWaitingForDebugger", {}, session).catch(() => {});
-		if (popup && this.tabs.size >= MAX_TABS) {
+		const reserved = hasOpener ? Math.max(0, this.#opening - this.#unclaimed.size) : 0;
+		if (this.#closed || this.tabs.size + reserved >= MAX_TABS) {
 			void this.#send("Target.closeTarget", { targetId: target }).catch(() => {});
 			return;
 		}
@@ -166,16 +178,15 @@ export class SessionBrowser {
 		// The page runs on while its last settings are made: a popup shares its opener's process, which waits with it.
 		const started = tab.start(this.size, this.#viewport === "phone");
 		void run();
-		this.#starting.set(
-			tab,
-			started
-				.catch(() => {})
-				.then(() => {
-					this.#starting.delete(tab);
-					if (popup && !this.#closed && this.tabs.has(tab.id)) this.show(tab);
-				}),
-		);
+		this.#starting.set(tab, started.catch(() => {}).finally(() => this.#starting.delete(tab)));
+		if (this.#opening && !hasOpener) this.#unclaimed.set(target, { tab, input: this.#input });
+		else void this.#popup(tab, this.#input);
 		this.changed();
+	}
+
+	async #popup(tab: Tab, input: number): Promise<void> {
+		await this.#starting.get(tab);
+		if (!this.#closed && input === this.#input && this.tabs.has(tab.id)) this.show(tab);
 	}
 
 	event({ method, params, sessionId }: CdpEvent): void {
@@ -192,6 +203,7 @@ export class SessionBrowser {
 		for (const [id, tab] of this.tabs)
 			if (tab.target === target) {
 				this.tabs.delete(id);
+				this.#unclaimed.delete(target);
 				this.protectedTabs.delete(tab);
 				if (this.#cast?.tab === tab) this.#endCast(false);
 				if (this.#active === tab) {
@@ -201,7 +213,7 @@ export class SessionBrowser {
 				}
 				this.changed();
 			}
-		return this.tabs.size > 0 || this.#opening > 0;
+		return this.hasPages;
 	}
 
 	show(tab: Tab): void {
@@ -312,6 +324,7 @@ export class SessionBrowser {
 
 	/** A person clicked, typed or moved the page: agents wait. */
 	personActs(): void {
+		this.#input++;
 		this.usedAt = Date.now();
 		if (this.#hold.kind === "taken") return;
 		const before = this.#hold.kind;
@@ -327,8 +340,8 @@ export class SessionBrowser {
 	get taken() {
 		return this.#hold.kind === "taken";
 	}
-	async giveBack() {
-		if (!this.taken || this.filling) return false;
+	async giveBack(current = () => true) {
+		if (this.#closed || !current() || !this.taken || this.filling) return false;
 		if (this.protectedTabs.size) {
 			const tab = this.active,
 				generation = this.generation;
@@ -338,10 +351,13 @@ export class SessionBrowser {
 			try {
 				if (
 					!(await tab.prepareHandback().catch(() => false)) ||
+					this.#closed ||
+					!current() ||
 					this.active !== tab ||
 					!this.taken ||
 					generation !== this.generation ||
-					this.protectedTabs.size !== 1
+					this.protectedTabs.size !== 1 ||
+					!this.protectedTabs.has(tab)
 				)
 					throw new Refused(
 						"login page still protected. Open a safe signed-in page on this site or close the login tab",
@@ -356,6 +372,8 @@ export class SessionBrowser {
 	}
 	control(taken: boolean): void {
 		if (!taken && (this.filling || this.protectedTabs.size)) throw new Refused("login tab still protected");
+		this.usedAt = Date.now();
+		this.#input++;
 		this.generation++;
 		if (taken) this.#pictures.clear();
 		for (const tab of this.tabs.values()) {
@@ -383,9 +401,10 @@ export class SessionBrowser {
 			this.usedAt = Date.now();
 			const until = Date.now() + this.#holdWaitMs;
 			while (this.#hold.kind !== "free" && Date.now() < until && !this.#closed) await pause(100);
+			const generation = this.generation;
 			const free = () => {
 				if (this.#closed) throw new Refused("this browser closed");
-				if (this.#hold.kind !== "free") throw new Refused(HELD);
+				if (this.#hold.kind !== "free" || generation !== this.generation) throw new Refused(HELD);
 			};
 			free();
 			try {

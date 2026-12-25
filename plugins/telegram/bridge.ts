@@ -81,6 +81,8 @@ export type Update = {
 export type Checkpoint = {
   offset: number;
   delivery?: string;
+  // Last interactive turn only. No Telegram identifiers, message bodies or errors.
+  edits?: { attempted: number; confirmed: number };
   muted?: boolean;
   since: number;
   pending?: {
@@ -137,8 +139,18 @@ export async function step(
     muted = current.muted === true;
   let progressId =
     current.pending?.update === n ? current.pending.progressId : undefined;
+  const edits =
+    current.pending?.update === n && current.edits
+      ? { ...current.edits }
+      : { attempted: 0, confirmed: 0 };
   const done = async (delivery = "ignored") => {
-    await save({ offset: last + 1, since: current.since, delivery, muted });
+    await save({
+      offset: last + 1,
+      since: current.since,
+      delivery,
+      muted,
+      ...(edits.attempted ? { edits } : {}),
+    });
     // Never put a network operation between reserving and sending the final reply.
     if (delivery === "dispatching") return;
     const id = progressId;
@@ -449,7 +461,8 @@ export async function step(
               progressAt: fresh ? previous : tick,
               milestone: p.event || pending!.milestone,
             };
-            await save({ ...current, pending });
+            if (!durable && api.progress && id && id > 0) edits.attempted++;
+            await save({ ...current, pending, edits });
             const pt =
               m.from?.language_code?.toLowerCase().startsWith("pt") ?? false;
             const text = notice(p, at - started, pt, fresh);
@@ -459,6 +472,10 @@ export async function step(
               (id === undefined || (Number.isSafeInteger(id) && id > 0))
             ) {
               const sent = await api.progress(text, id).catch(() => undefined);
+              if (id && id > 0 && sent === id) {
+                edits.confirmed++;
+                await save({ ...current, pending, edits });
+              }
               if (
                 id === undefined &&
                 sent &&

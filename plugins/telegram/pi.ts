@@ -210,6 +210,16 @@ export function adapter(
     inspect: ({ conversation, tag, started, task, lane, zip }) =>
       access(async (root, main) => {
         if (main !== conversation) return { kind: "skip" as const };
+        if (!task && !lane) {
+          const result = await (
+            await root.get(Lane, { session })
+          ).interactive({ main, tag }, root);
+          if (result.kind === "reply") {
+            if (zip) await privateSession(root);
+            return { kind: "reply" as const, text: result.text };
+          }
+          return { kind: result.kind };
+        }
         const answer = await (
           await root.get(SessionControl, { session })
         ).answer(

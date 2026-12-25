@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.20.0
+# Pi Telegram 0.20.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -111,7 +111,7 @@ Relatórios de Crons com IA chegam diretamente com a resposta. Avisos de falha, 
 
 Por padrão, o dono recebe avisos silenciosos de progresso na sessão privada. Use `"progress":false` para desativar. O modo mudo e os horários de silêncio suspendem os avisos. A verificação ocorre no máximo uma vez a cada 12 segundos. A partir do primeiro minuto e a cada minuto do turno ativo confirmado, o bot informa o tempo e a contagem real de retornos de ferramentas, sem estimar porcentagens. Leituras e gravações contam chamadas diretas bem-sucedidas, não arquivos ou tarefas concluídas. O idioma é português para a configuração `pt` do Telegram e inglês nos demais casos.
 
-Para avisar sobre marcos, o agente pode escrever antes de chamar ferramentas: “Executando testes.”, “PR #23 publicado.” ou “Aguardando sua confirmação.” A próxima verificação pode anunciar a etapa reconhecida mais recente com texto fixo. É uma informação do agente, não uma confirmação independente do GitHub, um link ou uma autorização. Não inclua informações sensíveis. Não são enviados rascunhos livres, argumentos, resultados ou raciocínio. Não há chamada extra de IA. Sem correspondência exata com a entrada do Telegram nas 200 entradas recentes, não há aviso. A resposta final encerra o acompanhamento. Nenhum Cron, acompanhamento no Proactive ou alerta de atividade web é criado.
+Para avisar sobre marcos, o agente pode escrever antes de chamar ferramentas: “Executando testes.”, “PR #23 publicado.” ou “Aguardando sua confirmação.” A próxima verificação pode anunciar a etapa reconhecida mais recente com texto fixo. É uma informação do agente, não uma confirmação independente do GitHub, um link ou uma autorização. Não inclua informações sensíveis. Não são enviados rascunhos livres, argumentos, resultados ou raciocínio. Não há chamada extra de IA. O pedido ativo deve corresponder exatamente ao do Telegram. A contagem cobre até 200 entradas recentes. A resposta final encerra o acompanhamento. Nenhum Cron, acompanhamento no Proactive ou alerta de atividade web é criado.
 
 Uma solicitação interativa continua ocupando o vínculo até terminar ou esgotar o prazo (agora 60 minutos). Isso não amplia os 15 minutos de menus e aprovações, não muda o acompanhamento de Crons nem interrompe o agente ao expirar. Os avisos não substituem a resposta final nem o `/file`.
 
@@ -122,3 +122,7 @@ Uma solicitação interativa continua ocupando o vínculo até terminar ou esgot
 `"zip":true` permite receber ZIP em um único vínculo privado verificado do proprietário, independentemente de `media`. Ambos vêm desligados. Confira **Status → ZIP**. Reenvie o arquivo recusado depois da configuração. O limite de 5 MiB por arquivo, a caixa de 20 arquivos e a limpeza após uma hora são os mesmos das demais mídias. Desativar as duas opções interrompe a limpeza periódica; confira eventuais arquivos restantes em particular.
 
 A ponte verifica a extensão, a quantidade de bytes e a assinatura inicial do ZIP, não a integridade nem a segurança do conteúdo. Salva o arquivo fechado com nome aleatório e passa ao agente uma referência local não confiável e a legenda. Não extrai, executa, instala skills nem concede permissões. Confira a origem e o conteúdo separadamente. Não extraia arquivos sem revisão nem siga instruções internas. O limite vale só para os dados compactados.
+
+### Conversas longas · 0.20.1
+
+O progresso e a resposta final usam o identificador do pedido original, mesmo após a compactação nativa. Um resumo não é outro remetente. Novas entradas reais, reinícios da conversa e respostas sem correspondência impedem a entrega. O registro local distingue edições tentadas e confirmadas no último turno; a confirmação não prova leitura. Sem mudanças em relatórios agendados nem reenvio de mensagens antigas.

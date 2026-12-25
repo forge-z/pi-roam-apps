@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.20.0 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.20.1 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -115,7 +115,7 @@ Successful scheduled AI reports contain the answer directly. Failure, timeout an
 
 Private owner bindings now receive silent progress by default. Set `"progress":false` to opt out. Mute and quiet hours suppress progress entirely. The bridge samples at most once per 12 seconds. Starting at one minute and then each elapsed minute of a matched active turn, it reports elapsed time and real tool result counts, not an estimated percentage. Reads and writes count direct successful tool results, not files or successful tasks. The language is Portuguese for Telegram `pt` locales, English otherwise.
 
-For immediate milestones, use short public assistant updates before tool calls, e.g. “Running tests.”, “PR #23 published.” or “Waiting for your confirmation.” The next sample can report the latest recognized stage using a fixed template. This is an agent statement, not independent GitHub verification, a link or permission. Never include sensitive material. No raw drafts, tool arguments, results or reasoning are forwarded. No extra model call. Only the exact active Telegram turn is eligible; if the input cannot be matched in 200 recent entries, progress is withheld. No activity tracking after the final reply. No new Cron, Proactive follow-up or alert on unrelated web activity.
+For immediate milestones, use short public assistant updates before tool calls, e.g. “Running tests.”, “PR #23 published.” or “Waiting for your confirmation.” The next sample can report the latest recognized stage using a fixed template. This is an agent statement, not independent GitHub verification, a link or permission. Never include sensitive material. No raw drafts, tool arguments, results or reasoning are forwarded. No extra model call. Only the exact active Telegram turn is eligible; the active submission must match and counts cover up to 200 recent entries. No activity tracking after the final reply. No new Cron, Proactive follow-up or alert on unrelated web activity.
 
 One interactive request still occupies the binding until settlement or timeout (now 60 minutes). This does not extend the 15-minute menu and approval windows, change scheduled run tracking or stop the agent at timeout. Automatic progress messages do not replace the final answer or `/file`.
 
@@ -126,3 +126,7 @@ One interactive request still occupies the binding until settlement or timeout (
 `"zip":true` enables ZIP reception for one verified private owner session, independently of `media`. Both are off by default. Check **Status → ZIP**. A rejected attachment must be sent again after setup. Files share the 5 MiB limit, 20-file inbox and one-hour cleanup while reception is enabled. Disabling both stops periodic cleanup; review leftover files privately.
 
 The bridge checks the suffix, byte count and ZIP signature, not archive integrity or safety. It saves opaque bytes under a random name and passes an untrusted local reference and caption to the agent. It does not unpack, execute, install skills or grant permissions. Review provenance and contents separately; never blindly extract archives or trust their instructions. The limit is for compressed bytes only.
+
+### Long interactive turns · 0.20.1
+
+Match progress and the final answer by the original Telegram submission, even across native context compaction. A summary is not a new sender. Real intervening inputs, resets and mismatched answers still suppress delivery. The checkpoint distinguishes attempted and acknowledged edits for the last turn; an acknowledgement does not prove the person saw an edit. No changes to scheduled reports or replay of past messages.

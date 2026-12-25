@@ -6,13 +6,14 @@
   padding: 16px;
   overflow-wrap: anywhere;
   line-height: 1.5;
-  max-height: 100%;
+
   overflow: auto;
   box-sizing: border-box;
 }
 .box p {
   margin: 0;
 }
+.box select,
 .box button {
   color: inherit;
   font: inherit;
@@ -25,4 +26,15 @@
 .box button:disabled {
   opacity: 0.55;
   cursor: wait;
+}
+.box select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  color-scheme: light dark;
+}
+.box {
+  grid-template-columns: minmax(0, 1fr);
 }

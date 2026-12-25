@@ -1,3 +1,4 @@
+import { Automatic } from "./auto.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
@@ -91,13 +92,16 @@ function View({ session }: SidePartProps<string | undefined>) {
   const act = useAction(api);
   if (!api) return <p>Open Fallback in an owner-only session.</p>;
   return (
-    <Editor
-      key={session}
-      send={async (input: Command) => {
-        const result = await act.overlap((ctx) => api.change(input, ctx));
-        if (result.kind !== "done") throw Error("Unavailable");
-        return result.value;
-      }}
-    />
+    <div style={{ overflow: "auto", height: "100%" }}>
+      <Automatic key={"auto:" + session} session={session} />
+      <Editor
+        key={session}
+        send={async (input: Command) => {
+          const result = await act.overlap((ctx) => api.change(input, ctx));
+          if (result.kind !== "done") throw Error("Unavailable");
+          return result.value;
+        }}
+      />
+    </div>
   );
 }

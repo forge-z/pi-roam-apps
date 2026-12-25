@@ -10,7 +10,7 @@ export function exhausted(detail?: string) {
     return true;
   try {
     const body = text
-      .replace(/^429:?[ ]*/, " ")
+      .replace(/^(?:OpenAI API error \(429\):|429:?)\s*/i, "")
       .split("\nCheck your ChatGPT usage:")[0]!;
     const e = JSON.parse(body)?.error;
     return [
@@ -40,5 +40,27 @@ export function interactive(
     !!m &&
     m[3] === owner &&
     request === `inputs:plugin:forge.telegram:telegram:${m[1]}:${m[2]}`
+  );
+}
+
+// Some streams preserve the machine-readable event even when the adapter
+// replaces the final error with the same friendly hint as a transient 429.
+export function limitEvent(event: unknown) {
+  if (!event || typeof event !== "object") return false;
+  const e = event as {
+    type?: unknown;
+    code?: unknown;
+    error?: { code?: unknown };
+    response?: { error?: { code?: unknown } };
+  };
+  const code =
+    e.type === "error"
+      ? (e.error?.code ?? e.code)
+      : e.type === "response.failed"
+        ? e.response?.error?.code
+        : undefined;
+  return (
+    code === "usage_limit_reached" ||
+    code === "subscription_sharing_usage_limit_exceeded"
   );
 }

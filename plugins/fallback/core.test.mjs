@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { interactive, exhausted } from "./core.ts";
+import { interactive, exhausted, limitEvent } from "./core.ts";
 test("only explicit allowance signals; ambiguous Codex hints and billing do not qualify", () => {
   for (const v of [
     "Monthly usage limit reached",
     "usage_limit_reached",
+    'OpenAI API error (429): {"error":{"code":"subscription_sharing_usage_limit_exceeded"}}',
     '429: {"error":{"code":"subscription_sharing_usage_limit_exceeded"}}',
     '{"error":{"type":"GoUsageLimitError"}}',
   ])
@@ -45,4 +46,21 @@ test("interactive authors only; no scheduler, bot impersonation or missing owner
     assert.ok(!interactive(v, "owner", key));
   assert.ok(!interactive(a, "other", key));
   assert.ok(!interactive(a, "owner", key + "0"));
+});
+
+test("only explicit terminal provider codes, never arbitrary stream text", () => {
+  assert.ok(
+    limitEvent({
+      type: "response.failed",
+      response: { error: { code: "usage_limit_reached" } },
+    }),
+  );
+  assert.ok(limitEvent({ type: "error", code: "usage_limit_reached" }));
+  assert.ok(
+    !limitEvent({
+      type: "response.output_text.delta",
+      code: "usage_limit_reached",
+    }),
+  );
+  assert.ok(!limitEvent({ type: "error", code: "rate_limit_exceeded" }));
 });

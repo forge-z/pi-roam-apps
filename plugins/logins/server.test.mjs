@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { testServer, owner, person } from "@earendil-works/pi-roam/v1/testing";
-import { Account } from "./contract.ts";
+import { Index } from "./server.ts";
+import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { Account, Logins } from "./contract.ts";
 const fixture = {
   id: "",
   revision: "",
@@ -56,6 +58,16 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   // The isolated Pi seeds its file vault asynchronously. Never retry a write blindly.
   await ready();
   assert.equal(await save(fixture), "ok");
+  // Crash after staging a fresh token, before publishing its login.
+  const abandoned = await server.host.root(async (root) => {
+    const thing = (await root.get(OneThing, { kind: Logins.name })).thing.value;
+    const vault = await root.get(Secrets, {});
+    const token = await vault.put({ thing, value: new Uint8Array([1]) }, root);
+    await (
+      await root.get(Index, {})
+    ).stage({ person: admin.person, handle: token }, root);
+    return { thing, token };
+  }, ctx);
   server = await server.restart(ctx);
   await ready();
   const first = (await list())[0];
@@ -65,6 +77,39 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     "revision",
     "url",
   ]);
+  await server.host.root(async (root) => {
+    const vault = await root.get(Secrets, {});
+    await assert.rejects(vault.get(abandoned, root));
+    const index = await root.get(Index, {});
+    assert.deepEqual(await index.pending({ person: admin.person }, root), []);
+    // A delayed publication cannot recreate a reference after recovery.
+    assert.notEqual(
+      await index.change(
+        {
+          person: admin.person,
+          id: first.id,
+          revision: first.revision,
+          next: first,
+          handle: abandoned.token,
+        },
+        root,
+      ),
+      "ok",
+    );
+    // Conflicting journal evidence must never authorize deleting a live login.
+    const handle = await index.matching(
+      {
+        person: admin.person,
+        id: first.id,
+        revision: first.revision,
+        origin: new URL(first.url).origin,
+      },
+      root,
+    );
+    assert.ok(handle);
+    await index.stage({ person: admin.person, handle }, root);
+    assert.deepEqual(await index.pending({ person: admin.person }, root), []);
+  }, ctx);
   assert.equal(first.name, fixture.name);
   assert.equal(first.url, fixture.url);
   // This server is temporary and contains synthetic data only. No secret leaves the adapter callback.

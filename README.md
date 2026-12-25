@@ -7,7 +7,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
-| [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.1 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
+| [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.2 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.1 | Pi Roam 1.10.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Notes, optional guided Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.6.1 | Pi Roam 1.10.0 | [Installation skill](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.18.1 | Pi Roam 1.10.0 | [Installation skill](plugins/telegram/SKILL.md) |
@@ -16,9 +16,9 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Tasks](plugins/tasks/) | A live session checklist with a saved checkpoint for the next step. | 0.1.3 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Owner-approved continuation of an active Tasks checklist with turn, time and token thresholds. | 0.2.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/) | Private follow-ups and optional count-only alerts. | 0.2.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
-| [Pi Voice](plugins/voice/) | Main-agent calls, local mic checks and optional verified Live playback. | 0.3.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
+| [Pi Voice](plugins/voice/) | Main-agent calls, local mic checks and optional verified Live playback. | 0.3.2 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
 | [Pi Office](plugins/office/) | Shared Office pane for people and agents, with visual previews, manual control and validated copies. Linux x64. | 0.4.1 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/office/SKILL.md) |
-| [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.2 | Pi Roam 1.10.0 | [Installation skill](plugins/exa/SKILL.md) |
+| [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.3 | Pi Roam 1.10.0 | [Installation skill](plugins/exa/SKILL.md) |
 
 ## Get started
 

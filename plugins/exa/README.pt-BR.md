@@ -2,7 +2,7 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.2
+[English](README.md) · Português · 0.3.3
 
 ## Conectar
 
@@ -39,3 +39,5 @@ Atualize o painel manualmente. Configuração, última previsão, resumos, links
 Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do servidor com o ID do painel Exa conectado pelo proprietário (não a chave). Remova a opção para desativar. Agentes em sessões privadas exclusivas do proprietário sem painel local podem usar `search`, `getContents`, `answer` e `findSimilar` em qualquer projeto. As consultas consomem créditos da conta selecionada. Use apenas consultas públicas. A configuração, as tarefas, os monitores e a gestão da conta continuam na sessão de origem. A chave não é copiada. Um painel local tem prioridade; sessões compartilhadas não podem usar a conexão padrão. Desconectar o painel interrompe as chamadas. Ao reconectá-lo, a nova chave vinculada pelo proprietário ficará disponível até a remoção da opção.
 
 **0.3.2** · O atalho de itens preenche o Webset selecionado no rascunho avançado. Confira antes de enviar.
+
+**0.3.3** · Ao conectar, desconectar, cadastrar um monitor ou ler o feed do painel conectado, o Exa tenta novamente limpar chaves de API e segredos de webhook. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.

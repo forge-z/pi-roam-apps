@@ -2,12 +2,16 @@ import { createHmac } from "node:crypto";
 import { contribute, plugin } from "@earendil-works/pi-roam/v1";
 import { PublicAddresses, Http } from "@earendil-works/pi-roam/v1/server";
 import { hookPath } from "./monitor.ts";
-let router;
+let router,
+  items,
+  failRemove = false,
+  loseReply = false,
+  repeated = 0;
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 // kindServer omits the built-in vault. Exercise its interface with synthetic bytes only.
 const vault = defineFacet((host) => {
-  const items = new Map();
+  items = new Map();
   contribute(host, plugin("pi.secrets").id("fixture"), (self) => {
     router = self.registry(Http);
     self.contribute(PublicAddresses, {
@@ -23,7 +27,9 @@ const vault = defineFacet((host) => {
     },
     get: async ({ token }) => items.get(token).slice(),
     remove: async ({ token }) => {
-      items.delete(token);
+      if (failRemove) throw Error("temporary failure");
+      if (!items.delete(token)) repeated++;
+      if (loseReply) throw Error("lost reply after removal");
       return null;
     },
     keepOnly: async () => null,
@@ -89,6 +95,13 @@ test("vault connection stays scoped and is removable", async (t) => {
       const created = await call("subscribe", data, true);
       assert.equal(created.status, "ok");
       assert.equal(request.webhook.url, "https://fixture.example" + hookPath);
+      // A duplicate remote ID must not displace the existing signing key.
+      failRemove = true;
+      assert.notEqual((await call("subscribe", data, true)).status, "ok");
+      assert.equal(items.size, 3);
+      failRemove = false;
+      assert.equal((await call("feed")).status, "ok");
+      assert.equal(items.size, 2);
       assert.ok(!created.json.includes("synthetic-signature-material"));
       globalThis.fetch = async () =>
         Response.json({ costDollars: { total: 0.01 } });
@@ -157,16 +170,37 @@ test("vault connection stays scoped and is removable", async (t) => {
     assert.notEqual(await ref.connect({ key: "" }, ctx), "ok");
   });
   await k.holding(first, k.pi, id, async (ref, ctx) => {
+    failRemove = true;
     assert.equal(await ref.connect({ key: "" }, ctx), "ok");
+    assert.equal(items.size, 2);
+    failRemove = false;
     assert.equal(
       await ref.connect({ key: "synthetic-next-credential" }, ctx),
       "ok",
     );
+    assert.equal(items.size, 1);
+    loseReply = true;
+    assert.equal(
+      await ref.connect({ key: "synthetic-replacement" }, ctx),
+      "ok",
+    );
+    assert.equal(items.size, 1);
+    loseReply = false;
+    await ref.call({ operation: "feed" }, ctx);
+    assert.equal(repeated, 1);
+    const swaps = await Promise.all(
+      ["first", "second"].map((name) =>
+        ref.connect({ key: "synthetic-key-" + name }, ctx),
+      ),
+    );
+    assert.ok(swaps.includes("ok"));
+    assert.equal(items.size, 1);
     assert.deepEqual(
       JSON.parse((await ref.call({ operation: "feed" }, ctx)).json).monitors,
       [],
     );
     assert.equal(await ref.connect({ key: "" }, ctx), "ok");
+    assert.equal(items.size, 0);
     await until(ref.connected, (v) => !v, within("removed", ctx));
   });
 });

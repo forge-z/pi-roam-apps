@@ -35,3 +35,5 @@ Somente os adaptadores listados são compatíveis. O agente principal redige a r
 [WebSocket Live](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) · [Delegação ao cliente](https://developers.openai.com/api/docs/guides/live-delegation) · [Controle de reprodução](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live#check-speech-before-playback)
 
 **0.3.1** · A entrada Live termina após dez blocos de silêncio de 100 ms, sem um segundo temporizador concorrente. Isso não confirma a reprodução no aparelho.
+
+**0.3.2** · Ao reabrir ou alterar uma conexão, o Pi tenta novamente limpar chaves do provedor. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.

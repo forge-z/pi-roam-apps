@@ -35,3 +35,5 @@ Only the listed adapters are supported. The main agent writes the answer. The UI
 [OpenAI Live WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) · [Client delegation](https://developers.openai.com/api/docs/guides/live-delegation) · [Playback controls](https://developers.openai.com/api/docs/guides/voice-server-controls?api=live#check-speech-before-playback)
 
 **0.3.1** · Live input ends after ten 100 ms silence frames, not a separate competing timer. This does not verify playback on a device.
+
+**0.3.2** · Reopening or updating a connection retries cleanup of provider keys. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.

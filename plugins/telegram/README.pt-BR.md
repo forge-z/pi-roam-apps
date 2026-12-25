@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.18.1
+# Pi Telegram 0.19.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -24,7 +24,7 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 
 - Quem controla a conta Telegram vinculada pode interagir com as ferramentas da sessão. A mensagem é identificada como entrada do plugin. O Pi verifica se a pessoa configurada pode ler e enviar. Não há login adicional pelo Telegram. Bots não usam criptografia de ponta a ponta.
 - O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
-- Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovação de permissões do agente. O dono pode ativar propostas de Crons com IA pelos botões próprios. Processa uma mensagem por vez por bot e espera até 15 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
+- Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovação de permissões do agente. O dono pode ativar propostas de Crons com IA pelos botões próprios. Processa uma mensagem por vez por bot e espera até 60 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
 
 ## Digitando e reações
@@ -47,7 +47,7 @@ Até quatro textos autorizados consecutivos de até 512 caracteres, enviados em 
 
 Campos opcionais em cada vínculo privado:
 
-- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` define silêncio das 22h até antes das 7h. `"progress":true` envia um aviso silencioso após um minuto.
+- `"quiet":{"start":22,"end":7,"zone":"America/Sao_Paulo"}` define silêncio das 22h até antes das 7h. `"progress":false` desativa avisos de progresso privados.
 - `"media":true` recebe fotos, JPEG, PNG, PDF, TXT, CSV, Markdown, JSON e OGG de até 5 MiB. O agente recebe caminho local e legenda, não um anexo nativo do modelo. A leitura depende das ferramentas na máquina. Sem transcrição embutida nem execução automática. Trate arquivos como não confiáveis. Até 20 arquivos por bot em `server/forge-telegram/inbox-BOTID`, com nomes aleatórios, removidos após uma hora enquanto o recebimento estiver ativo. Limpe sobras ao desativar. Legendas, caminhos e dados lidos podem ficar no histórico.
 - `"memory":true` inclui os IDs vinculados nos metadados do remetente de textos individuais. Com a captura local do Pi Memory ativa, envie `Ativar memória do Telegram` diretamente no chat web da sessão correspondente. O servidor local procura um único vínculo verificado para essa sessão e pessoa. Trocar de conta exige nova autorização. `/memory` apenas mostra instruções. A forma anterior com IDs continua disponível. Permite captura por regras locais e consulta de notas locais, inclusive manuais. O mecanismo automático ignora projeto, revisão por IA, reações, lotes, arquivos e comandos de configuração vindos do Telegram. Desvincule com `Pi Memory: Telegram off` no Pi Roam. Isso não restringe as ferramentas normais do agente.
 - No lugar de `token`, use `"secret":"pi_telegram_main"` e monte o token em `/run/secrets/pi_telegram_main` somente para leitura. O nome começa com `pi_telegram_` e aceita letras, dígitos, hífen e sublinhado. O token fica fora da configuração persistente, mas processos com o mesmo acesso podem lê-lo. Sem migração automática. O assistente de configuração ainda cria vínculos com token no arquivo. Configuração inválida ou segredo ausente pausa todos os bots.
@@ -106,3 +106,11 @@ Use **Responder** no Telegram em uma sessão privada do dono. O agente principal
 Relatórios de Crons com IA chegam diretamente com a resposta. Avisos de falha, tempo esgotado ou execução ignorada mantêm o número da tarefa. O silêncio e o contexto de relatórios confirmados continuam funcionando.
 
 **0.18.1** · Sem vínculo verificado, o bot não reserva lembretes, não inicia tarefas agendadas e não envia alertas do Exa.
+
+## Conversas demoradas · 0.19
+
+Por padrão, o dono recebe avisos silenciosos de progresso na sessão privada. Use `"progress":false` para desativar. O modo mudo e os horários de silêncio suspendem os avisos. A verificação ocorre no máximo uma vez a cada 12 segundos. Após dois minutos e depois de cinco minutos desde o último aviso, o bot informa o tempo e a contagem real de retornos de ferramentas, sem estimar porcentagens. Leituras e gravações contam chamadas diretas bem-sucedidas, não arquivos ou tarefas concluídas. O idioma é português para a configuração `pt` do Telegram e inglês nos demais casos.
+
+Para avisar sobre marcos, o agente pode escrever antes de chamar ferramentas: “Executando testes.”, “PR #23 publicado.” ou “Aguardando sua confirmação.” A próxima verificação pode anunciar a etapa reconhecida mais recente com texto fixo. É uma informação do agente, não uma confirmação independente do GitHub, um link ou uma autorização. Não inclua informações sensíveis. Não são enviados rascunhos livres, argumentos, resultados ou raciocínio. Não há chamada extra de IA. Sem correspondência exata com a entrada do Telegram nas 200 entradas recentes, não há aviso. A resposta final encerra o acompanhamento. Nenhum Cron, acompanhamento no Proactive ou alerta de atividade web é criado.
+
+Uma solicitação interativa continua ocupando o vínculo até terminar ou esgotar o prazo (agora 60 minutos). Isso não amplia os 15 minutos de menus e aprovações, não muda o acompanhamento de Crons nem interrompe o agente ao expirar. Os avisos não substituem a resposta final nem o `/file`.

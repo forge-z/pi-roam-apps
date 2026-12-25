@@ -14,6 +14,7 @@ import { withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { randomUUID } from "node:crypto";
 import {
   defineFacet,
+  BACKGROUND_CONTEXT as recovery,
   eq,
   query,
   str,
@@ -81,10 +82,16 @@ function sealedFor(
     (Array.isArray(item.origins) && item.origins.includes(origin))
   );
 }
-const Index = plugin.local("index", {
-  version: 4,
+const Staged = plugin.table("staged", {
+  version: 1,
+  columns: { person: str(), handle: str() },
+  key: ["person", "handle"],
+});
+export const Index = plugin.local("index", {
+  version: 5,
   params: {},
   members: {
+    stage: method(obj({ person: str(), handle: str() }), str()),
     grant: method(obj({ ...scope, ...binding, days: lit(30) }), str()),
     revoke: method(obj(scope), str()),
     permit: method(obj(scope), obj({ url: str(), shape: str(), nonce: str() })),
@@ -124,6 +131,10 @@ function website(input: string) {
   } catch {}
 }
 export default defineFacet((host) => {
+  // A live writer pins its fresh, never-reused Secrets token. Correctness
+  // doesn't depend on the pin: publishing must consume Staged atomically,
+  // so a late commit cannot resurrect a token already claimed for removal.
+  const writing = new Set<string>();
   // Only publish the server adapter. Never publish raw values or vault handles.
   contribute(host, plugin.id("browser"), (self) => {
     const index = self.get(Index, {}),
@@ -293,6 +304,7 @@ export default defineFacet((host) => {
     Index,
     (_, self) => {
       const rows = self.table(Rows),
+        staged = self.table(Staged),
         pending = self.table(Pending),
         sites = self.table(Sites),
         grants = self.table(Grants);
@@ -399,19 +411,48 @@ export default defineFacet((host) => {
               ? row.handle
               : "";
           }, ctx),
+        stage: (row, ctx) =>
+          self.tx(async (tx) => {
+            tx.put(staged, row);
+            return "ok";
+          }, ctx),
         pending: ({ person }, ctx) =>
           self.tx(async (tx) => {
-            const found: string[] = [];
+            const candidates = new Set<string>();
             for await (const row of tx.rows(
               pending,
               query(Pending).where((r) => eq(r.person, person)),
             ))
-              found.push(row.handle);
-            return found;
+              candidates.add(row.handle);
+            for await (const row of tx.rows(
+              staged,
+              query(Staged).where((r) => eq(r.person, person)),
+            )) {
+              if (writing.has(row.handle)) continue;
+              tx.delete(staged, row);
+              tx.put(pending, row);
+              candidates.add(row.handle);
+            }
+            const safe: string[] = [];
+            for (const handle of candidates) {
+              if (writing.has(handle)) continue;
+              if (
+                (
+                  await tx.page(
+                    rows,
+                    query(Rows).where((r) => eq(r.handle, handle)),
+                    1,
+                  )
+                ).items.length
+              )
+                continue;
+              safe.push(handle);
+            }
+            return safe;
           }, ctx),
-        forget: ({ person, handle }, ctx) =>
+        forget: (row, ctx) =>
           self.tx(async (tx) => {
-            tx.delete(pending, { person, handle });
+            tx.delete(pending, row);
             return "ok";
           }, ctx),
         change: ({ person, id, revision, next, handle }, ctx) =>
@@ -420,8 +461,11 @@ export default defineFacet((host) => {
             if (
               old ? old.revision !== revision : !!revision || !next || !handle
             ) {
-              if (handle) tx.put(pending, { person, handle });
               return stale;
+            }
+            if (handle) {
+              if (!(await tx.get(staged, { person, handle }))) return stale;
+              tx.delete(staged, { person, handle });
             }
             if (next && !handle && next.url !== old?.url)
               return "Enter both credentials when changing the URL.";
@@ -489,13 +533,32 @@ export default defineFacet((host) => {
       const seed = self.get(OneThing, { kind: Logins.name }).thing;
       const vault = self.get(Secrets, {});
       const index = self.get(Index, {});
-      async function cleanup(ctx: Context) {
+      async function cleanup() {
         const thing = seed.value;
-        if (!thing) throw Error("Not ready");
-        const handles = await index.pending({ person }, ctx);
-        for (const handle of handles) {
-          await vault.remove({ thing, token: handle }, ctx);
-          await index.forget({ person, handle }, ctx);
+        if (!thing) return false;
+        let complete = true;
+        for (const handle of await index.pending({ person }, recovery)) {
+          try {
+            await vault.remove({ thing, token: handle }, recovery);
+            await index.forget({ person, handle }, recovery);
+          } catch {
+            complete = false;
+          }
+        }
+        return complete;
+      }
+      async function stage(handle: string) {
+        writing.add(handle);
+        try {
+          await index.stage({ person, handle }, recovery);
+        } catch (error) {
+          // No publication was submitted. Only here is direct compensation safe.
+          const thing = seed.value;
+          if (thing)
+            await vault
+              .remove({ thing, token: handle }, recovery)
+              .catch(() => {});
+          throw error;
         }
       }
       async function change(
@@ -505,20 +568,25 @@ export default defineFacet((host) => {
         ctx: Context,
       ) {
         const { id, revision } = key;
-        const result = await index.change(
-          { person, id, revision, next, handle },
-          ctx,
-        );
+        let complete = false;
+        let result: string;
         try {
-          await cleanup(ctx);
-        } catch {
-          return "Vault cleanup pending. Refresh to retry.";
+          if (handle) await stage(handle);
+          result = await index.change(
+            { person, id, revision, next, handle },
+            ctx,
+          );
+        } finally {
+          writing.delete(handle);
+          complete = await cleanup().catch(() => false);
         }
-        return result;
+        return complete || result !== "ok"
+          ? result
+          : "Index updated. Vault cleanup pending. Refresh to retry.";
       }
       return {
         list: async (_, ctx) => {
-          await cleanup(ctx);
+          await cleanup().catch(() => {});
           return index.list({ person }, ctx);
         },
         save: async (input, ctx) => {

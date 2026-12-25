@@ -7,18 +7,18 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
 | [Pi Browser](plugins/browser/README.pt-BR.md) | Aba ao vivo com controle manual em sessões privadas. Instalador opcional do Chromium. | 0.5.2 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/browser/SKILL.md) |
-| [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.5.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/logins/SKILL.md) |
+| [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.5.2 | Pi Roam 1.10.0 | [Guia de instalação](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/README.pt-BR.md) | Tokens de saída por segundo da última requisição ao lado do custo. | 0.1.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/README.pt-BR.md) | Notas, revisão guiada opcional Dream, retomada de conversas, memória de projeto, busca BM25 local e histórico de revisões. | 1.6.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.18.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
+| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.19.0 | Pi Roam 1.10.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/README.pt-BR.md) | Consumo das assinaturas no painel de custos e no Status privado do Telegram via CLIs oficiais opcionais. | 0.1.1 | Pi Roam 1.10.0 | [Guia de instalação](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/README.pt-BR.md) | Lembretes sem IA e tarefas agendadas com aprovação. | 0.6.2 | Pi Roam 1.10.0 | [Guia de instalação](plugins/scheduler/SKILL.md) |
 | [Pi Tasks](plugins/tasks/README.pt-BR.md) | Checklist por sessão com progresso ao vivo e retomada da etapa pendente. | 0.1.3 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
 | [Pi Goals](plugins/goals/README.pt-BR.md) | Continuação da tarefa aprovada pelo dono com limites de turnos, tempo e tokens. | 0.2.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/README.pt-BR.md) | Pendências privadas e alertas opcionais só com a contagem. | 0.2.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/proactive/SKILL.md) |
-| [Pi Voice](plugins/voice/README.pt-BR.md) | Chamadas com o agente principal, teste local e reprodução Live opcional. | 0.3.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/voice/SKILL.md) |
+| [Pi Voice](plugins/voice/README.pt-BR.md) | Chamadas com o agente principal, teste local e reprodução Live opcional. | 0.3.2 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/voice/SKILL.md) |
 | [Pi Office](plugins/office/README.pt-BR.md) | Painel Office para pessoas e agentes, com prévias visuais, controle manual e cópias validadas. Linux x64. | 0.4.1 | Pi Roam 1.10.0 (isolado) | [Guia de instalação](plugins/office/SKILL.md) |
-| [Pi Exa](plugins/exa/README.pt-BR.md) | Busca, extração, Agent, Websets e monitores com eventos assinados. | 0.3.2 | Pi Roam 1.10.0 | [Guia de instalação](plugins/exa/SKILL.md) |
+| [Pi Exa](plugins/exa/README.pt-BR.md) | Busca, extração, Agent, Websets e monitores com eventos assinados. | 0.3.3 | Pi Roam 1.10.0 | [Guia de instalação](plugins/exa/SKILL.md) |
 
 Revise o código em uma versão de confiança e envie o `SKILL.md` dessa mesma versão ao agente. Cada plugin tem seu próprio manifesto, testes e controle de escopo. O guia não é necessário para o funcionamento do plugin.
 

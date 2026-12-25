@@ -2,6 +2,9 @@ import { LIVE, liveSession } from "./live.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   defineFacet,
+  BACKGROUND_CONTEXT as recovery,
+  eq,
+  query,
   until,
   contribute,
   type Ctx,
@@ -28,10 +31,23 @@ const Keys = voice.table("keys", {
   columns: { ...scope, revision: str(), handle: str(), models: str() },
   key: ["person", "provider"],
 });
-export const Index = voice.local("index", {
+const Staged = voice.table("staged", {
   version: 1,
+  columns: { person: str(), handle: str() },
+  key: ["person", "handle"],
+});
+const Pending = voice.table("cleanup", {
+  version: 1,
+  columns: { person: str(), handle: str() },
+  key: ["person", "handle"],
+});
+export const Index = voice.local("index", {
+  version: 2,
   params: {},
   members: {
+    stage: method(obj({ person: str(), handle: str() }), str()),
+    pending: method(obj({ person: str() }), arr(str())),
+    forget: method(obj({ person: str(), handle: str() }), str()),
     read: method(obj(scope), obj(fields)),
     write: method(obj({ ...scope, ...fields, expected: str() }), str()),
   },
@@ -59,11 +75,61 @@ type Turn = {
   timer?: ReturnType<typeof setTimeout>;
 };
 export default defineFacet((host) => {
+  // A live writer pins its fresh, never-reused Secrets token. Correctness
+  // doesn't depend on the pin: publishing must consume Staged atomically,
+  // so a late commit cannot resurrect a token already claimed for removal.
+  const writing = new Set<string>();
   host.serve(
     Index,
     (_, self) => {
-      const table = self.table(Keys);
+      const table = self.table(Keys),
+        staged = self.table(Staged),
+        pending = self.table(Pending);
       return {
+        stage: (row, ctx) =>
+          self.tx(async (tx) => {
+            tx.put(staged, row);
+            return "ok";
+          }, ctx),
+        pending: ({ person }, ctx) =>
+          self.tx(async (tx) => {
+            const candidates = new Set<string>();
+            for await (const row of tx.rows(
+              pending,
+              query(Pending).where((r) => eq(r.person, person)),
+            ))
+              candidates.add(row.handle);
+            for await (const row of tx.rows(
+              staged,
+              query(Staged).where((r) => eq(r.person, person)),
+            )) {
+              if (writing.has(row.handle)) continue;
+              tx.delete(staged, row);
+              tx.put(pending, row);
+              candidates.add(row.handle);
+            }
+            const safe: string[] = [];
+            for (const handle of candidates) {
+              if (writing.has(handle)) continue;
+              if (
+                (
+                  await tx.page(
+                    table,
+                    query(Keys).where((r) => eq(r.handle, handle)),
+                    1,
+                  )
+                ).items.length
+              )
+                continue;
+              safe.push(handle);
+            }
+            return safe;
+          }, ctx),
+        forget: (row, ctx) =>
+          self.tx(async (tx) => {
+            tx.delete(pending, row);
+            return "ok";
+          }, ctx),
         read: (scope, ctx) =>
           self.tx(async (tx) => {
             const row = await tx.get(table, scope);
@@ -79,8 +145,14 @@ export default defineFacet((host) => {
         ) =>
           self.tx(async (tx) => {
             const key = { person, provider };
-            if (((await tx.get(table, key))?.revision ?? "") !== expected)
-              return "stale";
+            const old = await tx.get(table, key);
+            if ((old?.revision ?? "") !== expected) return "stale";
+            if (handle && handle !== old?.handle) {
+              if (!(await tx.get(staged, { person, handle }))) return "stale";
+              tx.delete(staged, { person, handle });
+            }
+            if (old && old.handle !== handle)
+              tx.put(pending, { person, handle: old.handle });
             if (handle)
               tx.put(table, {
                 ...key,
@@ -124,6 +196,32 @@ export default defineFacet((host) => {
         vault = self.get(Secrets, {}),
         seed = self.get(OneThing, { kind: Cabinet.name }).thing,
         runtime = self.registry(ServerRuntime);
+      async function cleanup() {
+        const thing = seed.value;
+        if (!thing) return;
+        for (const handle of await index.pending({ person }, recovery)) {
+          try {
+            await vault.remove({ thing, token: handle }, recovery);
+            await index.forget({ person, handle }, recovery);
+          } catch {
+            /* Keep this row; other removals can still succeed. */
+          }
+        }
+      }
+      async function stage(handle: string) {
+        writing.add(handle);
+        try {
+          await index.stage({ person, handle }, recovery);
+        } catch (error) {
+          // No publication was submitted. Only here is direct compensation safe.
+          const thing = seed.value;
+          if (thing)
+            await vault
+              .remove({ thing, token: handle }, recovery)
+              .catch(() => {});
+          throw error;
+        }
+      }
       async function main(ctx: Ctx<PiRoamPrincipal>) {
         const access = await requirePrivate(session, ctx);
         if (!access.ticks.includes("send")) throw Error();
@@ -147,7 +245,10 @@ export default defineFacet((host) => {
             message: "",
           };
           const fail = (message: string) => ({ ...state, message });
-          if (action === "get") return state;
+          if (action === "get") {
+            await cleanup().catch(() => {});
+            return state;
+          }
           if (input.revision !== old.revision)
             return fail("Connection changed. Refresh and try again.");
           const thing = seed.value;
@@ -164,6 +265,7 @@ export default defineFacet((host) => {
             action === "refresh" ||
             action === "remove"
           ) {
+            let fresh = "";
             try {
               const key = input.key?.trim() ?? "";
               const models =
@@ -185,6 +287,8 @@ export default defineFacet((host) => {
                 } finally {
                   value.fill(0);
                 }
+                fresh = handle;
+                await stage(handle);
               }
               const revision = handle ? randomUUID() : "";
               if (
@@ -199,8 +303,6 @@ export default defineFacet((host) => {
                   ctx,
                 )) !== "ok"
               ) {
-                if (action === "connect")
-                  await vault.remove({ thing, token: handle }, ctx);
                 throw Error();
               }
               if (
@@ -208,8 +310,7 @@ export default defineFacet((host) => {
                 current.revision === old.revision
               )
                 stop();
-              if (old.handle && old.handle !== handle)
-                await vault.remove({ thing, token: old.handle }, ctx);
+
               return {
                 revision,
                 models,
@@ -220,6 +321,9 @@ export default defineFacet((host) => {
               return fail(
                 "Check key, model access or Vault. Reopen to verify the connection.",
               );
+            } finally {
+              writing.delete(fresh);
+              await cleanup().catch(() => {});
             }
           }
           if (action === "start") {

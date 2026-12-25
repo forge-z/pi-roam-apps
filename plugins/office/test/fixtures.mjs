@@ -115,3 +115,41 @@ export function slides() {
     },
   );
 }
+
+// Three independently authored sheets, with a shared group, a named input,
+// chained dependencies and nonstandard relationship targets.
+export function complex(mutate = (parts) => parts) {
+  const nsSheet = ns + "/spreadsheetml/2006/main";
+  const paths = [
+    "worksheets/raw-data.xml",
+    "tabs/line_items.xml",
+    "worksheets/totals.xml",
+  ];
+  const sheets = ["Inputs", "Line Items", "Report"];
+  const sheet = (rows, extra = "") =>
+    `<worksheet xmlns="${nsSheet}"><sheetData>${rows}</sheetData>${extra}</worksheet>`;
+  return office(
+    {
+      "xl/workbook.xml": "spreadsheetml.sheet.main",
+      ...Object.fromEntries(
+        paths.map((p) => ["xl/" + p, "spreadsheetml.worksheet"]),
+      ),
+    },
+    mutate({
+      "xl/workbook.xml": `<workbook xmlns="${nsSheet}" xmlns:r="${rel}"><sheets>${sheets.map((title, i) => `<sheet name="${title}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames><definedName name="Rate">Inputs!$B$1</definedName></definedNames></workbook>`,
+      "xl/_rels/workbook.xml.rels": links(
+        ...paths.map((p) => ["worksheet", p]),
+      ),
+      "xl/worksheets/raw-data.xml": sheet(
+        `<row r="1"><c r="A1"><v>5</v></c><c r="B1"><v>2</v></c></row><row r="2"><c r="A2"><v>4</v></c></row>`,
+      ),
+      "xl/tabs/line_items.xml": sheet(
+        `<row r="1"><c r="C1"><f t="shared" ref="C1:C2" si="4">Inputs!A1*Rate</f><v>10</v></c></row><row r="2"><c r="C2"><f t="shared" si="4"/><v>8</v></c></row>`,
+        `<mergeCells count="1"><mergeCell ref="E3:G3"/></mergeCells>`,
+      ),
+      "xl/worksheets/totals.xml": sheet(
+        `<row r="1"><c r="A1"><f>SUM('Line Items'!C1:C2)</f><v>18</v></c></row>`,
+      ),
+    }),
+  );
+}

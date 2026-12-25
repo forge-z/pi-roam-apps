@@ -1,3 +1,4 @@
+import { Workbook } from "./workbook.ts";
 import { crc32, inflateRawSync } from "node:zlib";
 export const cap = 8 * 1024 * 1024;
 // Conservative OPC subset. No extraction or path resolution. Bound decompression
@@ -22,12 +23,9 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
       start + bytes.readUInt32LE(end + 12) === end,
   );
   const names = new Set<string>(),
-    formulas: string[] = [],
-    merges: string[] = [];
-  let cells = 0;
+    workbook = new Workbook();
   let at = start,
-    left = 32 * 1024 * 1024,
-    missing = 0;
+    left = 32 * 1024 * 1024;
   for (let i = 0; i < count; i++) {
     requirePart(bytes.readUInt32LE(at) === 0x02014b50);
     const size = bytes.readUInt32LE(at + 24),
@@ -79,39 +77,7 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
           xml,
         ),
       );
-      if (/^xl\/worksheets\/sheet\d+\.xml$/i.test(name)) {
-        // Scan boundaries once, including empty cells. Avoid backtracking over
-        // an unbounded suffix for each tag in a malformed worksheet.
-        let open: { at: number; ref: string } | undefined;
-        for (const token of xml.matchAll(/<(\/?)(?:\w+:)?c\b([^<>]*)>/g)) {
-          if (!token[1]) {
-            requirePart(!open && ++cells <= 150000);
-            if (!token[2]!.endsWith("/"))
-              open = {
-                at: token.index + token[0].length,
-                ref:
-                  token[2]!.match(/\sr\s*=\s*(["'])([A-Z]+\d+)\1/)?.[2] ?? "",
-              };
-            continue;
-          }
-          if (!open) throw Error("Cell boundary");
-          const body = xml.slice(open.at, token.index),
-            ref = open.ref;
-          open = undefined;
-          const f = body.match(/<(?:\w+:)?f\b[^<>]*>([^<]*)/);
-          if (!f) continue;
-          requirePart(ref && formulas.length < 25000);
-          formulas.push(name + ":" + ref + ":" + f[1]);
-          if (!/<(?:\w+:)?v>[^<]+</.test(body)) missing++;
-        }
-        requirePart(!open);
-        for (const m of xml.matchAll(
-          /<(?:\w+:)?mergeCell\b[^<>]*\sref\s*=\s*(["'])([^"'<>]+)\1/g,
-        )) {
-          requirePart(merges.length < 25000);
-          merges.push(name + ":" + m[2]);
-        }
-      }
+      if (format === "xlsx") workbook.scan(name, xml);
     }
     at += 46 + n + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
   }
@@ -126,5 +92,14 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
       names.has("[content_types].xml") &&
       names.has("_rels/.rels"),
   );
-  return { missing, formulas: formulas.sort(), merges: merges.sort(), names };
+  for (const part of workbook.links.values())
+    requirePart(workbook.protectedCells.has(part));
+  const { missing, formulas, merges } = workbook;
+  return {
+    workbook,
+    missing,
+    formulas: formulas.sort(),
+    merges: merges.sort(),
+    names,
+  };
 }

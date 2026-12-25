@@ -54,6 +54,11 @@ async function load(dir: string, name: string) {
   if ((await lstat(path)).nlink !== 1) throw Error("Link");
   return readRegular(path, cap);
 }
+// Recheck the exact bytes used by the engine, after the last access check.
+async function unchanged(dir: string, file: string, input: Buffer) {
+  await folder(dir);
+  if (!input.equals(await load(dir, file))) throw Error("Source changed");
+}
 export async function publish(
   dir: string,
   format: Request["format"],
@@ -67,25 +72,30 @@ export async function publish(
     path = join(dir, file),
     stage = join(dir, "." + randomUUID());
   const handle = await open(stage, "wx", 0o600);
+  let linked = false;
   try {
     try {
-      await handle.writeFile(output);
+      try {
+        await handle.writeFile(output);
+      } finally {
+        await handle.close();
+      }
+      await check();
+      signal?.throwIfAborted();
+      state.check(revision);
+      await link(stage, path);
+      linked = true;
     } finally {
-      await handle.close();
+      await unlink(stage);
     }
-    await check();
     signal?.throwIfAborted();
     state.check(revision);
-    await link(stage, path);
-    if (state.revision !== revision) {
-      await unlink(path);
-      throw Error("Cancelled");
-    }
     state.select(file, output);
-  } finally {
-    await unlink(stage);
+    return path;
+  } catch (error) {
+    if (linked) await unlink(path);
+    throw error;
   }
-  return path;
 }
 export async function operation(
   state: DeskState,
@@ -100,12 +110,12 @@ export async function operation(
   if (
     !person &&
     req.action === "edit" &&
-    state.active &&
-    state.active !== req.file
+    (!state.active ||
+      state.active !== req.file ||
+      req.revision !== state.revision)
   )
     return {
-      status:
-        "Another file is active. Check status and inspect the intended file first.",
+      status: "Inspect the intended file first and pass its current revision.",
     };
   if (state.busy) return { status: "Office busy" };
   state.busy = true;
@@ -125,27 +135,29 @@ export async function operation(
     await check();
     state.check(revision);
     if (!output) {
-      if (report.image && req.file && input) {
-        if (!input.equals(await load(dir, req.file))) throw Error("Changed");
+      if (req.file && input) {
+        await unchanged(dir, req.file, input);
+        signal?.throwIfAborted();
         state.check(revision);
       }
       if (req.file && input && req.action === "inspect")
         state.select(req.file, input);
-      return report;
+      return { ...report, revision: state.revision };
     }
     await folder(dir);
-    if (req.file && input && !input.equals(await load(dir, req.file)))
-      throw Error("Source changed");
     const path = await publish(
       dir,
       req.format,
       output,
       state,
       revision,
-      check,
+      async () => {
+        await check();
+        if (req.file && input) await unchanged(dir, req.file, input);
+      },
       signal,
     );
-    return { ...report, path };
+    return { ...report, path, revision: state.revision };
   } finally {
     state.busy = false;
   }
@@ -206,6 +218,8 @@ export async function panel(
     )
       throw Error("Control required");
     const result = await operation(state, dir, req, true, check, signal);
+    if (!("revision" in result)) return state.snapshot(result.status);
+    state.check(result.revision);
     return {
       ...state.snapshot(result.status),
       ...(result.warning ? { warning: result.warning } : {}),
@@ -215,25 +229,30 @@ export async function panel(
     format = fileFormat(file);
   if (!format || (!state.taken && state.active !== file))
     throw Error("Take control");
-  await folder(dir);
-  const input = await load(dir, file);
-  if (
-    p.action !== "open" &&
-    (state.active !== file || state.fingerprint !== hash(input))
-  )
-    throw Error("Changed");
-  if (p.action === "download") {
-    await check();
-    state.check(p.revision);
-    return { ...state.snapshot(), download: input };
-  }
   if (state.busy) return state.snapshot("Office busy");
   state.busy = true;
   try {
+    await folder(dir);
+    const input = await load(dir, file);
+    state.check(p.revision);
+    async function verify() {
+      await check();
+      await unchanged(dir, file, input);
+      signal?.throwIfAborted();
+      state.check(p.revision);
+    }
+    if (
+      p.action !== "open" &&
+      (state.active !== file || state.fingerprint !== hash(input))
+    )
+      throw Error("Changed");
+    if (p.action === "download") {
+      await verify();
+      return { ...state.snapshot(), download: input };
+    }
     if (p.action === "field" && p.target && state.taken) {
       const field = await fieldText(format, file, input, p.target, signal);
-      await check();
-      state.check(p.revision);
+      await verify();
       return { ...state.snapshot(), field };
     }
     if (p.action === "visual") {
@@ -242,10 +261,7 @@ export async function panel(
         input,
         signal,
       );
-      await check();
-      state.check(p.revision);
-      if (!input.equals(await load(dir, file))) throw Error("Changed");
-      state.check(p.revision);
+      await verify();
       return {
         ...state.snapshot(report.status),
         image: report.image!,
@@ -259,8 +275,7 @@ export async function panel(
       input,
       signal,
     );
-    await check();
-    state.check(p.revision);
+    await verify();
     if (file !== state.active || hash(input) !== state.fingerprint)
       state.select(file, input);
     return {

@@ -160,18 +160,11 @@ export function Editor({
       if (!live.current) return;
       const prev = current.current;
       if (r.files) list(r.files);
-      const changed = prev?.revision !== r.revision;
-      if (quiet && !changed) return;
-      if (changed) {
-        reset();
-        show("");
-        picture(undefined);
-        magnify(0);
-        warn("");
-      }
+      const refresh = input.action === "list";
+      if (quiet && prev?.revision === r.revision) return;
       if (
         r.active &&
-        (changed || (!quiet && input.action === "list")) &&
+        (prev?.revision !== r.revision || refresh) &&
         r.content === undefined
       ) {
         if (!busy) wait(true);
@@ -189,9 +182,20 @@ export function Editor({
         else r = read;
       }
       if (!live.current) return;
+      // A follow-up open can observe new bytes or a different tab's selection.
+      // Never bind an old field, draft or picture to its revision.
+      const changed =
+        prev?.revision !== r.revision || prev?.active !== r.active;
+      if (changed || (refresh && r.active && r.content === undefined)) {
+        reset();
+        show("");
+        picture(undefined);
+        magnify(0);
+        warn("");
+      }
       const { download, content, field, image, pages, ...meta } = r;
       if (input.action === "visual") {
-        if (image && pages) {
+        if (!changed && image && pages) {
           picture({
             data: image.data,
             page: input.page ?? 1,
@@ -219,7 +223,7 @@ export function Editor({
         write(field);
         load(input.target);
       }
-      if (download) {
+      if (!changed && download) {
         const url = URL.createObjectURL(new Blob([new Uint8Array(download)]));
         const link = document.createElement("a");
         link.href = url;
@@ -348,7 +352,12 @@ export function Editor({
             </option>
           ))}
         </select>
-        <button disabled={busy} onClick={() => act("list")}>
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (discard()) act("list");
+          }}
+        >
           Refresh
         </button>
         {active && !creating && (

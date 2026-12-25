@@ -16,6 +16,7 @@ export const Tools = office.thing("tools", toolSwitches(names, "Office"));
 export const args = obj({
   action: oneOf("status", "inspect", "create", "edit"),
   format: oneOf("xlsx", "docx", "pptx"),
+  revision: opt(str({ max: 64 })),
   file: opt(str({ min: 1, max: 240 })),
   view: opt(oneOf("text", "outline", "visual")),
   page: opt(int({ min: 1, max: 200 })),
@@ -36,6 +37,7 @@ const image = obj({
   data: str({ max: 4000000 }),
 });
 export const result = obj({
+  revision: opt(str({ max: 64 })),
   status: str(),
   content: opt(str()),
   image: opt(image),
@@ -85,7 +87,7 @@ export const panelState = obj({
 export type PanelState = Static<typeof panelState>;
 export type PanelInput = Static<typeof panelInput>;
 export const Desk = office.remote("desk", {
-  version: 1,
+  version: 2,
   hostAddress: () => Server(),
   params: { session: SessionId },
   admission: obj({}),

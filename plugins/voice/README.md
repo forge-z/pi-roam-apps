@@ -37,3 +37,5 @@ Only the listed adapters are supported. The main agent writes the answer. The UI
 **0.3.1** · Live input ends after ten 100 ms silence frames, not a separate competing timer. This does not verify playback on a device.
 
 **0.3.2** · Reopening or updating a connection retries cleanup of provider keys. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.
+
+**0.3.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

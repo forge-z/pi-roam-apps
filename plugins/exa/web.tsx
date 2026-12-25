@@ -1,3 +1,4 @@
+import { tool } from "./tools.tsx";
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -60,7 +61,7 @@ export default defineFacet((_, self) => {
     ],
   });
   self.contribute(CodingRailSections, [
-    { slot: "header", part: exa.id("shortcut"), order: 3, component: Shortcut },
+    tool(exa.id("shortcut"), 4, Shortcut),
   ]);
   self.contribute(Translations, labels.translations);
 });

@@ -2,11 +2,11 @@
 
 A native research panel and agent tools for Pi Roam 1.10.0. [Install and verify](SKILL.md). Use in **a trusted private session**. The web panel and agent use the same server client and vault entry. Opening the panel does not call Exa.
 
-English · [Português](README.pt-BR.md) · 0.3.3
+English · [Português](README.pt-BR.md) · 0.3.4
 
 ## Connect
 
-1. Ask the agent to make one Exa panel in the session. Click **Exa** below **Search** in the Coding sidebar (on phones, the navigation drawer). Local panels take priority. Without one, the owner can open the configured default panel in its original session from any owner-only private chat. Reopen the session after configuration changes.
+1. Ask the agent to make one Exa panel in the session. Expand **Tools** if present and click **Exa** in the Coding sidebar (on phones, the navigation drawer). Local panels take priority. Without one, the owner can open the configured default panel in its original session from any owner-only private chat. Reopen the session after configuration changes.
 2. Create a dedicated, limited [Exa API key](https://dashboard.exa.ai/api-keys). Enter it only in the password field in the panel over a secure connection. **Never put it in chat, Telegram, JSON requests, instructions, source files or issues.** No admin key is required. Save key only stores it; verify with a small search, which can use credits.
 3. Once one usable panel is connected, the session prompt directs agents to Exa first for public web searches. This is a session preference, not a global interception of network traffic. It does not replace Pi's conversation search. A paired Telegram chat using the same session can request searches in natural language. Keep one panel for automatic selection.
 4. Settings replaces or disconnects the saved key. Revoke a compromised key at Exa. Removing it does not cancel remote monitors, batches or Agent runs.
@@ -41,3 +41,5 @@ With the owner's approval, set `privatePanel` in the server's `forge.exa.json` t
 **0.3.2** · The Webset items shortcut pre-fills the selected Webset in the advanced request draft. Review it before sending.
 
 **0.3.3** · Connecting, disconnecting, enrolling a monitor or reading the connected panel’s feed retries cleanup of API keys and webhook secrets. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.
+
+**0.3.4** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

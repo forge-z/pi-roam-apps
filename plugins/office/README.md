@@ -1,6 +1,6 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.2 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.3 · Pi Roam 1.10.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
@@ -49,3 +49,5 @@ In **Visual preview**, jump to a sheet, section or slide, zoom with **+ / −**,
 For worker `edit`, pass the active basename and the `revision` returned by `inspect`, `create` or `edit`. After handback or a conflict, inspect again and review the field before retrying. `status` alone is not enough. The panel checks the session revision and re-reads the source before returning previews or publishing an edit. A changed selection invalidates the old field and image. Refresh if another tab was busy. These checks do not lock files against external programs.
 
 XLSX checks cover worksheet XML even outside `sheetN.xml`, sheet bindings, defined names, formula text and attributes (including shared groups and followers), and merges. Literal writes to detected formula cells and ranges are blocked. Unsupported structures can be refused. These are structural comparisons, not dependency evaluation or recalculation. Check cached results and recalculate in Excel.
+
+**0.4.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

@@ -1,4 +1,5 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
+import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -48,12 +49,7 @@ export default defineFacet((_, self) => {
     }),
   ]);
   self.contribute(CodingRailSections, [
-    {
-      slot: "header",
-      part: office.id("shortcut"),
-      order: 4,
-      component: Shortcut,
-    },
+    tool(office.id("shortcut"), 5, Shortcut),
   ]);
   command(self, show);
 });

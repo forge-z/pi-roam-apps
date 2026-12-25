@@ -1,6 +1,6 @@
 {
 	"name": "forge-browser",
-	"version": "0.5.2",
+	"version": "0.5.3",
 	"private": true,
 	"scripts": {
 		"test": "node --test --test-concurrency=1 *.test.mjs"

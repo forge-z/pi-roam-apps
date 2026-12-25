@@ -1,5 +1,6 @@
 // The browser on the page: its pane beside the chat, picks in messages, the tools' cards and their switches.
 
+import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -49,7 +50,7 @@ export default defineFacet((_host, self) => {
 		}),
 	]);
 	self.contribute(CodingRailSections, [
-		{ slot: "header", part: browserPlugin.id("shortcut"), order: 3, component: BrowserShortcut },
+		tool(browserPlugin.id("shortcut"), 3, BrowserShortcut),
 	]);
 	command(self, OpenBrowser);
 	composerPart(self, { slot: "below", part: browserPlugin.id("picks"), component: BridgePart });

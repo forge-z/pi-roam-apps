@@ -1,6 +1,6 @@
 # Pi Goals
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.1 · Pi Roam 1.10.0 + Pi Tasks 0.1.3
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.2 · Pi Roam 1.10.0 + Pi Tasks 0.1.3
 
 Let the main agent work through a reviewed checklist, one step at a time. Off by default. In a private owner-only session, create one active local Pi Tasks checklist. For example, ask for a three-step review of a synthetic draft, without starting work yet. Open **Goals** on the rail or **Open Goals**, inspect every step, choose the limits and confirm **Review & start**. No agent tool, Telegram message, scheduled task or other person can activate the loop. Closing the panel does not pause it.
 
@@ -18,3 +18,5 @@ Review the next unfinished step in Goals. The agent is instructed to verify prio
 With one verified private pairing, **Telegram: completion or blocker only** is optional, off by default and scoped to one approved run. At most one fixed status after a matching completed or blocked turn. No title, note, model result, intermediate message or control button. Mute, quiet hours, a changed pairing or lost access can suppress it. No retry. Limits, interruptions, manual stop and unrelated inputs do not trigger this notice. Tasks completion is agent-reported.
 
 **0.2.1** · A missing, interrupted or truncated final response cannot confirm completion, trigger another turn or qualify for a terminal alert.
+
+**0.2.2** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

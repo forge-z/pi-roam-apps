@@ -3,7 +3,7 @@ name: install-pi-office
 description: Install local document editing on validated copies.
 ---
 
-# Install Pi Office 0.4.2
+# Install Pi Office 0.4.3
 
 1. Ask before installing either the plugin or the engine. Review this directory at a trusted revision. Confirm Pi Roam 1.10.0, Node 26.15, glibc Linux x64, Landlock, seccomp, executable temporary files and util-linux `setpriv` and `prlimit` on the worker host. Never weaken isolation or restart without permission.
 2. From this directory on a matching development checkout run `node --test --test-concurrency=1 *.test.mjs`, TypeScript `--noEmit -p .` and `pi-roam plugin check . --json`. Engine tests skip unless `OFFICE_TEST_BINARY` points to the pinned release executable. Report skips; stop on failure. Review the release, license and digest in `engine.ts`.
@@ -16,4 +16,6 @@ description: Install local document editing on validated copies.
 
 0.4.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. XLSX checks recognize merged ranges with either XML quote style and spaces around the equals sign. These checks are not full spreadsheet validation. A failed staging write triggers cleanup.
 
-0.4.2 verification: run the full synthetic suite serially with `OFFICE_VISUAL_TEST=1 OFFICE_WORKER_TEST=1 OFFICE_TEST_BINARY=$HOME/.cache/forge-office/1.0.166/officecli node --test --test-concurrency=1 *.test.mjs` when the prerequisites above are available. Verify stale reads and saves across two tabs. Worker edits require the exact active basename and `revision` from inspect/create/edit; inspect again after handback. Check shared formulas, nonstandard XML part names and cross-sheet references without replacing formulas. Never infer recalculation from a preview or cache count.
+0.4.3 verification: run the full synthetic suite serially with `OFFICE_VISUAL_TEST=1 OFFICE_WORKER_TEST=1 OFFICE_TEST_BINARY=$HOME/.cache/forge-office/1.0.166/officecli node --test --test-concurrency=1 *.test.mjs` when the prerequisites above are available. Verify stale reads and saves across two tabs. Worker edits require the exact active basename and `revision` from inspect/create/edit; inspect again after handback. Check shared formulas, nonstandard XML part names and cross-sheet references without replacing formulas. Never infer recalculation from a preview or cache count.
+
+Verify the 0.4.3 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.

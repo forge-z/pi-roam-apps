@@ -116,6 +116,27 @@ export function transport(
     async acknowledge(id) {
       await call("answerCallbackQuery", { callback_query_id: id }, 5000);
     },
+    async progress(text, id) {
+      const payload = { chat_id: c.user, text };
+      if (id !== undefined) {
+        if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError(0);
+        // A missing or unchanged message must never cause another send.
+        await call("editMessageText", { ...payload, message_id: id }, 3000);
+        return id;
+      }
+      const sent = await call<{ message_id: number }>(
+        "sendMessage",
+        { ...payload, message_thread_id: c.topic, disable_notification: true },
+        3000,
+      );
+      if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
+        throw new ApiError(0);
+      return sent.message_id;
+    },
+    async clearProgress(id) {
+      if (Number.isSafeInteger(id) && id > 0)
+        await call("deleteMessage", { chat_id: c.user, message_id: id }, 2000);
+    },
     async controls(text, rows, messageId) {
       const payload = {
         chat_id: c.user,

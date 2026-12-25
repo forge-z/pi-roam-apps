@@ -135,6 +135,10 @@ test("Docker secret only from allowed names; no mixing tokens", async () => {
 });
 test("confirmed progress, bounded tracking and silent timeout, memory metadata opt-in", async () => {
   const h = setup({ memory: true, progress: true });
+  h.api.progress = async (text) => {
+    await h.api.send(text, true);
+    return 9;
+  };
   h.pi.privateMain = async () => "main";
   h.pi.progress = async () => ({
     matched: true,

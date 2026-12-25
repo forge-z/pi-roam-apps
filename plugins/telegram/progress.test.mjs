@@ -7,6 +7,7 @@ import {
   ResetEntry,
 } from "@earendil-works/pi-roam/v1";
 import { summarize, notice, minute } from "./progress.ts";
+import { transport } from "./transport.ts";
 import { step } from "./bridge.ts";
 const tag = "Telegram 123456/7";
 const user = inputDraft(
@@ -94,8 +95,16 @@ function setup(config = {}, muted = false) {
     result = { kind: "wait" },
     pulse = summarize([tool, user], tag),
     dispatched = 0;
-  const sent = [];
+  const sent = [],
+    removed = [];
   const api = {
+    progress: async (text, id) => {
+      sent.push([text, true, id]);
+      return id ?? 81;
+    },
+    clearProgress: async (id) => {
+      removed.push(id);
+    },
     next: async () => ({ update_id: 7, message }),
     send: async (...args) => sent.push(args),
   };
@@ -112,6 +121,7 @@ function setup(config = {}, muted = false) {
     pi,
     api,
     sent,
+    removed,
     dispatches: () => dispatched,
     read: () => state,
     advance: (ms) => (now += ms),
@@ -146,6 +156,7 @@ test("two minutes, five minute cadence, single milestone across reopen, then nor
   h.advance(minute);
   await turn.poll();
   assert.equal(h.sent.length, 2);
+  assert.equal(h.sent[1][2], 81);
   h.stage("PR #23 publicado.");
   h.advance(12000);
   await turn.poll();
@@ -159,6 +170,7 @@ test("two minutes, five minute cadence, single milestone across reopen, then nor
   h.advance(10 * minute);
   h.finish();
   assert.equal(await turn.poll(), true);
+  assert.deepEqual(h.removed, [81]);
   assert.deepEqual(h.sent[3], ["Final", false, "main"]);
 });
 test("opt-out, mute, quiet hours, mismatched and unavailable private sessions withhold updates", async () => {
@@ -186,19 +198,124 @@ test("opt-out, mute, quiet hours, mismatched and unavailable private sessions wi
 test("ambiguous progress delivery is not retried and does not hide final answer", async () => {
   const h = setup();
   let attempts = 0;
-  const send = h.api.send;
-  h.api.send = async (...args) => {
+  h.api.progress = async () => {
     if (++attempts === 1) throw Error("uncertain");
-    return send(...args);
+    return 9;
   };
   let t = await h.start();
   h.advance(2 * minute);
   await t.poll();
   t = await h.start();
-  h.advance(minute);
+  h.advance(6 * minute);
   await t.poll();
   assert.equal(attempts, 1);
   h.finish();
   await t.poll();
   assert.equal(h.sent[0][0], "Final");
+});
+test("one temporary Telegram message across recovery, cleanup targets only its confirmed id", async () => {
+  const calls = [];
+  const h = setup();
+  const api = transport(
+    { user: "42", topic: 5, token: "test" },
+    new AbortController().signal,
+    async (url, init) => {
+      const method = url.split("/").at(-1);
+      calls.push([method, JSON.parse(init.body)]);
+      return Response.json({
+        ok: true,
+        result: { message_id: 80 + calls.length },
+      });
+    },
+  );
+  Object.assign(h.api, {
+    progress: api.progress,
+    clearProgress: api.clearProgress,
+    send: api.send,
+  });
+  let t = await h.start();
+  h.advance(2 * minute);
+  await t.poll();
+  assert.equal(h.read().pending.progressId, 81);
+  t = await h.start();
+  h.advance(5 * minute);
+  await t.poll();
+  h.stage("Aguardando sua confirmação.");
+  h.advance(12000);
+  await t.poll();
+  h.finish();
+  await t.poll();
+  assert.deepEqual(
+    calls.map(([method]) => method),
+    [
+      "sendMessage",
+      "editMessageText",
+      "sendMessage",
+      "sendMessage",
+      "deleteMessage",
+    ],
+  );
+  assert.equal(calls[0][1].message_thread_id, 5);
+  assert.equal(calls[0][1].disable_notification, true);
+  assert.equal(calls[1][1].message_id, 81);
+  assert.deepEqual(calls[4][1], { chat_id: "42", message_id: 81 });
+  assert.equal(calls[3][1].text, "Final");
+  assert.equal(h.read().pending, undefined);
+});
+test("one cleanup on timeout, supersession, suppression and recovery expiry", async () => {
+  for (const mode of ["timeout", "skip", "empty", "expired"]) {
+    const h = setup(),
+      t = await h.start();
+    h.advance(2 * minute);
+    await t.poll();
+    if (mode === "timeout" || mode === "expired") h.advance(60 * minute);
+    else
+      h.pi.inspect = async () =>
+        mode === "skip" ? { kind: "skip" } : { kind: "reply", text: " " };
+    if (mode === "expired") await h.start();
+    else await t.poll();
+    assert.deepEqual(h.removed, [81]);
+    assert.equal(h.read().pending, undefined);
+  }
+});
+test("failed edits never create replacement messages; deletion failure cannot swallow the final reply", async () => {
+  const h = setup();
+  const t = await h.start();
+  h.advance(2 * minute);
+  await t.poll();
+  let edits = 0;
+  const api = transport(
+    { user: "42", token: "test" },
+    new AbortController().signal,
+    async (url) => {
+      edits++;
+      assert.ok(url.endsWith("/editMessageText"));
+      return Response.json({ ok: false, error_code: 400 });
+    },
+  );
+  h.api.progress = api.progress;
+  h.api.clearProgress = async () => {
+    throw Error("unavailable");
+  };
+  h.advance(5 * minute);
+  await t.poll();
+  assert.equal(edits, 1);
+  h.finish();
+  await t.poll();
+  assert.deepEqual(h.sent.at(-1), ["Final", false, "main"]);
+  assert.equal(h.read().delivery, "sent");
+});
+test("a failed final delivery still clears only the temporary status", async () => {
+  const h = setup();
+  const t = await h.start();
+  h.advance(2 * minute);
+  await t.poll();
+  h.finish();
+  h.api.send = async () => {
+    assert.deepEqual(h.removed, []);
+    throw Error("delivery failed");
+  };
+  await assert.rejects(t.poll(), /delivery failed/);
+  assert.deepEqual(h.removed, [81]);
+  assert.equal(h.read().delivery, "send-failed");
 });

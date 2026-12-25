@@ -90,12 +90,16 @@ export type Checkpoint = {
     started: number;
     sent?: boolean;
     progressAt?: number;
+    // Zero reserves an unconfirmed send. Never create a replacement for it.
+    progressId?: number;
     milestone?: number;
   };
 };
 export type Transport = {
   next(offset: number): Promise<Update | undefined>;
   send(text: string, silent?: boolean, conversation?: string): Promise<void>;
+  progress?(text: string, id?: number): Promise<number>;
+  clearProgress?(id: number): Promise<void>;
   acknowledge?(id: string): Promise<void>;
   attachment?(m: Media): Promise<string>;
   file?(conversation: string): Promise<boolean>;
@@ -130,8 +134,17 @@ export async function step(
     throw Error("Invalid update sequence");
   let last = n,
     muted = current.muted === true;
-  const done = (delivery = "ignored") =>
-    save({ offset: last + 1, since: current.since, delivery, muted });
+  let progressId =
+    current.pending?.update === n ? current.pending.progressId : undefined;
+  const done = async (delivery = "ignored") => {
+    await save({ offset: last + 1, since: current.since, delivery, muted });
+    // Never put a network operation between reserving and sending the final reply.
+    if (delivery === "dispatching") return;
+    const id = progressId;
+    progressId = undefined;
+    if (id && Number.isSafeInteger(id) && id > 0)
+      await api.clearProgress?.(id).catch(() => {});
+  };
   let m = update.message;
   let original: string | undefined;
   const callback = update.callback_query;
@@ -409,8 +422,12 @@ export async function step(
             !quiet(cfg, now())
           ) {
             // Reserve before sending. A failed or ambiguous notice never replays the turn.
+            const durable = fresh && (p.stage === "pr" || p.stage === "review");
+            const id = progressId;
+            if (!durable && id === undefined) progressId = 0;
             pending = {
               ...pending!,
+              progressId,
               sent: true,
               progressAt: at,
               milestone: p.event || pending!.milestone,
@@ -418,7 +435,24 @@ export async function step(
             await save({ ...current, pending });
             const pt =
               m.from?.language_code?.toLowerCase().startsWith("pt") ?? false;
-            await notify(notice(p, at - started, pt, fresh));
+            const text = notice(p, at - started, pt, fresh);
+            if (durable) await notify(text);
+            else if (
+              api.progress &&
+              (id === undefined || (Number.isSafeInteger(id) && id > 0))
+            ) {
+              const sent = await api.progress(text, id).catch(() => undefined);
+              if (
+                id === undefined &&
+                sent &&
+                Number.isSafeInteger(sent) &&
+                sent > 0
+              ) {
+                progressId = sent;
+                pending = { ...pending, progressId };
+                await save({ ...current, pending });
+              }
+            }
           }
         }
         return false;

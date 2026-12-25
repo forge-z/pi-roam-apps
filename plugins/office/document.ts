@@ -80,6 +80,8 @@ export async function processDocument(
   const before = input ? inspect(input, format) : undefined;
   if ((action === "inspect" || action === "edit") !== !!input)
     throw Error("Input mismatch");
+  if (format === "xlsx" && action === "edit")
+    for (const op of ops) before!.workbook.editable(op.path);
   return isolated(
     engine,
     signal,
@@ -116,7 +118,7 @@ export async function processDocument(
       } else await run("create", file);
       const warning = (n: number) =>
         format === "xlsx"
-          ? `Detected ${n} formula cells without a cached result. Check recalculation in Excel before relying on totals.`
+          ? `Detected ${n} formula cells without a cached result. Cached values may be stale. Recalculate in Excel before relying on totals.`
           : "Check layout in Office before distribution.";
       if (action === "inspect") {
         if (req.view === "visual") {
@@ -173,6 +175,8 @@ export async function processDocument(
         for (const key of before.names)
           if (!after.names.has(key)) throw Error("Lost part");
         if (
+          JSON.stringify(before.workbook.structure()) !==
+            JSON.stringify(after.workbook.structure()) ||
           JSON.stringify(before.formulas) !== JSON.stringify(after.formulas) ||
           JSON.stringify(before.merges) !== JSON.stringify(after.merges)
         )
@@ -199,7 +203,8 @@ export async function fieldText(
     file,
     changes: [{ target, value: "example" }],
   });
-  inspect(input, format);
+  const source = inspect(input, format);
+  if (format === "xlsx") source.workbook.editable(target);
   return isolated(executable, signal, async (work, run) => {
     const name = "document." + format;
     await writeFile(join(work, name), input, { flag: "wx" });

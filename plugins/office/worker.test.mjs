@@ -177,6 +177,19 @@ test(
       });
       assert.equal(saved.status, "Validated copy");
       assert.notEqual(saved.active, manual.active);
+      for (const action of ["open", "visual", "field", "save", "download"]) {
+        const stale = await panel({
+          action,
+          revision: manual.revision,
+          file: manual.active,
+          target: "/Sheet1/A1",
+          request: create,
+        });
+        assert.equal(stale.active, saved.active);
+        assert.equal(stale.revision, saved.revision);
+        for (const key of ["content", "field", "image", "download"])
+          assert.equal(stale[key], undefined);
+      }
       const download = await panel({
         action: "download",
         revision: saved.revision,
@@ -187,6 +200,12 @@ test(
         revision: saved.revision,
       });
       assert.equal(handback.active, saved.active);
+      const edit = { ...create, action: "edit", file: saved.active };
+      assert.match(await ask(edit), /current revision/);
+      assert.match(
+        await ask({ ...edit, revision: saved.revision }),
+        /current revision/,
+      );
       if (process.env.OFFICE_VISUAL_TEST) {
         const code = `const r=await tools.forge__office__tools__document(${JSON.stringify({ action: "inspect", file: handback.active, format: "xlsx", view: "visual", page: 1 })});return [r.status,r.image?.mimeType]`;
         h.respond([
@@ -207,14 +226,23 @@ test(
         }),
         /Revised/,
       );
+      const inspected = await ask({
+        action: "inspect",
+        format: "xlsx",
+        file: manual.active,
+        view: "text",
+      });
+      assert.match(inspected, /Example/);
+      const current = await panel({ action: "list" });
+      assert.ok(inspected.includes(current.revision));
       assert.match(
         await ask({
-          action: "inspect",
-          format: "xlsx",
+          ...edit,
           file: manual.active,
-          view: "text",
+          revision: current.revision,
+          changes: [{ target: "/Sheet1/A1", value: "Worker copy" }],
         }),
-        /Example/,
+        /Validated copy/,
       );
     }
   },

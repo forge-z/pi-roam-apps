@@ -1,6 +1,6 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.1 · Pi Roam 1.10.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.2 · Pi Roam 1.10.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
@@ -43,3 +43,9 @@ Após **Take control**, toque numa célula reconhecida na grade de texto, num pa
 Em **Visual preview**, vá direto a uma aba, seção ou slide, use **+ / −** e role ou ajuste a imagem. Em apresentações, há um atalho para ler a primeira forma do slide exibido. O PNG não é editável. O campo pode representar só parte do texto. Se o atalho estiver ausente ou ambíguo (por exemplo, um parágrafo identificado por metadados), use **Read field** com a posição exata. Campos incompatíveis e fórmulas continuam protegidos.
 
 **0.4.1** · A conferência de intervalos mesclados no XLSX aceita os dois tipos de aspas XML e espaços em torno do sinal de igualdade. Não é uma validação completa da planilha. Se a gravação temporária falhar, o plugin tenta remover a cópia parcial.
+
+### 0.4.2 · Edição em várias abas
+
+Ao usar `edit` pelo agente, informe o nome do arquivo ativo e a `revision` devolvida por `inspect`, `create` ou `edit`. Depois de devolver o controle ou se houver conflito, use `inspect` novamente e confira o campo antes de repetir a edição. Só `status` não basta. O painel confere a revisão da sessão e relê a origem antes de mostrar prévias ou publicar uma edição. A troca de seleção invalida o campo e a imagem anteriores. Use **Refresh** se outra aba estiver ocupada. Isso não bloqueia alterações feitas por outros programas.
+
+No XLSX, a comparação inclui XML de planilhas mesmo fora do padrão `sheetN.xml`, vínculos entre abas e arquivos, nomes definidos, texto e atributos das fórmulas (inclusive grupos compartilhados e suas células) e mesclagens. Não é possível gravar valores em células ou intervalos de fórmula detectados. Estruturas incompatíveis podem ser recusadas. A comparação é estrutural: não avalia dependências nem garante recálculo. Confira os valores em cache e recalcule no Excel.

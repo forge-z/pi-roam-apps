@@ -1,6 +1,6 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.1 · Pi Roam 1.10.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.2 · Pi Roam 1.10.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
@@ -43,3 +43,9 @@ After **Take control**, tap a recognized cell in the text grid, a numbered Word 
 In **Visual preview**, jump to a sheet, section or slide, zoom with **+ / −**, and scroll or fit. Presentations also have a shortcut to read shape 1 of the displayed slide. The PNG itself is not editable. A field may represent only part of the displayed text. If a shortcut is absent or ambiguous (for example a Word paragraph identified by metadata), use **Read field** with the exact position. Unsupported fields and formulas remain protected.
 
 **0.4.1** · XLSX checks recognize merged ranges with either XML quote style and spaces around the equals sign. These checks are not full spreadsheet validation. A failed staging write triggers cleanup.
+
+### 0.4.2 · Editing across tabs
+
+For worker `edit`, pass the active basename and the `revision` returned by `inspect`, `create` or `edit`. After handback or a conflict, inspect again and review the field before retrying. `status` alone is not enough. The panel checks the session revision and re-reads the source before returning previews or publishing an edit. A changed selection invalidates the old field and image. Refresh if another tab was busy. These checks do not lock files against external programs.
+
+XLSX checks cover worksheet XML even outside `sheetN.xml`, sheet bindings, defined names, formula text and attributes (including shared groups and followers), and merges. Literal writes to detected formula cells and ranges are blocked. Unsupported structures can be refused. These are structural comparisons, not dependency evaluation or recalculation. Check cached results and recalculate in Excel.

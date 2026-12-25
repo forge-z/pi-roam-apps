@@ -134,6 +134,13 @@ test(
       await delay(100);
     }
     assert.equal(state.offset, 12);
+    assert.equal(
+      await pi.progress({
+        conversation: await pi.main(),
+        tag: "Telegram 123456/11",
+      }),
+      undefined,
+    );
     assert.equal(sent.length, 1);
     assert.equal(sent[0].text, "Hello from Pi");
     assert.equal(sent[0].chat_id, "42");

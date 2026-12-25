@@ -45,6 +45,7 @@ function setup(config = {}) {
   return {
     api,
     inputs,
+    pi,
     sent,
     state: () => state,
     advance: (t) => (time += t),
@@ -132,17 +133,25 @@ test("Docker secret only from allowed names; no mixing tokens", async () => {
   ])
     await assert.rejects(resolveBindings(JSON.stringify([bad]), read));
 });
-test("one progress update per turn, timeout silent, memory metadata opt-in", async () => {
+test("confirmed progress, bounded tracking and silent timeout, memory metadata opt-in", async () => {
   const h = setup({ memory: true, progress: true });
+  h.pi.privateMain = async () => "main";
+  h.pi.progress = async () => ({
+    matched: true,
+    tools: 3,
+    errors: 0,
+    stage: "none",
+    event: 0,
+  });
   h.wait();
   const pending = await h.send("hello");
   assert.match(h.inputs[0].tag, /@.*:42$/);
-  h.advance(61000);
+  h.advance(121000);
   await pending.poll();
   await pending.poll();
   assert.equal(h.sent.length, 1);
-  assert.ok(h.state().pending.notified);
-  h.advance(900000);
+  assert.ok(h.state().pending.progressAt);
+  h.advance(3600000);
   assert.ok(await pending.poll());
   assert.equal(h.state().delivery, "timeout");
   assert.ok(h.sent.every((s) => s[1]));

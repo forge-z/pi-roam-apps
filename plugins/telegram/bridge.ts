@@ -1,3 +1,5 @@
+import type { Pulse } from "./contract.ts";
+import { notice, minute } from "./progress.ts";
 import { isReply, replyContext } from "./reply.ts";
 import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
@@ -24,6 +26,7 @@ export type Request = {
 };
 export type Pi = {
   launch?(req: Request & { text: string }): Promise<string>;
+  progress?(req: Request): Promise<Pulse | undefined>;
   privateMain?(): Promise<string>;
   taskState?(): Promise<{ main: string; idle: boolean }>;
   models?(pick?: Selection): Promise<Catalog | string>;
@@ -50,7 +53,7 @@ export type Update = {
   };
   message?: Media & {
     message_id?: number;
-    from?: { id: number; is_bot: boolean };
+    from?: { id: number; is_bot: boolean; language_code?: string };
     chat: { id: number; type: string };
     message_thread_id?: number;
     date: number;
@@ -86,7 +89,8 @@ export type Checkpoint = {
     tag: string;
     started: number;
     sent?: boolean;
-    notified?: boolean;
+    progressAt?: number;
+    milestone?: number;
   };
 };
 export type Transport = {
@@ -106,7 +110,7 @@ export type Transport = {
   react(id: number, emoji: string): Promise<boolean>;
 };
 export type Save = (checkpoint: Checkpoint) => Promise<void>;
-const maximumWait = 15 * 60_000;
+const maximumWait = 60 * minute;
 // Do not store chat text in the checkpoint. Telegram retains an update until
 // getUpdates is called with an offset greater than that update's id.
 export async function step(
@@ -360,7 +364,7 @@ export async function step(
   }
   // A receipt means accepted, not successful. Never replay one on journal recovery.
   let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
-  let notified = !!pending.notified;
+  let nextSample = started + 12000;
   const notify = async (text: string) => {
     await api.send(text, true).catch(() => {});
   };
@@ -383,15 +387,39 @@ export async function step(
           )
             await api.react?.(replyTo, "👀").catch(() => false);
         }
-        if (cfg.progress && !notified && now() - started >= 60000) {
-          notified = true;
-          await save({
-            ...current,
-            pending: { ...pending!, sent: true, notified: true },
-          });
-          await notify(
-            "Still working. I will let you know when the answer is ready.",
-          );
+        const at = now();
+        if (
+          cfg.progress !== false &&
+          pi.progress &&
+          pi.privateMain &&
+          !muted &&
+          !reaction &&
+          at >= nextSample &&
+          !quiet(cfg, at)
+        ) {
+          nextSample = at + 12000;
+          const p = await pi.progress(request).catch(() => undefined);
+          const previous = pending!.progressAt;
+          const fresh = !!p?.event && p.event > (pending!.milestone ?? 0);
+          const due = at - (previous ?? started) >= (previous ? 5 : 2) * minute;
+          if (
+            p?.matched &&
+            (fresh || due) &&
+            (await pi.privateMain().catch(() => undefined)) === conversation &&
+            !quiet(cfg, now())
+          ) {
+            // Reserve before sending. A failed or ambiguous notice never replays the turn.
+            pending = {
+              ...pending!,
+              sent: true,
+              progressAt: at,
+              milestone: p.event || pending!.milestone,
+            };
+            await save({ ...current, pending });
+            const pt =
+              m.from?.language_code?.toLowerCase().startsWith("pt") ?? false;
+            await notify(notice(p, at - started, pt, fresh));
+          }
         }
         return false;
       }

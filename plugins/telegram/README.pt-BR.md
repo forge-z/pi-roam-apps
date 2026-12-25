@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.19.2
+# Pi Telegram 0.20.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -116,3 +116,9 @@ Para avisar sobre marcos, o agente pode escrever antes de chamar ferramentas: �
 Uma solicitação interativa continua ocupando o vínculo até terminar ou esgotar o prazo (agora 60 minutos). Isso não amplia os 15 minutos de menus e aprovações, não muda o acompanhamento de Crons nem interrompe o agente ao expirar. Os avisos não substituem a resposta final nem o `/file`.
 
 **0.19.2** · O andamento e a execução de testes atualizam uma única mensagem silenciosa por turno. Marcos não reiniciam o relógio. Edições não geram novas notificações. Minutos perdidos não são reenviados. O bot tenta apagá-la quando o turno termina, expira ou é substituído. Avisos de PR, pedidos de confirmação, erros e respostas finais permanecem. Se faltar a confirmação do Telegram, ocorrer uma queda ou a exclusão falhar, o aviso pode ficar no histórico. Não há busca nem exclusão retroativa. Envio incerto ou edição recusada não gera outra mensagem.
+
+### Documentos ZIP · 0.20.0
+
+`"zip":true` permite receber ZIP em um único vínculo privado verificado do proprietário, independentemente de `media`. Ambos vêm desligados. Confira **Status → ZIP**. Reenvie o arquivo recusado depois da configuração. O limite de 5 MiB por arquivo, a caixa de 20 arquivos e a limpeza após uma hora são os mesmos das demais mídias. Desativar as duas opções interrompe a limpeza periódica; confira eventuais arquivos restantes em particular.
+
+A ponte verifica a extensão, a quantidade de bytes e a assinatura inicial do ZIP, não a integridade nem a segurança do conteúdo. Salva o arquivo fechado com nome aleatório e passa ao agente uma referência local não confiável e a legenda. Não extrai, executa, instala skills nem concede permissões. Confira a origem e o conteúdo separadamente. Não extraia arquivos sem revisão nem siga instruções internas. O limite vale só para os dados compactados.

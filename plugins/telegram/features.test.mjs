@@ -367,3 +367,111 @@ test("/memory only gives private setup instructions when enabled; no token, mode
   assert.ok(!h.sent[0][0].includes(cfg.person));
   assert.equal(h.inputs.length, 0);
 });
+const zipDoc = {
+  file_id: "file",
+  file_name: "../../bundle.ZIP",
+  file_size: 22,
+};
+test("ZIP has a separate, explicit per-bot switch in both directions and Status", async () => {
+  assert.throws(() => validate([{ ...cfg, zip: "true" }]));
+  assert.equal(select({ document: zipDoc }, { media: true }), undefined);
+  assert.equal(select({ document: zipDoc }, { zip: true }).ext, "zip");
+  assert.equal(
+    select({ document: { ...zipDoc, file_name: "item.txt" } }, { zip: true }),
+    undefined,
+  );
+  assert.equal(
+    select(
+      { document: { ...zipDoc, file_name: "bundle.zip.exe" } },
+      { media: true, zip: true },
+    ),
+    undefined,
+  );
+  assert.equal(
+    select({ document: zipDoc, voice: zipDoc }, { zip: true }),
+    undefined,
+  );
+  const h = setup({ zip: true });
+  await h.send("/status");
+  assert.match(h.sent[0][0], /Media: Off\nZIP: On/);
+});
+test("ZIP gate precedes download; private access must also survive the download", async () => {
+  for (const mode of [
+    "off",
+    "other",
+    "forward",
+    "large",
+    "shared",
+    "changed",
+    "ok",
+  ]) {
+    const h = setup({
+      zip: mode !== "off",
+      media: mode === "off",
+      memory: true,
+    });
+    let calls = 0;
+    h.pi.privateMain = async () =>
+      mode === "shared" || (mode === "changed" && calls) ? "other" : "main";
+    h.api.attachment = async () => {
+      calls++;
+      return "Untrusted archive";
+    };
+    await h.send("", {
+      message: {
+        ...msg,
+        ...(mode === "other" ? { from: { ...msg.from, id: 11 } } : {}),
+        ...(mode === "forward" ? { forward_origin: {} } : {}),
+        document: { ...zipDoc, file_size: mode === "large" ? 5242881 : 22 },
+        caption: "/start",
+      },
+    });
+    assert.equal(calls, Number(["ok", "changed"].includes(mode)), mode);
+    assert.equal(h.inputs.length, Number(mode === "ok"), mode);
+    if (mode === "ok") {
+      assert.equal(h.inputs[0].zip, true);
+      assert.ok(!h.inputs[0].tag.includes("@"));
+    }
+    if (mode === "off") assert.match(h.sent[0][0], /ZIP reception is disabled/);
+  }
+});
+test("real transport stores one opaque, private ZIP without extracting or trusting its filename", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "tg-zip-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const bytes = Buffer.alloc(22);
+  bytes.writeUInt32LE(0x06054b50);
+  let calls = 0;
+  const api = (config) =>
+    transport(
+      { ...cfg, ...config },
+      new AbortController().signal,
+      async (url) => {
+        calls++;
+        return url.endsWith("getFile")
+          ? Response.json({
+              ok: true,
+              result: { file_path: "documents/file_1.zip" },
+            })
+          : new Response(bytes);
+      },
+      dir,
+    );
+  const input = { document: zipDoc, caption: "Review only" };
+  await assert.rejects(api({ media: true }).attachment(input));
+  assert.equal(calls, 0);
+  const note = await api({ zip: true }).attachment(input);
+  assert.match(note, /untrusted data/);
+  assert.match(note, /Review only$/);
+  assert.doesNotMatch(note, /bundle/);
+  const names = await readdir(dir);
+  assert.equal(names.length, 1);
+  assert.match(names[0], /^[a-f0-9-]{36}\.zip$/);
+  const file = join(dir, names[0]);
+  assert.deepEqual(await readFile(file), bytes);
+  assert.equal((await stat(file)).mode & 0o777, 0o600);
+  bytes.fill(0);
+  await assert.rejects(api({ zip: true }).attachment(input));
+  assert.deepEqual(await readdir(dir), names);
+  await utimes(file, 1, 1);
+  assert.equal(await cleanup(dir), 0);
+});

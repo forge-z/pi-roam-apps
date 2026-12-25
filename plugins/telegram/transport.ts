@@ -181,8 +181,8 @@ export function transport(
       return true;
     },
     async attachment(m) {
-      const selected = select(m);
-      if (!inbox || !c.media || !selected) throw Error("Unsupported");
+      const selected = select(m, c);
+      if (!inbox || !selected) throw Error("Unsupported");
       const info = await call<{ file_path: string }>("getFile", {
         file_id: selected.ref.file_id,
       });

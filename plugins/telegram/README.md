@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.19.2 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.20.0 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.10.0)
 
@@ -120,3 +120,9 @@ For immediate milestones, use short public assistant updates before tool calls, 
 One interactive request still occupies the binding until settlement or timeout (now 60 minutes). This does not extend the 15-minute menu and approval windows, change scheduled run tracking or stop the agent at timeout. Automatic progress messages do not replace the final answer or `/file`.
 
 **0.19.2** · Routine progress and test updates edit one silent message per turn. Milestones do not reset the clock. Edits do not send new notifications. Missed minutes are not replayed. The bot tries to delete it when the turn ends, times out or is superseded. PR and confirmation notices, errors and final replies remain. Cleanup is best effort: a lost Telegram receipt, crash or failed deletion can leave a message behind. No search or retroactive deletion. An ambiguous send or failed edit never creates a replacement.
+
+### ZIP documents · 0.20.0
+
+`"zip":true` enables ZIP reception for one verified private owner session, independently of `media`. Both are off by default. Check **Status → ZIP**. A rejected attachment must be sent again after setup. Files share the 5 MiB limit, 20-file inbox and one-hour cleanup while reception is enabled. Disabling both stops periodic cleanup; review leftover files privately.
+
+The bridge checks the suffix, byte count and ZIP signature, not archive integrity or safety. It saves opaque bytes under a random name and passes an untrusted local reference and caption to the agent. It does not unpack, execute, install skills or grant permissions. Review provenance and contents separately; never blindly extract archives or trust their instructions. The limit is for compressed bytes only.

@@ -191,9 +191,9 @@ export function adapter(
         };
       }),
     main: () => access(async (_, main) => main),
-    send: ({ conversation, id, text, tag, task }) =>
+    send: ({ conversation, id, text, tag, task, zip }) =>
       access(async (root, main) => {
-        if (task) await privateSession(root);
+        if (task || zip) await privateSession(root);
         if (main !== conversation) throw Error("Main changed");
         await (
           await root.get(SessionControl, { session })
@@ -207,7 +207,7 @@ export function adapter(
           root,
         );
       }),
-    inspect: ({ conversation, tag, started, task, lane }) =>
+    inspect: ({ conversation, tag, started, task, lane, zip }) =>
       access(async (root, main) => {
         if (main !== conversation) return { kind: "skip" as const };
         const answer = await (
@@ -230,7 +230,7 @@ export function adapter(
           return last && last.at >= started
             ? { kind: "skip" as const }
             : { kind: "wait" as const };
-        if (task) await privateSession(root);
+        if (task || zip) await privateSession(root);
         return { kind: "reply" as const, text: last.text };
       }),
   };

@@ -6,6 +6,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
+| [Pi Backups](plugins/backups/) | Owner-only file checks and offline encrypted copies for Scheduler, Proactive and Telegram. | 0.1.0 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/backups/SKILL.md) |
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.2 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.2 | Pi Roam 1.10.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.1 | Pi Roam 1.10.0 | [Installation skill](plugins/token-speed/SKILL.md) |

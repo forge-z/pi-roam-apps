@@ -13,4 +13,6 @@ description: Install the owner-only website login panel using Pi Secrets.
 
 30 days requires Browser 0.4.3 and Logins 0.5 or later. Existing grants retain their original expiry. Revoke and approve again to renew.
 
-0.5.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.
+0.5.2 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.
+
+Refreshing the login list or changing an entry retries cleanup of credentials. Use synthetic fixtures to check interrupted writes and concurrent changes. Confirm index state separately from Vault removal. Never sweep the Vault or promise recovery of unjournaled handles.

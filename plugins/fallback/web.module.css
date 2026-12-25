@@ -1,0 +1,28 @@
+.box {
+  display: grid;
+  gap: 12px;
+  max-width: 32rem;
+  margin: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  max-height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.box p {
+  margin: 0;
+}
+.box button {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.box button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}

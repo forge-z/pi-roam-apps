@@ -15,6 +15,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.1 | Pi Roam 1.10.0 | [Installation skill](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders and approved AI schedules. | 0.6.2 | Pi Roam 1.10.0 | [Installation skill](plugins/scheduler/SKILL.md) |
 | [Pi Tasks](plugins/tasks/) | A live session checklist with a saved checkpoint for the next step. | 0.1.3 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
+| [Pi Fallback](plugins/fallback/) | Owner-confirmed, answer-only recovery after selected model usage limits. | 0.1.0 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Owner-approved continuation of an active Tasks checklist with turn, time and token thresholds. | 0.2.2 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/) | Private follow-ups and optional count-only alerts. | 0.2.2 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
 | [Pi Voice](plugins/voice/) | Main-agent calls, local mic checks and optional verified Live playback. | 0.3.3 | Pi Roam 1.10.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |

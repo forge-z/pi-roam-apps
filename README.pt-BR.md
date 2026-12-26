@@ -21,6 +21,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 | [Pi Proactive](plugins/proactive/README.pt-BR.md) | Pendências privadas e alertas opcionais só com a contagem. | 0.2.3 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/proactive/SKILL.md) |
 | [Pi Voice](plugins/voice/README.pt-BR.md) | Chamadas com o agente principal, teste local e reprodução Live opcional. | 0.3.4 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/voice/SKILL.md) |
 | [Pi Office](plugins/office/README.pt-BR.md) | Painel Office para pessoas e agentes, com prévias visuais, controle manual e cópias validadas. Linux x64. | 0.4.4 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/office/SKILL.md) |
+| [Pi Skills](plugins/skills/README.pt-BR.md) | Rascunhos privados de skills, testes de gatilhos, histórico e exportação em texto para revisão. Não instala rascunhos. | 0.1.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/skills/SKILL.md) |
 | [Pi Exa](plugins/exa/README.pt-BR.md) | Busca, extração, Agent, Websets e monitores com eventos assinados. | 0.3.5 | Pi Roam 1.12.0 | [Guia de instalação](plugins/exa/SKILL.md) |
 
 Revise o código em uma versão de confiança e envie o `SKILL.md` dessa mesma versão ao agente. Cada plugin tem seu próprio manifesto, testes e controle de escopo. O guia não é necessário para o funcionamento do plugin.

@@ -101,6 +101,19 @@ export function transport(
         5000,
       );
     },
+    async peek(offset) {
+      // Never move the offset to look for a button or start a second listener.
+      return call<Update[]>(
+        "getUpdates",
+        {
+          offset,
+          limit: 100,
+          timeout: 0,
+          allowed_updates: ["message", "message_reaction", "callback_query"],
+        },
+        3500,
+      );
+    },
     async next(offset) {
       const updates = await call<Update[]>("getUpdates", {
         offset,

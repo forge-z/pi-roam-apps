@@ -1,0 +1,7 @@
+{
+  "name": "forge.ask",
+  "version": "0.1.0",
+  "title": "Pi Ask",
+  "description": "One-time clarification choices for the private main conversation.",
+  "requires": ["pi.harness", "pi.transcript"]
+}

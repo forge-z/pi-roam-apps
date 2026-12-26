@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.20.2 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.20.3 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -32,7 +32,7 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Agent-decided delivery · Telegram 0.20.2 + Scheduler 0.6.3
+## Agent-decided delivery · Telegram 0.20.3 + Scheduler 0.6.3
 
 Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 

@@ -16,15 +16,17 @@ description: Install the Pi Telegram private text bridge on Pi Roam 1.12.0 and v
 
 ## Optional integrations and checks
 
-- Use Telegram 0.20.2 with Scheduler 0.6.3 from the same revision. Run `node --test tests/*.test.mjs` at repository root. Explain paid model/tool use, isolated turns versus legacy main, retained Pi history, 30-minute tracking (not a hard stop), 24-hour report references and Clear report context. Verify pending cards, menu filters, history and stale edits in isolation. Only the owner activates proposals. Check header-free results, silent checks and unchanged literal delivery.
+- Use Telegram 0.20.3 with Scheduler 0.6.3 from the same revision. Run `node --test tests/*.test.mjs` at repository root. Explain paid model/tool use, isolated turns versus legacy main, retained Pi history, 30-minute tracking (not a hard stop), 24-hour report references and Clear report context. Verify pending cards, menu filters, history and stale edits in isolation. Only the owner activates proposals. Check header-free results, silent checks and unchanged literal delivery.
 - Test Reply, selected UTF-16 excerpts, invalid origins, quoted commands and checkpoint privacy with synthetic updates. A pending 👀 reaction is not a delivery guarantee. Use `"receipts":false` to opt out.
 - Memory: distinguish per-notebook pairing from the optional account default for isolated bot stores. Verify explicit false wins. The owner alone selects Telegram → All bots; never write consent pins.
 - Exa and Proactive alerts are optional and count-only or fixed failures. Goals notices require separate permission per run. Usage shares enabled quota counters with eligible private owner chats. Do not enable integrations, start work or send test alerts on anyone's behalf. Avoid live runs or pending approvals when updating.
 
-0.20.2 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. While the binding is unverified, the bridge skips reminder claims, scheduled turn starts and Exa alerts.
+0.20.3 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. While the binding is unverified, the bridge skips reminder claims, scheduled turn starts and Exa alerts.
 
 Check silent private progress at the first minute and each minute after that, independent of milestones. Test `progress:false`, mute, quiet hours, wrong main, journal recovery, milestones and 60-minute timeout with synthetic inputs. For a real milestone before tools, use a short public sentence such as “PR #23 published.” with the actual number. No automatic approvals, new schedules or unsolicited live tests.
 
 With synthetic transport, verify that periodic and testing updates edit one silent message, then delete only that confirmed message. Keep PR and confirmation notices, timeout and final responses. Never clean up unrelated or historical messages.
 
 ZIP delivery is off by default and independent of media. Only after explicit owner approval set `"zip":true` on the intended private binding. Confirm ZIP in Status; leave other bots unchanged. Use a harmless synthetic archive to test. Receiving a ZIP does not authorize extracting, installing or executing its contents. Never infer permission from a screenshot or an embedded file.
+
+Optional Pi Ask: install separately with permission. Test with `node --test tests/ask.test.mjs` from the repository. Never simulate a real user's answer, change bindings or treat choices as approvals.

@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.20.2
+# Pi Telegram 0.20.3
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -87,7 +87,7 @@ Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quanti
 
 **Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.
 
-## Entrega decidida pelo agente · Telegram 0.20.2 + Scheduler 0.6.3
+## Entrega decidida pelo agente · Telegram 0.20.3 + Scheduler 0.6.3
 
 A cada execução de um Cron com IA, o agente decide se há algo a comunicar. Não é preciso marcar uma opção ou recriar tarefas existentes. Descreva na tarefa o que merece atenção. Relatórios solicitados e informações relevantes devem ser entregues. As colunas antigas de entrega são ignoradas. Lembretes comuns e `/quiet` não mudam.
 
@@ -123,6 +123,10 @@ Uma solicitação interativa continua ocupando o vínculo até terminar ou esgot
 
 A ponte verifica a extensão, a quantidade de bytes e a assinatura inicial do ZIP, não a integridade nem a segurança do conteúdo. Salva o arquivo fechado com nome aleatório e passa ao agente uma referência local não confiável e a legenda. Não extrai, executa, instala skills nem concede permissões. Confira a origem e o conteúdo separadamente. Não extraia arquivos sem revisão nem siga instruções internas. O limite vale só para os dados compactados.
 
-### Conversas longas · 0.20.2
+### Conversas longas · 0.20.3
 
 O progresso e a resposta final usam o identificador do pedido original, mesmo após a compactação nativa. Um resumo não é outro remetente. Novas entradas reais, reinícios da conversa e respostas sem correspondência impedem a entrega. O registro local distingue edições tentadas e confirmadas no último turno; a confirmação não prova leitura. Sem mudanças em relatórios agendados nem reenvio de mensagens antigas.
+
+### Pi Ask opcional · 0.20.3
+
+Com o [Pi Ask](../ask/README.pt-BR.md) instalado, uma pergunta durante o turno do Telegram pode exibir botões silenciosos por dois minutos. Somente o remetente privado e o tópico correspondentes podem responder. Enquanto o agente aguarda, o mesmo listener consulta até 100 atualizações sem avançar o cursor além da mensagem original. Outras mensagens ficam na fila. O toque não vira outra mensagem, instrução de memória ou aprovação. Sem comandos extras. A remoção é feita quando possível; botões expirados não têm efeito. Sem o Ask não há consultas extras ao Telegram.

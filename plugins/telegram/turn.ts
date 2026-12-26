@@ -15,7 +15,7 @@ import { summarize } from "./progress.ts";
 // Pi Roam 1.12 SessionControl.send namespaces the request by plugin.
 // Its answer() attributes a final to the nearest user-role entry, which can
 // instead be a compaction. Bind to the actual durable input and answer IDs.
-async function bound(tx: Tx, conversation: ConversationId, tag: string) {
+export async function bound(tx: Tx, conversation: ConversationId, tag: string) {
   const m = /^Telegram (\d+)\/(\d+)(?: @[^ ]+)?$/.exec(tag);
   if (!m) return;
   const sub = await tx.submissionByRequest(

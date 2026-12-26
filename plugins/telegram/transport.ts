@@ -229,6 +229,18 @@ export function transport(
         )) === true
       );
     },
+    async completion(text, silent) {
+      signal.throwIfAborted();
+      const sent = await call<{ message_id: number }>("sendMessage", {
+        chat_id: c.user,
+        message_thread_id: c.topic,
+        disable_notification: silent,
+        text,
+        link_preview_options: { is_disabled: true },
+      });
+      if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
+        throw new ApiError(0);
+    },
     async send(text, silent = false, conversation) {
       if (conversation) recent = undefined;
       for (const part of split(text)) {

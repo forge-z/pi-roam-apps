@@ -1,4 +1,5 @@
-import { Lane } from "./contract.ts";
+import { channel } from "node:diagnostics_channel";
+import { Continuation, Lane } from "./contract.ts";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import type { Reference } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -12,6 +13,8 @@ import {
   callerKeyOf,
   NO_THING,
   ShareList,
+  Workspace,
+  type Watchable,
   withAbortSignal,
   until,
 } from "@earendil-works/pi-roam/v1";
@@ -22,7 +25,7 @@ import type { BridgeConfig, Pi } from "./bridge.ts";
 
 // Keep Telegram messages attributed to the plugin, never impersonate a browser user.
 export function adapter(
-  host: Pick<Host<PiRoamPrincipal>, "root">,
+  host: Pick<Host<PiRoamPrincipal>, "root" | "get">,
   cfg: BridgeConfig,
   context: Context,
 ): Pi {
@@ -36,6 +39,7 @@ export function adapter(
       agent: Reference<typeof AgentKind.contract>,
       canConfigure: boolean,
     ) => Promise<T>,
+    scope = context,
   ) {
     return host.root(async (root) => {
       const link = await root.get(SessionAccess, { session, callerKey });
@@ -49,7 +53,7 @@ export function adapter(
       const main = await until(agent.main, (v) => v !== undefined, root);
       if (!main) throw Error("Session not ready");
       return fn(root, main, agent, rights.ticks.includes("configure"));
-    }, context);
+    }, scope);
   }
   async function privateSession(root: Ctx<PiRoamPrincipal>) {
     const owner = await (await root.get(Things, {})).owner({}, root);
@@ -74,8 +78,143 @@ export function adapter(
       )
         throw Error("Private session required");
     }
+    return rights.agentThing;
+  }
+  // Optional Pi Tasks checklist capability, using the paired owner's read grant.
+  // The third argument makes the provider refuse ambiguous boards. Keep only
+  // identity and revision; no checklist text in a ticket or checkpoint.
+  async function plan(scope: Context) {
+    type Read = (
+      session: SessionId,
+      ctx: Ctx<PiRoamPrincipal>,
+      strict: boolean,
+    ) => Promise<{ id: string; revision: number } | null>;
+    const offers: Read[] = [];
+    channel("forge.tasks.checklist.v1").publish({ offers });
+    if (!offers.length) return "absent";
+    if (offers.length !== 1) throw Error("Ambiguous checklist");
+    const item = await host.root(
+      (ctx) => offers[0]!(session, ctx, true),
+      scope,
+      { principal: { kind: "person", person, name: "Telegram" } },
+    );
+    if (item === null) return "none";
+    if (!item.id || !Number.isSafeInteger(item.revision))
+      throw Error("Invalid checklist");
+    return [item.id, item.revision];
   }
   return {
+    watch: async ({ conversation, tag }) => {
+      if (cfg.followups !== true) return;
+      const deadline = () => {
+        const timeout = AbortSignal.timeout(5000);
+        return withAbortSignal(
+          context.abortSignal
+            ? AbortSignal.any([context.abortSignal, timeout])
+            : timeout,
+          context,
+        );
+      };
+      const snapshot = () =>
+        access(async (root, main, agent) => {
+          if (main !== conversation) throw Error("Main changed");
+          const thing = await privateSession(root);
+          const here = await root.get(Workspace, { workspace: session });
+          const info = await until(here.info, (v) => v !== undefined, root);
+          if (!info.present || info.workspace !== session || !info.parent)
+            throw Error("Workspace changed");
+          const settings = await until(
+            agent.settings,
+            (v) => v !== undefined,
+            root,
+          );
+          const local = settings.rows.find((x) => x.conversation === main);
+          return {
+            main,
+            thing,
+            stamp: JSON.stringify([
+              thing,
+              main,
+              info.parent,
+              info.private,
+              agent.location.value,
+              agent.model.value,
+              local,
+              await plan(root),
+            ]),
+          };
+        }, deadline());
+      const before = await snapshot();
+      const remote = await host.get(
+        Continuation,
+        { session, nonce: crypto.randomUUID() },
+        context,
+      );
+      let closed = false;
+      const releases = [() => remote.release()];
+      const close = () => {
+        closed = true;
+        for (const release of releases.splice(0)) release();
+      };
+      async function guard<T>(source: Watchable<T>) {
+        const w = await source.watch(context);
+        releases.push(() => {
+          void w.stop();
+        });
+        w.start(async () => close());
+        void w.closed.then(close);
+      }
+      const matches = async () =>
+        !closed && (await snapshot()).stamp === before.stamp && !closed;
+      try {
+        const workspace = await host.get(
+          Workspace,
+          { workspace: session },
+          context,
+        );
+        releases.push(() => workspace.release());
+        await guard(workspace.info);
+        const access = await host.get(
+          SessionAccess,
+          { session, callerKey },
+          context,
+        );
+        releases.push(() => access.release());
+        await guard(access.answer);
+        // Even a transient grant during the child's run revokes the ticket.
+        for (const thing of [NO_THING, before.thing]) {
+          const share = await host.get(
+            ShareList,
+            { workspace: session, thing },
+            context,
+          );
+          releases.push(() => share.release());
+          await guard(share.list);
+        }
+        if (
+          closed ||
+          !(await remote.arm({ main: before.main, tag }, deadline())) ||
+          !(await matches())
+        ) {
+          close();
+          return;
+        }
+        return {
+          close,
+          async check() {
+            const no = { kind: "skip" as const, text: "" };
+            if (!(await matches())) return no;
+            const result = await remote.check({}, deadline());
+            if (closed || (result.kind === "reply" && !(await matches())))
+              return no;
+            return result;
+          },
+        };
+      } catch (e) {
+        close();
+        throw e;
+      }
+    },
     launch: ({ conversation, id, tag, text, diagnostic }) =>
       access(async (root, main) => {
         await privateSession(root);

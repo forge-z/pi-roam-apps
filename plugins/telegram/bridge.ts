@@ -1,3 +1,4 @@
+import type { followups, Watch } from "./follow.ts";
 import { questions } from "./questions.ts";
 import type { Pulse } from "./contract.ts";
 import { notice, minute } from "./progress.ts";
@@ -28,6 +29,7 @@ export type Request = {
   started: number;
 };
 export type Pi = {
+  watch?(req: Request): Promise<Watch | undefined>;
   launch?(req: Request & { text: string }): Promise<string>;
   progress?(req: Request): Promise<Pulse | undefined>;
   privateMain?(): Promise<string>;
@@ -62,6 +64,9 @@ export type Update = {
     date: number;
     text?: string;
     forward_origin?: unknown;
+    via_bot?: unknown;
+    sender_chat?: unknown;
+    is_automatic_forward?: boolean;
     quote?: { text: string; position: number };
     external_reply?: unknown;
     reply_to_message?: {
@@ -101,6 +106,7 @@ export type Checkpoint = {
   };
 };
 export type Transport = {
+  completion?(text: string, silent: boolean): Promise<void>;
   next(offset: number): Promise<Update | undefined>;
   peek?(offset: number): Promise<Update[]>;
   send(text: string, silent?: boolean, conversation?: string): Promise<void>;
@@ -131,10 +137,15 @@ export async function step(
   pi: Pi,
   now = Date.now,
   indicate: (on: boolean) => void = () => {},
+  follow?: ReturnType<typeof followups>,
 ) {
   const bot = cfg.token.split(":")[0];
   const update = await api.next(current.offset);
-  if (!update) return;
+  if (!update) {
+    await follow?.tick(current);
+    return;
+  }
+  follow?.cancel();
   const n = update.update_id;
   if (!Number.isSafeInteger(n) || n <= 0 || n < current.offset)
     throw Error("Invalid update sequence");
@@ -403,6 +414,17 @@ export async function step(
     const text = context
       ? context + "\n\n[Current Telegram message]\n" + input
       : input;
+    if (
+      !current.pending &&
+      !media &&
+      !reaction &&
+      !quoted &&
+      last === n &&
+      !m.via_bot &&
+      !m.sender_chat &&
+      !m.is_automatic_forward
+    )
+      await follow?.arm(request, last + 1);
     await pi.send({ ...request, text });
     await save({ ...current, pending: { ...pending, sent: true } });
   }

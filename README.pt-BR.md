@@ -6,12 +6,13 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
+| [Pi Ask](plugins/ask/README.pt-BR.md) | Escolhas de esclarecimento na conversa principal privada e no Pi Telegram opcional. | 0.1.0 | Pi Roam 1.12.0 (isolado) | [Instalação](plugins/ask/SKILL.md) |
 | [Pi Backups](plugins/backups/README.pt-BR.md) | Verificação pelo dono e cópias criptografadas offline de Scheduler, Proactive e Telegram. | 0.1.1 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/backups/SKILL.md) |
 | [Pi Browser](plugins/browser/README.pt-BR.md) | Aba ao vivo com controle manual em sessões privadas. Instalador opcional do Chromium. | 0.5.4 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/browser/SKILL.md) |
 | [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.5.3 | Pi Roam 1.12.0 | [Guia de instalação](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/README.pt-BR.md) | Tokens de saída por segundo da última requisição ao lado do custo. | 0.1.2 | Pi Roam 1.12.0 | [Guia de instalação](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/README.pt-BR.md) | Notas, revisão guiada opcional Dream, retomada de conversas, memória de projeto, busca BM25 local e histórico de revisões. | 1.6.2 | Pi Roam 1.12.0 | [Guia de instalação](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.20.2 | Pi Roam 1.12.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
+| [Pi Telegram](plugins/telegram/README.pt-BR.md) | Continue a sessão pelo Telegram privado sem duplicar avisos do Pi Roam. | 0.20.3 | Pi Roam 1.12.0 | [Guia de instalação](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/README.pt-BR.md) | Consumo das assinaturas no painel de custos e no Status privado do Telegram via CLIs oficiais opcionais. | 0.1.2 | Pi Roam 1.12.0 | [Guia de instalação](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/README.pt-BR.md) | Lembretes sem IA e tarefas agendadas com aprovação. | 0.6.3 | Pi Roam 1.12.0 | [Guia de instalação](plugins/scheduler/SKILL.md) |
 | [Pi Tasks](plugins/tasks/README.pt-BR.md) | Checklist por sessão com progresso ao vivo e retomada da etapa pendente. | 0.1.4 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |

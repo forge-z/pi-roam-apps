@@ -1,3 +1,4 @@
+import { questions } from "./questions.ts";
 import type { Pulse } from "./contract.ts";
 import { notice, minute } from "./progress.ts";
 import { isReply, replyContext } from "./reply.ts";
@@ -100,6 +101,7 @@ export type Checkpoint = {
 };
 export type Transport = {
   next(offset: number): Promise<Update | undefined>;
+  peek?(offset: number): Promise<Update[]>;
   send(text: string, silent?: boolean, conversation?: string): Promise<void>;
   progress?(text: string, id?: number): Promise<number>;
   clearProgress?(id: number): Promise<void>;
@@ -196,6 +198,8 @@ export async function step(
   if (callback) {
     const id = callback.message!.message_id,
       token = callback.data!;
+    // Pi Ask callbacks are consumed only by a live, matching question.
+    if (token.startsWith("q:")) return done(current.delivery);
     const action = menuAction(api, id, token, now());
     await api.acknowledge?.(callback.id).catch(() => {});
     if (action === "quiet" || action === "sound") muted = action === "quiet";
@@ -404,18 +408,21 @@ export async function step(
   // A receipt means accepted, not successful. Never replay one on journal recovery.
   let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
   let nextSample = started + 12000;
+  const prompts = questions(cfg, api, pi, conversation, n, last);
   const notify = async (text: string) => {
     await api.send(text, true).catch(() => {});
   };
   return {
     async poll() {
       if (now() - started >= maximumWait) {
+        await prompts.clear();
         await done("timeout");
         await notify("Timed out. Check Pi Roam for progress.");
         return true;
       }
       const result = await pi.inspect(request);
       if (result.kind === "wait") {
+        await prompts.tick().catch(() => {});
         if (receipt) {
           receipt = false;
           if (
@@ -491,6 +498,7 @@ export async function step(
         }
         return false;
       }
+      await prompts.clear();
       indicate(false);
       // Reserve before dispatch: a crash may drop a notification but cannot cause
       // the bridge to automatically resend an ambiguous network write.

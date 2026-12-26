@@ -1,0 +1,43 @@
+.card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 14px;
+  padding: 12px;
+  max-height: 45dvh;
+  overflow: auto;
+}
+.card small {
+  opacity: 0.78;
+}
+.card div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 6px 12px;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.card button:hover,
+.card button:focus-visible {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.card > button {
+  justify-self: start;
+  border-color: transparent;
+}
+.card button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

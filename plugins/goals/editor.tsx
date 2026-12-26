@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command, State, Budget } from "./contract.ts";
-import { defaults } from "./core.ts";
+import { defaults, validObjective } from "./core.ts";
 import css from "./web.module.css";
 export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const [state, set] = useState<State>(),
     [limits, change] = useState<Budget>(defaults),
+    [selected, selectReview] = useState(false),
+    [criterion, setCriterion] = useState(""),
+    [due, setDue] = useState(""),
+    [source, setSource] = useState(""),
+    [finding, setFinding] = useState(""),
     [optIn, alerts] = useState(""),
     [pending, busy] = useState(false),
     [error, warn] = useState("");
@@ -12,14 +17,42 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     lock = useRef(false),
     latest = useRef(send);
   latest.current = send;
-  const notify = !!state?.telegram && optIn === state.revision;
+  const review = state?.review;
+  const notify = !selected && !!state?.telegram && optIn === state.revision;
   async function act(action: Command["action"] = "get") {
     if (lock.current && action === "get") return;
+    const objective =
+      action === "start" && selected
+        ? {
+            criterion: criterion.trim(),
+            due: Number.isFinite(Date.parse(due))
+              ? new Date(due).toISOString()
+              : "",
+          }
+        : undefined;
+    if (objective && !validObjective(objective, Date.now())) {
+      warn("Enter a success criterion and a future deadline within 24 hours.");
+      return;
+    }
+    if (
+      action === "verify" &&
+      (!review?.canVerify ||
+        !window.confirm(
+          "Confirm you personally checked this criterion: " +
+            review.criterion +
+            "\nSource: " +
+            source +
+            "\nObserved: " +
+            finding +
+            "\nThis records your assessment only. It will not start work.",
+        ))
+    )
+      return;
     if (
       action === "start" &&
       (!state?.ready ||
         !window.confirm(
-          `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${notify ? " Send one Telegram status on completion or blockage." : ""}`,
+          `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}` : ""}${review ? "\nStarting replaces the previous review." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`,
         ))
     )
       return;
@@ -31,13 +64,16 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
         action,
         revision: state?.revision,
         run: state?.run,
+        objective,
+        evidence: action === "verify" ? { source, finding } : undefined,
         notify: action === "start" ? notify : undefined,
         limits: action === "start" ? limits : undefined,
       });
       if (serial.current === n) {
         if (action === "start" || !result.telegram || !result.ready) alerts("");
         set(result);
-        warn("");
+        if (!result.ready) selectReview(false);
+        if (action !== "get" || result.ready || result.run) warn("");
       }
     } catch {
       if (serial.current === n) {
@@ -45,6 +81,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
           "Check access and the main conversation. Refresh before retrying.",
         );
         alerts("");
+        selectReview(false);
         set(undefined);
       }
     } finally {
@@ -65,6 +102,12 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       lock.current = false;
     };
   }, []);
+  useEffect(() => {
+    setSource("");
+    setFinding("");
+    setDue("");
+    setCriterion("");
+  }, [state?.revision]);
   const active = state?.status === "Active" || state?.status === "Paused";
   return (
     <section className={css.box} aria-label="Goals">
@@ -114,11 +157,84 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
             </div>
           )}
           <p role="status">{state.reason}</p>
+          {review && (
+            <div className={css.stats}>
+              <strong>
+                Owner review · {review.outcome}
+                {review.overdue
+                  ? review.verifiedAt
+                    ? " · Late"
+                    : " · Overdue"
+                  : ""}
+              </strong>
+              <small>
+                {review.goal} · Due {new Date(review.due).toLocaleString()}
+              </small>
+              <p>{review.criterion}</p>
+              {review.evidence && review.verifiedAt ? (
+                <>
+                  <small>
+                    Owner checked {new Date(review.verifiedAt).toLocaleString()}{" "}
+                    · {review.evidence.source}
+                  </small>
+                  <p>{review.evidence.finding}</p>
+                </>
+              ) : review.canVerify ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act("verify");
+                  }}
+                >
+                  <small>
+                    Check the original result, not just the agent’s report. No
+                    secrets. Leave unverified if unsure.
+                  </small>
+                  <label>
+                    Source checked
+                    <input
+                      type="text"
+                      maxLength={120}
+                      required
+                      value={source}
+                      placeholder="Test report"
+                      onChange={(e) => setSource(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Observed result
+                    <input
+                      type="text"
+                      maxLength={240}
+                      required
+                      value={finding}
+                      placeholder="12 checks passed"
+                      onChange={(e) => setFinding(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    disabled={pending || !source.trim() || !finding.trim()}
+                  >
+                    Confirm criterion met
+                  </button>
+                </form>
+              ) : (
+                <small>
+                  {review.outcome === "Pending"
+                    ? "Waiting for a matching final step."
+                    : "Cannot confirm this result. Review the original work and checklist."}
+                </small>
+              )}
+            </div>
+          )}
           {state.goal && (
             <>
-              <strong>{state.goal}</strong>
+              <strong>
+                {!active && state.run ? "Current checklist · " : ""}
+                {state.goal}
+              </strong>
               <small>
-                {state.done} of {state.steps.length} completed
+                {state.done} of {state.steps.length} reported complete
                 {state.done < state.steps.length
                   ? " · Next: step " + (state.done + 1)
                   : ""}
@@ -170,7 +286,48 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                   />
                 </label>
               ))}
-              {state.telegram && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  onChange={(e) => {
+                    selectReview(e.target.checked);
+                    alerts("");
+                  }}
+                />
+                Require owner evidence for success
+              </label>
+              {selected && (
+                <div className={css.stats}>
+                  <label>
+                    Success criterion
+                    <input
+                      type="text"
+                      required
+                      maxLength={240}
+                      value={criterion}
+                      placeholder="All 12 checks pass"
+                      onChange={(e) => setCriterion(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Deadline · local time
+                    <input
+                      type="datetime-local"
+                      required
+                      value={due}
+                      onChange={(e) => setDue(e.target.value)}
+                    />
+                  </label>
+                  <small>
+                    Within 24 hours. The earlier time limit stops new turns.
+                    Private review only: not sent to the agent or Telegram. Keep
+                    instructions in Tasks. Review expires an hour after the
+                    deadline, on replacement or server reload.
+                  </small>
+                </div>
+              )}
+              {!selected && state.telegram && (
                 <label>
                   <input
                     type="checkbox"

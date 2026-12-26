@@ -15,6 +15,9 @@ import { Gate, Review, type State } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 import {
   defaults,
+  attention,
+  validObjective,
+  verify,
   limit,
   settle,
   instruction,
@@ -79,12 +82,37 @@ type Job = Run & {
 const ongoing = (j?: Job) => j?.status === "Active" || j?.status === "Paused";
 export default defineFacet((host) => {
   const jobs = new Map<SessionId, Job>();
+  // Rotate the empty-slot revision as well: expired starts cannot be replayed.
+  const slots = new Map<SessionId, string>();
+  function emptyRevision(session: SessionId) {
+    let nonce = slots.get(session);
+    if (!nonce) {
+      if (slots.size >= 512) slots.delete(slots.keys().next().value!);
+      nonce = randomUUID();
+      slots.set(session, nonce);
+    }
+    return nonce;
+  }
   let enabled = false;
+  const bus = channel("forge.goals.attention.v1");
+  async function read(session: SessionId, ctx: Context) {
+    if (ctx.principal?.kind !== "person") throw Error("Owner only");
+    await requirePrivate(session, ctx);
+    const job = jobs.get(session);
+    if (!enabled || (job && job.owner.person !== ctx.principal.person))
+      throw Error("Unavailable");
+    return job ? attention(job, Date.now()) : null;
+  }
+  const offer = (q: unknown) => {
+    const request = q as { offers?: unknown[] };
+    if (Array.isArray(request?.offers)) request.offers.push(read);
+  };
   contribute(host, goals.id("loop"), (self) => {
     const runtime = self.registry(ServerRuntime);
     self.open(
       async (ctx) => {
         enabled = true;
+        bus.subscribe(offer);
         async function tick(session: SessionId, j: Job) {
           if (j.checking || !ongoing(j)) return;
           const valid = () =>
@@ -201,9 +229,14 @@ export default defineFacet((host) => {
         }
         const timer = setInterval(() => {
           for (const [session, j] of jobs) {
-            if (!ongoing(j) && Date.now() > j.deadline + 3600000)
+            if (
+              !ongoing(j) &&
+              Date.now() >
+                (j.objective ? Date.parse(j.objective.due) : j.deadline) +
+                  3600000
+            ) {
               jobs.delete(session);
-            else if (ongoing(j)) void tick(session, j);
+            } else if (ongoing(j)) void tick(session, j);
           }
         }, 3000);
         timer.unref();
@@ -211,6 +244,8 @@ export default defineFacet((host) => {
       },
       async (timer) => {
         enabled = false;
+        bus.unsubscribe(offer);
+        slots.clear();
         clearInterval(timer);
         jobs.clear();
       },
@@ -230,10 +265,31 @@ export default defineFacet((host) => {
           const p = snap.plan;
           const peer = pairing(session, principal.person);
           const revision = () =>
-            hash([snap.binding, p, j?.revision, j?.status, peer?.target]);
+            hash([
+              snap.binding,
+              p,
+              j?.revision ?? emptyRevision(session),
+              j?.status,
+              peer?.target,
+            ]);
+          const canVerify = () =>
+            j?.status === "Unverified" &&
+            !!j.objective &&
+            snap.binding === j.binding &&
+            hash(j.plan) === hash(p);
           function view(reason = ""): State {
             const shown = j && ongoing(j) ? j.plan : p;
             return {
+              review: j?.objective
+                ? {
+                    ...attention(j, Date.now())!,
+                    goal: j.plan.goal,
+                    criterion: j.objective.criterion,
+                    evidence: j.objective.evidence,
+                    verifiedAt: j.objective.verifiedAt,
+                    canVerify: canVerify(),
+                  }
+                : undefined,
               run: j?.run ?? "",
               revision: revision(),
               goal: shown?.goal ?? "",
@@ -271,12 +327,29 @@ export default defineFacet((host) => {
             )
           )
             return view("State changed. Review before continuing.");
+          if (input.action === "verify") {
+            if (!j || input.run !== j.run || !canVerify())
+              return view("This run is not available for verification.");
+            if (!input.evidence || !verify(j, input.evidence, Date.now()))
+              return view("Include both the source and what you observed.");
+            j.revision = randomUUID();
+            return view();
+          }
           if (
             input.action === "start" &&
             input.limits &&
             p?.status === "active" &&
             !ongoing(j)
           ) {
+            const objective = input.objective;
+            if (objective && input.notify)
+              return view(
+                "Evidence review is local only. Turn off notifications.",
+              );
+            if (objective && !validObjective(objective, Date.now()))
+              return view(
+                "Enter a criterion and future deadline within 24 hours.",
+              );
             if (input.notify && !peer)
               return view("No unique verified Telegram pairing.");
             const limits = { ...input.limits },
@@ -294,19 +367,29 @@ export default defineFacet((host) => {
               !enabled ||
               jobs.get(session) !== j ||
               j?.revision !== expected ||
+              input.revision !== revision() ||
               check.event !== "idle" ||
               (input.notify &&
                 peer?.target !== pairing(session, principal.person)?.target) ||
               hash(snap) !== hash(fresh)
             )
               throw Error("Review again");
+            const now = Date.now();
+            if (objective && !validObjective(objective, now))
+              return view("Review the deadline again.");
+            const cap = now + limits.minutes * 60000;
             j = {
+              objective: objective
+                ? { criterion: objective.criterion.trim(), due: objective.due }
+                : undefined,
               run: randomUUID(),
               notify: input.notify ? peer!.target : "",
               owner: principal,
               plan: p,
               limits,
-              deadline: Date.now() + limits.minutes * 60000,
+              deadline: objective
+                ? Math.min(cap, Date.parse(objective.due))
+                : cap,
               used: 0,
               spent: 0,
               strikes: 0,
@@ -318,6 +401,7 @@ export default defineFacet((host) => {
               checking: false,
               revision: randomUUID(),
             };
+            slots.delete(session);
             jobs.set(session, j);
             return view();
           }

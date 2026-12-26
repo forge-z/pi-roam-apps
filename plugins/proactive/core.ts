@@ -19,6 +19,7 @@ export type Data = {
   paused: boolean;
   pin: string;
   tasks: boolean;
+  goals?: boolean;
   last: number;
   items: Entry[];
   seen?: {
@@ -87,6 +88,7 @@ export function view(
     revision: d?.revision ?? 0,
     paused: d?.paused ?? false,
     tasks: !!d?.tasks,
+    goals: !!d?.goals,
     alerts: !!d?.pin,
     message,
     source: !d?.tasks
@@ -129,6 +131,10 @@ export function change(
       break;
     case "resume":
       d.paused = false;
+      break;
+    case "goalsOn":
+    case "goalsOff":
+      d.goals = c.action === "goalsOn";
       break;
     case "tasksOn":
       d.tasks = true;

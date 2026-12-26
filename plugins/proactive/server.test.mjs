@@ -71,6 +71,21 @@ test(
       taskBus.unsubscribe(read);
       alertBus.unsubscribe(send);
     });
+    const goals = channel("forge.goals.attention.v1");
+    let checks = 0;
+    const offer = (q) =>
+      q.offers.push(async (session) => {
+        checks++;
+        if (session !== h.session) throw Error();
+        return {
+          outcome: "Unverified",
+          due: "2029-12-31T00:00:00.000Z",
+          overdue: true,
+          criterion: "private",
+        };
+      });
+    goals.subscribe(offer);
+    t.after(() => goals.unsubscribe(offer));
     await act("enable");
     assert.equal(s.enabled, true);
     assert.equal(s.alerts, false);
@@ -80,6 +95,15 @@ test(
     assert.equal(s.items[0]?.kind, "blocked");
     await act("alertsOn");
     assert.equal(s.alerts, true);
+    assert.equal(checks, 0);
+    await act("goalsOn");
+    assert.equal(checks, 1);
+    assert.deepEqual(s.objective, {
+      outcome: "Unverified",
+      due: "2029-12-31T00:00:00.000Z",
+      overdue: true,
+    });
+    assert.equal(s.items.length, 1);
     const clock = t.mock.method(Date, "now", () =>
       Date.parse("2030-01-01T13:00:00Z"),
     );
@@ -90,6 +114,7 @@ test(
       tick.publish(null);
       await wait(100);
       assert.deepEqual(counts, [1]);
+      assert.equal(checks, 1);
       await act("get");
       await act("add", {
         topic: "deadline",
@@ -108,6 +133,15 @@ test(
       );
       await act("pause");
       assert.equal(s.paused, true);
+      assert.equal(s.objective, undefined);
+      const prior = checks;
+      await act("get");
+      assert.equal(checks, prior);
+      goals.unsubscribe(offer);
+      await act("resume");
+      assert.equal(s.objective.outcome, "Unknown");
+      await act("goalsOff");
+      assert.equal(s.objective, undefined);
       await act("clear");
       assert.equal(s.enabled, false);
     } finally {

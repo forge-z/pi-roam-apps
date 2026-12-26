@@ -1,6 +1,6 @@
 # Pi Goals
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.3 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.3.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
 
 Let the main agent work through a reviewed checklist, one step at a time. Off by default. In a private owner-only session, create one active local Pi Tasks checklist. For example, ask for a three-step review of a synthetic draft, without starting work yet. Open **Goals** on the rail or **Open Goals**, inspect every step, choose the limits and confirm **Review & start**. No agent tool, Telegram message, scheduled task or other person can activate the loop. Closing the panel does not pause it.
 
@@ -20,3 +20,13 @@ With one verified private pairing, **Telegram: completion or blocker only** is o
 **0.2.1** · A missing, interrupted or truncated final response cannot confirm completion, trigger another turn or qualify for a terminal alert.
 
 **0.2.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
+
+## 0.3.0 · Owner evidence review (optional)
+
+Before starting, select **Require owner evidence for success**. Specify a testable result (e.g. “The sample export contains 12 rows”) and a future deadline within 24 hours in your device’s time zone. This is a private acceptance check, not an agent instruction. Keep work instructions in Tasks. No Goals Telegram notice in this mode. The earlier of the deadline and run time limit stops new turns. Pausing never extends either.
+
+- **Pending**: work is active or paused. Counts are reported steps only. A matching final step stops the run as **Unverified**, never successful by itself.
+- Check the original result independently. Enter a non-sensitive source and observed result, then **Confirm criterion met** once on the unchanged run and checklist. **Verified** records your assessment and its time, not an automated check. Leave it unverified if the result falls short. No action here resumes work.
+- **Unknown**: no matched completion (including stop, interruption or limit). Inspect the original work. **Overdue** means the deadline passed before confirmation; late confirmations remain marked late. A deadline is not a reminder.
+
+Only the latest review is kept in server memory until replaced, server reload or cleanup one hour after its deadline. No durable proof archive. Optional Pi Proactive 0.3+ shows only outcome, deadline and lateness on request. Its existing Tasks and manual alerts are separate.

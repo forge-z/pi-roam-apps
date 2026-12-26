@@ -1,9 +1,9 @@
 {
   "name": "forge-goals",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
-  "description": "Owner-approved continuation of a session checklist within explicit budgets.",
+  "description": "Bounded checklist runs with optional owner evidence review and deadlines.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

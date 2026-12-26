@@ -1,4 +1,4 @@
-import type { Budget, Signal } from "./contract.ts";
+import type { Budget, Signal, Objective, Evidence } from "./contract.ts";
 export type Plan = {
   id: string;
   revision: number;
@@ -9,15 +9,72 @@ export type Plan = {
 };
 export const defaults: Budget = { turns: 3, minutes: 10, tokens: 60000 };
 export type Run = {
+  objective?: Objective & { evidence?: Evidence; verifiedAt?: string };
   plan: Plan;
   limits: Budget;
   used: number;
   spent: number;
   strikes: number;
   deadline: number;
-  status: "Active" | "Paused" | "Stopped" | "Limited" | "Blocked" | "Completed";
+  status:
+    | "Active"
+    | "Paused"
+    | "Stopped"
+    | "Limited"
+    | "Blocked"
+    | "Completed"
+    | "Unverified"
+    | "Verified";
   reason: string;
 };
+// Review data stays with this approval, never in the prompt or Tasks.
+function meaningful(text: string) {
+  return /[\p{L}\p{N}]/u.test(text) && !/[\x00-\x1f\x7f]/.test(text);
+}
+export function validObjective(o: Objective, now: number) {
+  const due = Date.parse(o.due);
+  return (
+    meaningful(o.criterion) &&
+    due > now &&
+    due <= now + 86400000 &&
+    new Date(due).toISOString() === o.due
+  );
+}
+export function attention(r: Run, now: number) {
+  const o = r.objective;
+  if (!o) return null;
+  const due = Date.parse(o.due);
+  const outcome =
+    o.evidence && o.verifiedAt
+      ? "Verified"
+      : r.status === "Unverified"
+        ? "Unverified"
+        : (r.status === "Active" || r.status === "Paused") && now < r.deadline
+          ? "Pending"
+          : "Unknown";
+  return {
+    outcome,
+    due: o.due,
+    overdue: (o.verifiedAt ? Date.parse(o.verifiedAt) : now) >= due,
+  };
+}
+export function verify(r: Run, e: Evidence, now: number) {
+  if (
+    r.status !== "Unverified" ||
+    !r.objective ||
+    !meaningful(e.source) ||
+    !meaningful(e.finding)
+  )
+    return false;
+  r.objective.evidence = { source: e.source.trim(), finding: e.finding.trim() };
+  r.objective.verifiedAt = new Date(now).toISOString();
+  end(
+    r,
+    "Verified",
+    "Owner confirmed the result against the success criterion.",
+  );
+  return true;
+}
 export function same(a: Plan, b: Plan) {
   return (
     a.id === b.id &&
@@ -49,6 +106,8 @@ export function finalEvent(answer?: {
 export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
   if (r.status !== "Active" && r.status !== "Paused") return;
   r.spent += s.tokens;
+  if (r.objective && now >= r.deadline)
+    return end(r, "Limited", "Time limit. Check the final result manually.");
   if (!next || !same(r.plan, next))
     return end(r, "Blocked", "Checklist changed");
   const delta = next.done - r.plan.done;
@@ -68,10 +127,18 @@ export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
   if (delta < 0 || delta > 1 || next.revision - r.plan.revision !== delta)
     return end(r, "Blocked", "Unexpected task revision");
   r.plan = next;
-  if (s.event === "changed" || s.event === "busy")
+  if (s.event !== "stop" && s.event !== "continue")
     return end(r, "Blocked", "Turn interrupted or unrelated input");
   if (next.status === "completed" && next.done === next.steps.length)
-    return end(r, "Completed", "Tasks marked all steps complete");
+    return r.objective
+      ? delta === 1
+        ? end(
+            r,
+            "Unverified",
+            "Checklist finished. Check the result against the criterion before confirming.",
+          )
+        : end(r, "Blocked", "No matching final step")
+      : end(r, "Completed", "Tasks marked all steps complete (reported only)");
   if (next.status !== "active" || s.event !== "continue")
     return end(
       r,

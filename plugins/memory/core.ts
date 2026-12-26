@@ -22,7 +22,7 @@ export function history(data: string, key: string) {
 }
 const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const sensitive =
+export const sensitive =
   /(?:bearer\s+|(?:token|senha|password|secret|api[-_ ]?key)\s*[:=]|-----BEGIN|sk-[\w-]{12}|gh[pousr]_|https?:\/\/\S*\?)/i;
 export function update(data: string, input: Note & { expected: string }) {
   const { key, expected, revision, date } = input;

@@ -1,3 +1,4 @@
+import { Decisions, decisionServer } from "./decision-server.ts";
 import { botServer } from "./bot-server.ts";
 import { due, summarize } from "./dream.ts";
 import { contribute, untilAborted } from "@earendil-works/pi-roam/v1";
@@ -46,6 +47,7 @@ const Store = memory.local("store", {
 });
 export default defineFacet((host) => {
   botServer(host);
+  decisionServer(host);
   host.serve(
     Reports,
     (_, __, { session }) => ({
@@ -215,6 +217,7 @@ export default defineFacet((host) => {
       };
     },
     deleted: async (thing, ctx) => {
+      await (await ctx.get(Decisions, {})).clear({ book: thing }, ctx);
       await (await ctx.get(Store, {})).clear({ book: thing }, ctx);
     },
   });

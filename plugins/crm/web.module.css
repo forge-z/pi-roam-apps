@@ -1,0 +1,117 @@
+.box {
+  --line: color-mix(in srgb, currentColor 24%, transparent);
+  --wash: color-mix(in srgb, currentColor 7%, transparent);
+  box-sizing: border-box;
+  padding: 14px;
+  line-height: 1.45;
+  overflow: auto;
+  min-width: 0;
+  max-height: 100%;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.box :is(fieldset, form, label, section),
+.stats {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.box fieldset {
+  margin-top: 12px;
+}
+.box label {
+  gap: 4px;
+}
+.box p {
+  margin: 0;
+}
+.box small {
+  opacity: 0.78;
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+}
+.row > * {
+  flex: 1 1 auto;
+}
+.box header button {
+  flex: 0 1 auto;
+}
+.box :is(input, button, select, textarea) {
+  min-width: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 8px;
+}
+.box :is(input, select, textarea) {
+  font-size: 16px;
+}
+.box option {
+  background: Canvas;
+  color: CanvasText;
+}
+.box textarea {
+  resize: vertical;
+}
+.box button {
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.box button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.box button:is(:hover, [aria-pressed="true"], [type="submit"]) {
+  background: var(--wash);
+  border-color: currentColor;
+}
+.box button:is([aria-pressed="true"], [type="submit"]) {
+  font-weight: 600;
+}
+.stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  font-size: 0.9em;
+}
+.stats span,
+.lanes section {
+  background: var(--wash);
+  padding: 10px;
+  border-radius: 12px;
+}
+.stats strong {
+  display: block;
+  font-size: 1.35em;
+}
+.lanes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(min(12rem, 85%), 1fr));
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: 12px;
+}
+.lanes section {
+  scroll-snap-align: start;
+}
+.box .card {
+  display: grid;
+  text-align: left;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}

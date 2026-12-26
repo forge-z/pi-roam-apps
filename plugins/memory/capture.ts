@@ -1,3 +1,4 @@
+import { DecisionLookup } from "./decisions.ts";
 import { inherited } from "./bot-context.ts";
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
@@ -57,7 +58,15 @@ export function capture(
             undefined,
             ctx,
           );
-          const record = records.items.find((r) => r.model?.length);
+          // A fresh system prompt can follow the committed input after compaction.
+          // Only the explicit decision command may cross that marker.
+          const latest = records.items.find((r) => r.model?.length);
+          const record =
+            latest?.kind === "pi.system"
+              ? records.items.find(
+                  (r) => r.model?.length && r.kind !== "pi.system",
+                )
+              : latest;
           const sender = inputAuthor(record);
           // Only the official bridge's server-authored metadata can opt into this path.
           const peer =
@@ -88,6 +97,25 @@ export function capture(
           )
             return;
           const input = parts[0].text;
+          const committed = msg.content;
+          const decision =
+            /^pi memory: (?:decision|decisão|decisao) ([a-z0-9][a-z0-9_-]{0,35})$/iu.exec(
+              input.trim(),
+            );
+          if (latest !== record && !decision) return;
+          if (
+            decision &&
+            (peer ||
+              last.timestamp !== msg.timestamp ||
+              last.content.length !== 2 ||
+              !last.content.every(
+                (p, i) =>
+                  p.type === "text" &&
+                  committed[i]?.type === "text" &&
+                  p.text === committed[i].text,
+              ))
+          )
+            return;
           if (!last.content.some((p) => p.type === "text" && p.text === input))
             return;
           const link = telegramCommand(input);
@@ -148,6 +176,23 @@ export function capture(
             (t) => withTicks(t.ref, "write") === ref,
           );
           if (!ownerBook) return;
+          if (decision) {
+            const block = await chord(
+              async (root) =>
+                (await root.get(DecisionLookup, {})).read(
+                  {
+                    book: ownerBook.thing,
+                    person,
+                    main: conversationKey(api.conversationId),
+                    key: decision[1].toLowerCase(),
+                  },
+                  root,
+                ),
+              ctx,
+            );
+            if (ref.data.value !== data) return;
+            return append(block || "[Pi Memory: decision unavailable.]");
+          }
           const pin = parse(data).find((n) => n.key === "memory.telegram");
           const pinSource = "bridge:" + person + ":" + ownerBook.workspace;
           if (peer) {

@@ -20,7 +20,7 @@ function Row() {
       if (r.kind !== "done") throw Error();
       const v = r.value;
       set(
-        `Scheduler: ${v.scheduler} · Proactive: ${v.proactive} · Telegram: ${v.telegram}`,
+        `Scheduler: ${v.scheduler} · Proactive: ${v.proactive} · Telegram: ${v.telegram} · Pi Skills drafts (optional): ${v.skills}`,
       );
     } catch {
       set("Check unavailable.");
@@ -37,8 +37,9 @@ function Row() {
       </button>
       <p role="status">{message}</p>
       <small>
-        Present means the primary file passed basic size and permission checks.
-        For encrypted copies, use the offline recovery kit in the plugin folder.
+        Present means basic file checks passed, not database integrity. A missing
+        Skills library is omitted; blocked files prevent packing. For encrypted
+        copies, use the offline recovery kit in the plugin folder.
         Use native Backup separately for Pi sessions and server data.
       </small>
     </details>

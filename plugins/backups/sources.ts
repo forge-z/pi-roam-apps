@@ -5,6 +5,8 @@ export const sources = {
   proactive: "forge-proactive/review.sqlite",
   telegram: "forge-telegram/bots.json",
 } as const;
+// Optional sources are outside the required set for pre-Skills archives.
+export const skills = "forge-skills/library.sqlite";
 export const policy = "forge-telegram/memory-default.json";
 export const journal = /^forge-telegram\/[0-9]{4,16}\.state\.json$/;
 export function check(ok: unknown): asserts ok {
@@ -31,6 +33,10 @@ export function regular(path: string, max: number, priv = true) {
   );
   return s;
 }
+export function checkSidecars(path: string) {
+  for (const suffix of ["-wal", "-shm", "-journal"])
+    check(!lstatSync(path + suffix, { throwIfNoEntry: false }));
+}
 export function preflight(server: string) {
   function inspect(name: string) {
     try {
@@ -38,7 +44,9 @@ export function preflight(server: string) {
       const [dir] = name.split("/");
       folder(join(server, dir!));
       const sql = name.endsWith(".sqlite");
-      regular(join(server, name), sql ? 32 * 1024 * 1024 : 65536, !sql);
+      const path = join(server, name);
+      if (sql) checkSidecars(path);
+      regular(path, sql ? 32 * 1024 * 1024 : 65536, !sql);
       return "present" as const;
     } catch (e) {
       return (e as NodeJS.ErrnoException).code === "ENOENT"
@@ -50,5 +58,6 @@ export function preflight(server: string) {
     scheduler: inspect(sources.scheduler),
     proactive: inspect(sources.proactive),
     telegram: inspect(sources.telegram),
+    skills: inspect(skills),
   };
 }

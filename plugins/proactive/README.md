@@ -1,8 +1,8 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.3 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.3.0 · Pi Roam 1.12.0
 
-Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The two optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
+Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 
 - **New follow-up** tracks up to 12 short titles for deadlines or replies, up to one year ahead (São Paulo). Start review at the deadline or 4, 24 (default) or 48 hours before. This does not check whether a reply arrived: check the original source, then mark **Done**. For corrections remove the item and add it again. Use Scheduler for precise reminders.
 - **Connect Tasks** (Pi Tasks 0.1.1+) reads the current local goal and state under your access, never the step list or note in the Proactive response. Blocked tasks appear on observation. An active checkpoint unchanged for 24 hours after first observation appears as stalled. A new revision supersedes it. **Dismiss** hides only that revision and never edits the task. If the source is unavailable, no task is suggested.
@@ -16,3 +16,5 @@ With alerts enabled, a new manual follow-up with an advance review can opt into 
 **0.2.1** · Done applies to manual follow-ups and Dismiss to Tasks signals. A rejected storage update is not a successful change.
 
 **0.2.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
+
+**0.3.0 · Connect Goals** under **Sources & alerts** is separate and off by default. With Pi Goals 0.3+, see this session’s latest retained owner review: Pending, Unverified (reported complete), Verified by owner, Unknown or no retained objective. Deadlines display in São Paulo time, with overdue or late confirmations marked. Missing data never means success. Open Goals to check evidence. Only the connection setting is saved here. No criterion, checklist or evidence is requested from Goals. No background checks, alert counts, messages or resume actions from this source. Pause hides it; Disconnect Goals does not stop a run.

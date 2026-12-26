@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaults, finalEvent, limit, settle, instruction } from "./core.ts";
+import {
+  defaults,
+  finalEvent,
+  limit,
+  settle,
+  instruction,
+  attention,
+  verify,
+  validObjective,
+} from "./core.ts";
 const plan = {
   id: "test",
   revision: 1,
@@ -110,5 +119,90 @@ test("missing or interrupted replies cannot confirm completion or qualify for a 
     );
     assert.equal(r.status, "Blocked");
     assert.match(r.reason, /interrupted/);
+  }
+});
+
+test("objective criteria and deadline are required and bounded", () => {
+  const at = (n) => new Date(n).toISOString();
+  const valid = { criterion: "Both samples pass", due: at(86400000) };
+  assert.equal(validObjective(valid, 0), true);
+  for (const due of [
+    at(0),
+    at(-1),
+    at(86400001),
+    "tomorrow",
+    "2027-02-30T00:00:00.000Z",
+  ])
+    assert.equal(validObjective({ ...valid, due }, 0), false);
+  for (const criterion of [" ", "...", "\nTest"])
+    assert.equal(validObjective({ ...valid, criterion }, 0), false);
+});
+
+test("a completed cursor is only a report; verification is explicit, single-use and tracks lateness", () => {
+  const due = new Date(80).toISOString();
+  const reviewed = () => ({
+    ...run(),
+    plan: { ...plan, done: 1, revision: 2 },
+    objective: { criterion: "Both samples pass", due },
+  });
+  const evidence = { source: "Local checks", finding: "Both passed" };
+  const next = { ...plan, done: 2, status: "completed", revision: 3 };
+  const r = reviewed();
+  assert.equal(verify(r, evidence, 2), false);
+  assert.deepEqual(attention(r, 2), {
+    due,
+    outcome: "Pending",
+    overdue: false,
+  });
+  settle(r, next, signal, 3);
+  assert.equal(r.status, "Unverified");
+  assert.equal(verify(r, { ...evidence, finding: " " }, 4), false);
+  assert.deepEqual(attention(r, 80), {
+    due,
+    outcome: "Unverified",
+    overdue: true,
+  });
+  assert.equal(verify(r, evidence, 81), true);
+  assert.equal(verify(r, { ...evidence, source: "Replacement" }, 82), false);
+  assert.deepEqual(r.objective.evidence, evidence);
+  assert.deepEqual(attention(r, 82), {
+    due,
+    outcome: "Verified",
+    overdue: true,
+  });
+  const early = reviewed();
+  settle(early, next, signal, 3);
+  verify(early, evidence, 4);
+  assert.equal(attention(early, 82).overdue, false);
+  const interrupted = reviewed();
+  settle(interrupted, next, { ...signal, event: "changed" }, 3);
+  assert.equal(verify(interrupted, evidence, 4), false);
+  assert.deepEqual(attention(interrupted, 80), {
+    due,
+    outcome: "Unknown",
+    overdue: true,
+  });
+  assert.equal(attention(reviewed(), 50).outcome, "Unknown");
+  assert.equal(attention(run(), 50), null);
+});
+test("late settlement and non-final signals cannot unlock verification", () => {
+  for (const [event, now] of [
+    ["stop", 50],
+    ["idle", 1],
+    ["sent", 1],
+  ]) {
+    const r = {
+      ...run(),
+      plan: { ...plan, done: 1, revision: 2 },
+      objective: { criterion: "Both pass", due: new Date(50).toISOString() },
+    };
+    settle(
+      r,
+      { ...plan, done: 2, status: "completed", revision: 3 },
+      { ...signal, event },
+      now,
+    );
+    assert.equal(attention(r, now).outcome, "Unknown");
+    assert.ok(["Limited", "Blocked"].includes(r.status));
   }
 });

@@ -12,7 +12,7 @@ import {
 import { ServerRuntime, admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { requirePrivate } from "./private.ts";
 import { proactive } from "./plugin.ts";
-import { Review } from "./contract.ts";
+import { Review, type State } from "./contract.ts";
 import { claim, change, empty, observe, view, type Task } from "./core.ts";
 import { store } from "./store.ts";
 type Context = Ctx<PiRoamPrincipal>;
@@ -34,6 +34,40 @@ async function tasks(session: SessionId, ctx: Context) {
     return await offers[0]!(session, ctx);
   } catch {
     return undefined;
+  }
+}
+// Panel only. This source never enters stored items, maintenance or claims.
+async function objective(
+  session: SessionId,
+  ctx: Context,
+): Promise<State["objective"]> {
+  const unknown = { outcome: "Unknown", due: "", overdue: false } as const;
+  const offers: ((
+    session: SessionId,
+    ctx: Context,
+  ) => Promise<State["objective"] | null>)[] = [];
+  channel("forge.goals.attention.v1").publish({ offers });
+  if (offers.length !== 1) return unknown;
+  try {
+    const sample = await offers[0]!(session, ctx);
+    if (sample === null) return { ...unknown, outcome: "None" };
+    if (
+      !sample ||
+      !["Pending", "Unknown", "Unverified", "Verified"].includes(
+        sample.outcome,
+      ) ||
+      !Number.isFinite(Date.parse(sample.due)) ||
+      new Date(sample.due).toISOString() !== sample.due ||
+      typeof sample.overdue !== "boolean"
+    )
+      return unknown;
+    return {
+      outcome: sample.outcome,
+      due: sample.due,
+      overdue: sample.overdue,
+    };
+  } catch {
+    return unknown;
   }
 }
 export default defineFacet((host) => {
@@ -61,7 +95,24 @@ export default defineFacet((host) => {
         const t = await sample(session, person, ctx);
         let d = db.get(session, person);
         const now = Date.now();
-        if (input.action === "get") return view(d, t, now);
+        const panel = async (message = "") => {
+          const state = view(d, t, now, message);
+          if (state.goals && !state.paused) {
+            const result = await objective(session, ctx);
+            await requirePrivate(session, ctx);
+            const latest = db?.get(session, person);
+            if (latest?.revision !== state.revision)
+              return view(
+                latest,
+                undefined,
+                Date.now(),
+                "Refresh to see recent changes.",
+              );
+            state.objective = result;
+          }
+          return state;
+        };
+        if (input.action === "get") return panel();
         if (input.revision !== (d?.revision ?? 0))
           return view(d, t, now, "Refresh before making another change.");
         if (input.action === "clear") {
@@ -84,7 +135,7 @@ export default defineFacet((host) => {
             : undefined,
         );
         if (!message) db.put(session, person, d);
-        return view(d, t, now, message);
+        return panel(message);
       },
     }),
     { admit: admitOwner, untraced: true },

@@ -1,6 +1,6 @@
 # Pi Goals
 
-[English](README.md) · [Instalação](SKILL.md) · 0.2.3 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
+[English](README.md) · [Instalação](SKILL.md) · 0.3.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
 
 O agente principal pode trabalhar em uma lista revisada, uma etapa por vez. Vem desligado. Em sessão privada exclusiva do dono, crie uma única tarefa local ativa no Pi Tasks. Por exemplo, peça um plano de três etapas para revisar um texto fictício, sem iniciar o trabalho. Abra **Goals** na barra ou **Open Goals**, revise cada etapa, defina os limites e confirme **Review & start**. Nenhuma ferramenta do agente, mensagem no Telegram, tarefa agendada ou outra pessoa pode ativar a continuação. Fechar o painel não pausa a execução.
 
@@ -20,3 +20,13 @@ Com um único vínculo privado verificado, **Telegram: completion or blocker onl
 **0.2.1** · Respostas finais ausentes, interrompidas ou truncadas não confirmam conclusão, não iniciam outro turno nem geram aviso de encerramento.
 
 **0.2.3** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+
+## 0.3.0 · Verificação opcional pelo dono
+
+Antes de iniciar, marque **Require owner evidence for success**. Defina um resultado verificável (por exemplo, “A exportação de teste contém 12 linhas”) e um prazo futuro de até 24 horas, no fuso do aparelho. O critério é privado, não uma instrução ao agente. Mantenha as instruções em Tasks. Nesse modo o Goals não envia aviso pelo Telegram. O prazo ou o limite de tempo, o que chegar primeiro, impede novos turnos. Pausar não estende nenhum deles.
+
+- **Pending**: execução ativa ou pausada. A contagem indica apenas etapas declaradas. A última etapa correspondente encerra a execução como **Unverified**, sem comprovar sucesso.
+- Confira o resultado original. Registre a fonte e o que observou, sem dados sensíveis. Use **Confirm criterion met** uma única vez, sem mudança na execução ou na lista. **Verified** registra sua avaliação e o horário, não uma verificação automática. Se o critério não foi cumprido, deixe sem confirmação. Isso não retoma o trabalho.
+- **Unknown**: sem conclusão correspondente, inclusive por parada, interrupção ou limite. Confira o trabalho original. **Overdue** indica que o prazo venceu antes da confirmação. Confirmações tardias continuam identificadas. O prazo não é um lembrete.
+
+Só a última revisão fica na memória do servidor até ser substituída, até o recarregamento ou até a limpeza uma hora após o prazo. Não há arquivo permanente de provas. O Pi Proactive 0.3+ pode exibir somente estado, prazo e atraso sob consulta. Os alertas existentes do Tasks e das pendências manuais são independentes.

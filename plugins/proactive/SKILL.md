@@ -3,7 +3,7 @@ name: install-pi-proactive
 description: Install private follow-ups without enabling sources or notices.
 ---
 
-# Install Pi Proactive 0.2.3
+# Install Pi Proactive 0.3.0
 
 1. Ask before installation, upgrades or any restart. Review `plugins/proactive` at a trusted revision. Verify Pi Roam 1.12.0 and Node 26.15 with Temporal and SQLite. Run `node --test *.test.mjs`, strict TypeScript and `pi-roam plugin check . --json` in this folder with matching dependencies. Stop on failure.
 2. Install only this folder via native controls. Optional integrations are separate: Tasks 0.1.1+ for task signals, Scheduler 0.3.1+ for background checks, Telegram 0.11.1+ for count-only alerts. Ask before reloading the bridge. Check loaded state and errors. No agent tools are added.
@@ -14,3 +14,5 @@ description: Install private follow-ups without enabling sources or notices.
 0.2.3 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Done applies to manual follow-ups and Dismiss to Tasks signals. A rejected storage update is not a successful change.
 
 Verify the 0.2.3 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.
+
+0.3.0: Goals 0.3+ is an optional panel-only source. Leave it disconnected. Verify with synthetic fixtures that missing data is not success, pause stops checks, only status and deadline information appear and no Goals signal enters background claims or alerts. No new delivery permission is needed.

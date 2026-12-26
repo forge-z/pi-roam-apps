@@ -136,6 +136,34 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               {s.paused ? "Checks paused" : `${ready.length} to review`} · São
               Paulo time
             </p>
+            {s.goals && !s.paused && (
+              <article>
+                <strong>
+                  Goals ·{" "}
+                  {s.objective?.outcome === "None"
+                    ? "No retained objective"
+                    : (s.objective?.outcome ?? "Unknown")}
+                  {s.objective?.overdue &&
+                    (s.objective.outcome === "Verified"
+                      ? " · Late"
+                      : " · Overdue")}
+                </strong>
+                {s.objective?.due && (
+                  <small>Deadline · {time(s.objective.due)}</small>
+                )}
+                <p>
+                  {s.objective?.outcome === "Unverified"
+                    ? "Checklist reported complete. Check the result in Goals."
+                    : s.objective?.outcome === "Pending"
+                      ? "Awaiting checklist completion. Review progress in Goals."
+                      : s.objective?.outcome === "Verified"
+                        ? "Confirmed by owner."
+                        : s.objective?.outcome === "None"
+                          ? "No review in memory. This does not confirm success."
+                          : "No confirmed outcome. Check Goals and the original work."}
+                </p>
+              </article>
+            )}
             {ready.some((i) => i.overdue || i.kind === "blocked") && (
               <strong>
                 {ready.filter((i) => i.kind === "blocked").length} blocked ·{" "}
@@ -232,6 +260,15 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               <br />
               <button onClick={() => act(s.tasks ? "tasksOff" : "tasksOn")}>
                 {s.tasks ? "Disconnect Tasks" : "Connect Tasks"}
+              </button>
+              <p>Goals · {s.goals ? "Connected" : "Off"}</p>
+              <small>
+                Show the latest owner review status and deadline here only. Not
+                included in alerts or review counts.
+              </small>
+              <br />
+              <button onClick={() => act(s.goals ? "goalsOff" : "goalsOn")}>
+                {s.goals ? "Disconnect Goals" : "Connect Goals"}
               </button>
               <p>Telegram · {s.alerts ? "On" : "Off"}</p>
               <small>

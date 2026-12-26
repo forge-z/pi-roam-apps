@@ -81,3 +81,11 @@
   width: auto;
   min-height: 0;
 }
+.box input:is([type="text"], [type="datetime-local"]) {
+  width: 100%;
+}
+.stats,
+.box form,
+.box label {
+  min-width: 0;
+}

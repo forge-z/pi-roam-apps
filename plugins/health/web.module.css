@@ -1,0 +1,51 @@
+.panel {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 14px;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+  --line: color-mix(in srgb, currentColor 20%, transparent);
+}
+.panel h2,
+.panel h3 {
+  font-size: 1.06em;
+  margin: 0;
+}
+.panel article {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.row,
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.row {
+  justify-content: space-between;
+}
+.panel small {
+  opacity: 0.8;
+}
+.panel button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  max-width: 100%;
+  min-height: 40px;
+}
+.panel button:hover {
+  background: var(--line);
+}
+.panel button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}

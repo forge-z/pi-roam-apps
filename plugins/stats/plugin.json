@@ -1,0 +1,7 @@
+{
+  "name": "forge.stats",
+  "title": "Pi Stats",
+  "version": "0.1.0",
+  "description": "Private on-demand token, cost, latency and error snapshots for the current session.",
+  "requires": ["pi.coding", "pi.transcript", "pi.harness"]
+}

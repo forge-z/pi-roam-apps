@@ -1,0 +1,92 @@
+.box {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow: auto;
+  max-width: 40rem;
+  margin: auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --wash: color-mix(in srgb, currentColor 7%, transparent);
+  --rule: color-mix(in srgb, currentColor 20%, transparent);
+}
+.box :is(h2, h3, p) {
+  margin: 0;
+  font-size: 1em;
+}
+.box h2 {
+  font-size: 1.15em;
+}
+.box :is(p, small) {
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.box section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
+}
+.line {
+  display: flex;
+  gap: 4px 10px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.periods,
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+  gap: 6px;
+}
+.box button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.box button:is(:hover, [aria-pressed="true"]) {
+  background: var(--wash);
+  border-color: currentColor;
+}
+.box button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.box button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+.tiles > div {
+  padding: 10px;
+  background: var(--wash);
+  border-radius: 10px;
+}
+.tiles strong {
+  display: block;
+  font-size: 1.45em;
+}
+.group {
+  padding-block: 4px;
+}
+.track {
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-block: 6px;
+  background: var(--wash);
+}
+.track > div {
+  background: currentColor;
+  height: 100%;
+  opacity: 0.68;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "forge-stats",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Private on-demand token, cost, latency and error snapshots for the current session.",
+  "keywords": ["pi-roam-plugin"],
+  "license": "UNLICENSED",
+  "exports": {
+    "./contract.ts": "./contract.ts"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  }
+}

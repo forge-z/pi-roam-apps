@@ -1,3 +1,4 @@
+import { windowLabel } from "./approvals.ts";
 import { usageStatus } from "./usage.ts";
 import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
@@ -331,6 +332,7 @@ export async function panel(
           ask(c, {
             op: "enableTask",
             isolated: page === "isolate",
+            window: item.mode === "window",
             id,
             target: state.main,
             snapshot: JSON.stringify(item),
@@ -356,7 +358,7 @@ export async function panel(
               : r.mode === "uteis"
                 ? "Weekdays"
                 : r.mode.toUpperCase();
-        text += ` · Cron #${id}\n\n${r.body}\n\n${mode} ${r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
+        text += ` · Cron #${id}\n\n${r.body}\n\n${r.mode === "window" ? windowLabel(r.clock) : mode + " " + r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
         if (r.remaining) {
           text += "\nAI · " + r.remaining + " run(s) left";
           if (r.paused) {
@@ -370,10 +372,13 @@ export async function panel(
               ask(c, { op: "due", features: true }) === "isolated-v1"
             ) {
               text +=
-                "\nMain: runs in this chat. Separate: fresh conversation each run, shared tools and workspace. With linked Pi Memory, up to 3 confirmed reports (24h) go to your next private message in this session.";
+                (r.mode === "window"
+                  ? "\nSeparate only:"
+                  : "\nMain: runs in this chat. Separate:") +
+                " fresh conversation each run, shared tools and workspace. With linked Pi Memory, up to 3 confirmed reports (24h) go to your next private message in this session.";
               row(["Enable separate + context", "isolate:" + id]);
             }
-            row(["Enable AI task", "enable:" + id]);
+            if (r.mode !== "window") row(["Enable AI task", "enable:" + id]);
           } else {
             text += r.target?.startsWith("isolated:")
               ? " · Separate + context"

@@ -14,7 +14,7 @@ export const Tools = scheduler.thing("tools", toolSwitches(names, "Scheduler"));
 export const args = obj({
   action: str({ max: 12 }),
   language: opt(str({ max: 10 })),
-  runs: opt(int({ min: 1, max: 30 })),
+  runs: opt(int({ min: 1, max: 930 })),
   id: opt(int({ min: 1 })),
   text: opt(str({ min: 1, max: 1000 })),
   when: opt(str({ max: 40 })),
@@ -22,7 +22,7 @@ export const args = obj({
 });
 export const result = obj({ status: str() });
 export const Agenda = scheduler.remote("agenda-api", {
-  version: 4,
+  version: 5,
   params: {},
   hostAddress: () => Server(),
   admission: obj({ session: SessionId }),

@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.20.3 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.21.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -10,7 +10,7 @@ O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.sche
 
 ## Tarefas com IA (0.3)
 
-Exemplo: “Toda segunda às 9h, resuma as notícias públicas sobre tecnologia, quatro vezes.” A mesma ferramenta usa **propose** com `text`, `when` e `runs` (1–30, padrão 1). Toque em **Ativar** no Telegram ou use **Telegram → /menu → Tools → Crons → selecionar tarefa → Enable AI task**. Revise o texto inteiro, o horário e a quantidade. Pausar retira a autorização. Para retomar, confirme novamente. Para editar ou substituir uma proposta única vencida, exclua e proponha outra. Clientes antigos não ativam tarefas. O limite de 16 itens inclui propostas e lembretes.
+Exemplo: “Toda segunda às 9h, resuma as notícias públicas sobre tecnologia, quatro vezes.” A mesma ferramenta usa **propose** com `text`, `when` e `runs` (1–30 nos horários tradicionais, padrão 1). Toque em **Ativar** no Telegram ou use **Telegram → /menu → Tools → Crons → selecionar tarefa → Enable AI task**. Revise o texto inteiro, o horário e a quantidade. Pausar retira a autorização. Para retomar, confirme novamente. Para editar ou substituir uma proposta única vencida, exclua e proponha outra. Clientes antigos não ativam tarefas. O limite de 16 itens inclui propostas e lembretes.
 
 No modo principal e nas aprovações antigas, cada execução inicia um turno na conversa principal aprovada da sessão privada do proprietário, usando o modelo, contexto e ferramentas atuais. Pode gerar custos e enviar a resposta final correspondente ao Telegram mesmo com o Pi aberto. Use uma sessão confiável com permissões mínimas. Não há isolamento adicional nem teto financeiro. Não inclua segredos nem agende ações sensíveis. Os textos ficam na agenda local e, após a execução, na sessão. Desligar a ferramenta de gerenciamento não cancela autorizações existentes.
 
@@ -32,10 +32,18 @@ Abra **Tools → Crons**. **Active**, **Paused** e **Pending** mostram as quanti
 
 **Edit** mostra uma prévia do ajuste de horário de lembretes comuns (±30 ou 60 minutos, precisão de minuto). **Save** verifica se o item continua igual. Recorrências mantêm os dias selecionados e o estado de pausa. Peça outras alterações no chat. Para editar uma tarefa de IA, exclua a anterior e peça outra proposta. A aprovação não é transferida.
 
-## Entrega decidida pelo agente · Telegram 0.20.3 + Scheduler 0.6.3
+## Entrega decidida pelo agente · Telegram 0.21.0 + Scheduler 0.7.0
 
 A cada execução de um Cron com IA, o agente decide se há algo a comunicar. Não é preciso marcar uma opção ou recriar tarefas existentes. Descreva na tarefa o que merece atenção. Relatórios solicitados e informações relevantes devem ser entregues. As colunas antigas de entrega são ignoradas. Lembretes comuns e `/quiet` não mudam.
 
 Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a resposta final correspondente igual a `NOTHING` (ignorando espaços externos) gera silêncio. Não envia resultado no Telegram nem contexto de relatório entregue. **History** mostra `silent`. A execução continua contando, pode gerar custos e permanece no histórico normal do Pi. A regra substitui instruções de resposta sem novidades. O modelo deve informar falhas, dúvidas e verificações incompletas; o plugin não verifica a checagem por conta própria. Outros textos são entregues. Resposta vazia ou ausente não conta como sucesso silencioso. Atualize os dois plugins juntos.
 
-**0.6.3** · Escolha a primeira ocorrência em até 365 dias. Os detalhes mostram o texto completo uma vez. As prévias usam até 90 pontos de código Unicode. Durante os 30 minutos de acompanhamento, uma das 50 vagas do histórico protege a reserva de IA pendente mais recente.
+**0.7.0** · Escolha a primeira ocorrência em até 365 dias. Os detalhes mostram o texto completo uma vez. As prévias usam até 90 pontos de código Unicode. Durante os 30 minutos de acompanhamento, uma das 50 vagas do histórico protege a reserva de IA pendente mais recente.
+
+## Faixas diárias de IA · 0.7.0
+
+Uma proposta ocupa uma vaga. Exemplo: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Inclui as duas pontas. Começando às 7h são 31 horários no dia. Se a aprovação ocorrer no meio do dia, começa no próximo horário e o saldo continua no dia seguinte. Intervalos de 30, 60 ou 120 minutos com as pontas alinhadas no mesmo dia. Na mudança do relógio, pula horários inexistentes e usa apenas a primeira ocorrência dos repetidos.
+
+`runs` indica o **total**, não a quantidade diária. Máximo: 30 vezes os horários de um dia completo, limitado a 930. Sem renovação automática. Cada horário pode iniciar uma conversa separada e gerar custos, inclusive quando não houver mensagem. Exige Pi Telegram 0.21.0 e aprovação do dono no modo separado. Uma escolha de esclarecimento não autoriza a tarefa. Os horários tradicionais mantêm o limite de 30 execuções. Lembretes literais não aceitam faixas.
+
+Só o minuto agendado permite iniciar a tarefa. Horários perdidos descontam do saldo sem reexecução. Uma consulta atrasada agrupa as perdas em um registro; somente um horário atual pode iniciar. Pausar revoga a autorização. Uma nova aprovação usa o saldo a partir do próximo horário futuro. Exclua tarefas em faixa antes de voltar a uma versão antiga, que não entende o formato.

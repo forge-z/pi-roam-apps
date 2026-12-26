@@ -1,3 +1,4 @@
+import { grid, nextSlot, advance } from "./window.ts";
 import { DatabaseSync } from "node:sqlite";
 import { channel } from "node:diagnostics_channel";
 
@@ -20,6 +21,7 @@ type Row = {
   revision?: number;
 };
 export function next(now: number, mode: Repeat, clock: string, zone: string) {
+  if (mode === "window") return nextSlot(now, clock, zone);
   const start =
     Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone);
   const time = Temporal.PlainTime.from(clock);
@@ -73,7 +75,7 @@ export function openAgenda(file: string) {
       .get(scope, now) as Row | undefined;
   }
   function heading(r: Row) {
-    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}`;
+    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "window" ? "Daily " + r.clock + " " + r.zone : r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}`;
   }
   function describe(r: Row) {
     return heading(r) + "\n" + Array.from(r.body).slice(0, 90).join("");
@@ -231,7 +233,15 @@ export function openAgenda(file: string) {
                 : delay[2] === "h"
                   ? 3600000
                   : 86400000);
-        else if (repeat) {
+        else if (
+          proposed &&
+          input.when.startsWith("daily ") &&
+          input.when.includes("/")
+        ) {
+          mode = "window";
+          clock = input.when.slice(6);
+          due = nextSlot(now, clock, zone);
+        } else if (repeat) {
           mode =
             repeat[1] === "daily"
               ? "diario"
@@ -255,13 +265,17 @@ export function openAgenda(file: string) {
     let key = id;
     if (proposed) {
       const count = input.runs ?? 1;
+      const limit =
+        mode === "window" ? Math.min(930, 30 * grid(clock).slots) : 30;
+      if (mode === "window" && input.runs === undefined)
+        return "Specify the total number of runs for the entire window schedule.";
       if (
         !Number.isSafeInteger(count) ||
         count < 1 ||
-        count > 30 ||
+        count > limit ||
         (mode === "em" && count !== 1)
       )
-        return "Use 1–30 runs (one for a one-time task).";
+        return `Use 1–${limit} runs (one for a one-time task).`;
       const result = db
         .prepare(
           "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
@@ -346,6 +360,9 @@ export function openAgenda(file: string) {
             "DELETE FROM reminders WHERE scope=? AND id=? AND paused=1 AND target IS NULL",
           )
           .run(taskScope(scope), q.id).changes;
+      // Do not accept a legacy bridge's approval or run a window in the main chat.
+      if (r.mode === "window" && (q.window !== true || q.isolated !== true))
+        return false;
       if (r.due <= now && (r.mode === "em" || q.inline)) return false;
       const due = r.due > now ? r.due : next(now, r.mode, r.clock, r.zone);
       return !!db
@@ -438,17 +455,27 @@ export function openAgenda(file: string) {
         if (isolated && !q.isolation) return null;
         const changed =
           r.target !== (isolated ? "isolated:" + q.target : q.target);
-        const skip = changed || now - r.due > 3600000;
+        const window =
+          r.mode === "window" && !changed
+            ? advance(now, r.due, r.remaining, r.clock, r.zone)
+            : undefined;
+        const skip = changed || (window?.skip ?? now - r.due > 3600000);
         if (changed)
           db.prepare(
             "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE id=?",
           ).run(r.id);
-        else if (r.remaining === 1 || r.mode === "em")
+        else if (
+          window?.remaining === 0 ||
+          r.remaining === 1 ||
+          r.mode === "em"
+        )
           db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
         else
-          db.prepare(
-            "UPDATE reminders SET remaining=remaining-1,due=? WHERE id=?",
-          ).run(next(now, r.mode, r.clock, r.zone), r.id);
+          db.prepare("UPDATE reminders SET remaining=?,due=? WHERE id=?").run(
+            window?.remaining ?? r.remaining - 1,
+            window?.due ?? next(now, r.mode, r.clock, r.zone),
+            r.id,
+          );
         const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
         return { ticket, id: r.id, prompt: r.body, skip, isolated };
       }

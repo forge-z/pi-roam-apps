@@ -1,3 +1,4 @@
+import { deliveryGate, predicate, watchScope, watchText } from "./delivery.ts";
 import { grid, nextSlot, advance } from "./window.ts";
 import { DatabaseSync } from "node:sqlite";
 import { channel } from "node:diagnostics_channel";
@@ -19,6 +20,8 @@ type Row = {
   remaining?: number | null;
   target?: string | null;
   revision?: number;
+  budget?: number;
+  expires?: number;
 };
 export function next(now: number, mode: Repeat, clock: string, zone: string) {
   if (mode === "window") return nextSlot(now, clock, zone);
@@ -64,9 +67,13 @@ export function openAgenda(file: string) {
     ["remaining", "INTEGER"],
     ["target", "TEXT"],
     ["revision", "INTEGER DEFAULT 0"],
+    ["budget", "INTEGER"],
+    ["expires", "INTEGER"],
+    ["approved", "INTEGER"],
   ])
     if (!columns.some((c) => c.name === name))
       db.exec("ALTER TABLE reminders ADD COLUMN " + name + " " + type);
+  const claimWatch = deliveryGate(db);
   function first(scope: string, now: number) {
     return db
       .prepare(
@@ -75,6 +82,8 @@ export function openAgenda(file: string) {
       .get(scope, now) as Row | undefined;
   }
   function heading(r: Row) {
+    if (r.mode === predicate)
+      return `#${r.id} · Delivery watch · ${r.remaining} checks · up to ${r.budget} AI turns · Daily ${r.clock} ${r.zone} · ${r.paused ? "Not active" : stamp(r.due, r.zone)}`;
     return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "window" ? "Daily " + r.clock + " " + r.zone : r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}`;
   }
   function describe(r: Row) {
@@ -106,9 +115,10 @@ export function openAgenda(file: string) {
       const r = rows.find((item) => item.id === Number(edit[2]));
       if (!r) return "Reminder not found.";
       if (edit[1] === "cancelar") {
-        db.prepare("DELETE FROM reminders WHERE scope IN (?,?) AND id=?").run(
+        db.prepare("DELETE FROM reminders WHERE scope IN (?,?,?) AND id=?").run(
           scope,
           taskScope(scope),
+          watchScope(scope),
           r.id,
         );
         return `Deleted #${r.id}.`;
@@ -118,7 +128,10 @@ export function openAgenda(file: string) {
           return "Review and enable this AI task in Tools → Crons.";
         db.prepare(
           "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE scope=? AND id=?",
-        ).run(taskScope(scope), r.id);
+        ).run(
+          r.mode === predicate ? watchScope(scope) : taskScope(scope),
+          r.id,
+        );
         return "Paused #" + r.id + ".";
       }
       if (r.mode === "em") return "One-time reminders cannot be paused.";
@@ -154,11 +167,18 @@ export function openAgenda(file: string) {
     return help;
   }
   function rowsFor(scope: string) {
-    return db
+    const rows = db
       .prepare(
-        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision FROM reminders WHERE scope IN (?,?) ORDER BY due,id",
+        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision,budget,expires FROM reminders WHERE scope IN (?,?,?) ORDER BY due,id",
       )
-      .all(scope, taskScope(scope)) as Row[];
+      .all(scope, taskScope(scope), watchScope(scope)) as Row[];
+    // Preserve byte-for-byte legacy approval snapshots.
+    for (const row of rows)
+      if (row.mode !== predicate) {
+        delete row.budget;
+        delete row.expires;
+      }
+    return rows;
   }
   function manage(
     scope: string,
@@ -173,7 +193,8 @@ export function openAgenda(file: string) {
     now: number,
     receipt?: { id?: number },
   ) {
-    const proposed = input.action === "propose";
+    const watch = input.action === "watch";
+    const proposed = input.action === "propose" || watch;
     const action = proposed ? "create" : input.action,
       id = input.id;
     if (!proposed && input.runs !== undefined)
@@ -198,7 +219,12 @@ export function openAgenda(file: string) {
     if (action === "create" && (id !== undefined || rows.length >= 16))
       return "Cannot create: omit id and keep at most 16 scheduled items.";
     if (old?.remaining) return "Delete and propose a replacement for AI tasks.";
-    const body = (input.text ?? old?.body ?? "").trim();
+    if (
+      watch &&
+      (input.text !== undefined || rows.some((r) => r.mode === predicate))
+    )
+      return "Use one delivery watch per pairing, without text.";
+    const body = watch ? watchText : (input.text ?? old?.body ?? "").trim();
     if (
       proposed &&
       /[\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/u.test(body)
@@ -264,9 +290,14 @@ export function openAgenda(file: string) {
     }
     let key = id;
     if (proposed) {
+      if (watch && mode !== "window")
+        return "A delivery watch requires a daily window.";
       const count = input.runs ?? 1;
-      const limit =
-        mode === "window" ? Math.min(930, 30 * grid(clock).slots) : 30;
+      const limit = watch
+        ? grid(clock).slots
+        : mode === "window"
+          ? Math.min(930, 30 * grid(clock).slots)
+          : 30;
       if (mode === "window" && input.runs === undefined)
         return "Specify the total number of runs for the entire window schedule.";
       if (
@@ -276,6 +307,32 @@ export function openAgenda(file: string) {
         (mode === "em" && count !== 1)
       )
         return `Use 1–${limit} runs (one for a one-time task).`;
+      if (watch) {
+        const expires = now + 86400000;
+        if (due >= expires) return "Choose a slot within 24 hours.";
+        const result = db
+          .prepare(
+            "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining,budget,expires) VALUES(?,?,?,?,?,?,1,?,?,?)",
+          )
+          .run(
+            watchScope(scope),
+            body,
+            due,
+            predicate,
+            clock,
+            zone,
+            count,
+            Math.min(count, 3),
+            expires,
+          );
+        return (
+          "Pending delivery watch #" +
+          result.lastInsertRowid +
+          " · " +
+          count +
+          " checks. Not active. Owner review required in Telegram /menu → Tools → Crons → Pending before the first slot."
+        );
+      }
       const result = db
         .prepare(
           "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
@@ -321,7 +378,7 @@ export function openAgenda(file: string) {
       `DELETE FROM history WHERE scope=? AND rowid NOT IN (
         SELECT rowid FROM history WHERE scope=?
         ORDER BY rowid = (SELECT max(rowid) FROM history
-          WHERE scope=? AND status='claimed' AND at BETWEEN ? AND ?) DESC,
+          WHERE scope=? AND status IN ('claimed','diagnostic claimed') AND at BETWEEN ? AND ?) DESC,
           rowid DESC LIMIT 50
       )`,
     ).run(scope, scope, scope, now - 30 * 60_000, now);
@@ -330,6 +387,7 @@ export function openAgenda(file: string) {
   function handle(q: any, now = Date.now()) {
     const scope = q.scope;
     // Capability probe is harmless with an older scheduler (it only returns a boolean).
+    if (q.op === "due" && q.features === predicate) return predicate;
     if (q.op === "due" && q.features) return "isolated-v1";
     if (q.op === "clearReports")
       return db.prepare("DELETE FROM reports WHERE scope=?").run(scope).changes;
@@ -354,6 +412,25 @@ export function openAgenda(file: string) {
         JSON.stringify(r) !== q.snapshot
       )
         return false;
+      if (r.mode === predicate) {
+        if (
+          q.op !== "enableTask" ||
+          q.predicate !== predicate ||
+          q.isolated !== true ||
+          q.inline ||
+          r.due <= now ||
+          !r.expires ||
+          r.expires <= r.due ||
+          !r.budget
+        )
+          return false;
+        return !!db
+          .prepare(
+            "UPDATE reminders SET target=?,paused=0,approved=? WHERE scope=? AND id=? AND paused=1",
+          )
+          .run("isolated:" + q.target, now, watchScope(scope), q.id).changes;
+      }
+      if (q.predicate !== undefined) return false;
       if (q.op === "rejectTask")
         return !!db
           .prepare(
@@ -377,10 +454,18 @@ export function openAgenda(file: string) {
           q.id,
         ).changes;
     }
-    if (q.op === "due") return !!first(q.task ? taskScope(scope) : scope, now);
+    const watches = q.predicate === predicate;
+    if (q.op === "due")
+      return (
+        !!first(q.task ? taskScope(scope) : scope, now) ||
+        !!(q.task && watches && first(watchScope(scope), now))
+      );
     if (q.op === "finish")
       return db
-        .prepare("UPDATE history SET status=? WHERE rowid=? AND scope=?")
+        .prepare(
+          `UPDATE history SET status=(CASE WHEN status LIKE 'diagnostic %' THEN 'diagnostic ' ELSE '' END)||?
+           WHERE rowid=? AND scope=? AND status NOT IN ('failed','delivery uncertain','diagnostic delivery uncertain')`,
+        )
         .run(q.status ?? (q.ok ? "sent" : "failed"), q.ticket, scope).changes;
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -450,6 +535,13 @@ export function openAgenda(file: string) {
               )
               .get(taskScope(scope), now) as Row | undefined)
           : first(taskScope(scope), now);
+        if (!r && watches && q.isolation === true) {
+          const watch = first(watchScope(scope), now);
+          if (watch)
+            return claimWatch(watch, q.target, now, (status) =>
+              record(scope, watch.id, now, status),
+            );
+        }
         if (!r?.remaining || !r.target) return null;
         const isolated = r.target.startsWith("isolated:");
         if (isolated && !q.isolation) return null;

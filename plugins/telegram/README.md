@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.21.0 — Optional Pi Scheduler 0.7.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.22.0 — Optional Pi Scheduler 0.8.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -138,3 +138,9 @@ With [Pi Ask](../ask/) installed, a clarification during a Telegram turn can sho
 ### Daily AI windows · Scheduler 0.7.0
 
 The private review shows both endpoints, interval, daily maximum, zone, start and total slots. Only separate mode can be approved. Each run may cost money even without a notification. Standard schedules and reminders are unchanged.
+
+### Delivery watch · Telegram 0.22.0 + Scheduler 0.8.0
+
+Off by default. Ask for a **new delivery watch** with a daily window and a total check count (`watch`, not `propose`; no task text). In the owner’s paired private chat, review **Tools → Crons → Pending → select the watch → Enable delivery watch** before the first slot. No change to existing approvals. Pause or delete to stop and discard pending evidence.
+
+Empty checks cost a slot but send nothing and use no AI. Only new failed reminder sends or uncertain scheduled AI report deliveries in this pairing qualify. One fresh tool-free diagnostic gets up to eight cron IDs, statuses and claim times, no bodies. No report context or automatic retry. At most one daily grid, three turns and 24h from proposal. Session instructions, model charges, shared scheduled turn capacity and Pi history apply. `diagnostic claimed` does not confirm delivery. Upgrade both folders together. Bot Inbox and remote MCP checks are not included; they require separately authorized server-side event access.

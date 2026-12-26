@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.21.0
+# Pi Telegram 0.22.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.7.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.8.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -134,3 +134,9 @@ Com o [Pi Ask](../ask/README.pt-BR.md) instalado, uma pergunta durante o turno d
 ### Faixas diárias de IA · Scheduler 0.7.0
 
 A revisão privada mostra a faixa, o intervalo, o máximo diário, o fuso, o início e o total de horários. Só é possível aprovar em conversa separada. Cada execução pode gerar custos mesmo sem notificação. Horários tradicionais e lembretes não mudam.
+
+### Monitoramento de entregas · Telegram 0.22.0 + Scheduler 0.8.0
+
+Desligado por padrão. Peça um **novo monitoramento de entregas** com faixa diária e número total de consultas (`watch`, não `propose`, sem texto de tarefa). No chat privado do proprietário, confira **Tools → Crons → Pending → escolha o monitoramento → Enable delivery watch** antes do primeiro horário. Não altera aprovações anteriores. Pause ou exclua para parar e descartar eventos pendentes.
+
+Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram novas falhas de envio de lembretes ou entregas incertas de relatórios de IA agendados neste vínculo. Um diagnóstico em conversa nova, sem ferramentas, recebe até oito ocorrências com número do cron, estado e horário da reserva, sem conteúdo. Sem contexto de relatórios nem repetição automática. No máximo uma grade diária, três turnos e 24 horas a partir da proposta. Valem as instruções da sessão, os custos, a vaga compartilhada de execução e o histórico do Pi. `diagnostic claimed` não confirma entrega. Atualize as duas pastas juntas. Bot Inbox e consultas MCP remotas exigem acesso próprio autorizado no servidor e não estão incluídos.

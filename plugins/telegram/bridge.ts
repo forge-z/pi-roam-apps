@@ -18,6 +18,7 @@ export type BridgeConfig = Options & {
   token: string;
 };
 export type Request = {
+  diagnostic?: boolean;
   task?: true;
   zip?: true;
   lane?: string;

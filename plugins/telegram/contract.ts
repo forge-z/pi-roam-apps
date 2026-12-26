@@ -1,5 +1,6 @@
 import {
   bool,
+  opt,
   int,
   oneOf,
   type Static,
@@ -23,7 +24,7 @@ const pulse = obj({
 });
 export type Pulse = Static<typeof pulse>;
 export const Lane = telegram.remote("scheduled-turn", {
-  version: 3,
+  version: 4,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
@@ -42,6 +43,7 @@ export const Lane = telegram.remote("scheduled-turn", {
         id: str({ max: 64 }),
         tag: str({ max: 150 }),
         text: str({ max: 4096 }),
+        diagnostic: opt(bool()),
       }),
       obj({ lane: ConversationKey }),
     ),

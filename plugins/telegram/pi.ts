@@ -76,13 +76,13 @@ export function adapter(
     }
   }
   return {
-    launch: ({ conversation, id, tag, text }) =>
+    launch: ({ conversation, id, tag, text, diagnostic }) =>
       access(async (root, main) => {
         await privateSession(root);
         if (main !== conversation) throw Error("Main changed");
         const { lane } = await (
           await root.get(Lane, { session })
-        ).launch({ main, id, tag, text }, root);
+        ).launch({ main, id, tag, text, diagnostic }, root);
         if (lane === main) throw Error("Invalid lane");
         return lane;
       }),

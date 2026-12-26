@@ -32,7 +32,7 @@ function Speed({ model }: { model: Source }) {
   );
 }
 function Footer(props: ComposerFooterViewProps) {
-  // Pi 1.10.0 supplies the conversation model on the built-in figures element.
+  // Pi 1.12.0 supplies the conversation model on the built-in figures element.
   // Keep the original footer untouched if that internal prop changes.
   const { BuiltIn, figures } = props;
   const model = isValidElement<{ model?: Source }>(figures)

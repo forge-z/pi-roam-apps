@@ -1,6 +1,6 @@
 {
   "name": "forge.scheduler",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "title": "Pi Scheduler",
   "description": "Literal reminders and approved AI schedules for Pi Telegram."
 }

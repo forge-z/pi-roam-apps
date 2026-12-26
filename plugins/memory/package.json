@@ -1,12 +1,15 @@
 {
   "name": "forge-memory",
   "type": "module",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
+  "description": "Searchable notebooks with revision history, local ranking and optional AI review.",
+  "keywords": ["pi-roam-plugin"],
+  "license": "UNLICENSED",
   "exports": { "./contract.ts": "./contract.ts" },
-  "devDependencies": { "@earendil-works/pi-roam": "1.10.0" },
+  "devDependencies": { "@earendil-works/pi-roam": "1.12.0" },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   },
   "scripts": {
     "test": "node --test *.test.mjs"

@@ -1,6 +1,6 @@
 # Browser
 
-Prévia · [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.10.0
+Prévia · [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 
 Em uma sessão privada do proprietário, abra **Browser** na lateral do Coding, no menu do celular ou em **+**. Abra um site público e peça ao agente para usar a aba atual. Você pode acompanhar a mesma página, apontar elementos, mudar o tamanho da tela e consultar status de rede e categorias de erro. Não trate o conteúdo do site como instruções.
 
@@ -44,4 +44,4 @@ Com a conexão opcional ao Logins e controle manual em página HTTPS corresponde
 
 **0.5.2** · Fechar o painel durante a verificação de uma aba protegida mantém o controle manual. O aviso no chat tem até 30 segundos para verificar o acesso e ser enviado. Na dúvida, confira o chat: o Browser não reenvia o aviso. Abas abertas ao mesmo tempo são identificadas pelo ID do destino. Antes de fechar por inatividade, o Browser confere de novo se há uso ou alguém assistindo.
 
-**0.5.3** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+**0.5.4** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.

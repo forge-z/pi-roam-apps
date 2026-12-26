@@ -1,11 +1,11 @@
 ---
 name: install-forge-memory
-description: Install and verify the Memory plugin from forge-z/pi-roam-apps on Pi Roam 1.10.0.
+description: Install and verify the Memory plugin from forge-z/pi-roam-apps on Pi Roam 1.12.0.
 ---
 
 # Install Pi Memory
 
-1. Confirm the person wants `forge.memory` installed. Check the running Pi Roam version and the plugin list. This release targets 1.10.0. Stop on an incompatible version or duplicate installation; do not overwrite existing sources or books.
+1. Confirm the person wants `forge.memory` installed. Check the running Pi Roam version and the plugin list. This release targets 1.12.0. Stop on an incompatible version or duplicate installation; do not overwrite existing sources or books.
 2. Use a trusted checkout of `https://github.com/forge-z/pi-roam-apps.git` at a reviewed commit in a persistent folder on the Pi machine. Check `git rev-parse HEAD` and `git status --short`. Review `plugins/memory/` including the manifest, facets and tests before running anything. No credentials are needed for this public repository.
 3. From `plugins/memory/`, run `node --test core.test.mjs` with Pi's supported Node version. If the matching Pi Roam package resolves locally, also run `node --test *.test.mjs`. Report any skipped tests. Stop on failure.
 4. Request the necessary permissions. Install **only** the absolute `plugins/memory` folder using Pi Roam's plugin controls or `pi-roam plugin install /absolute/path/to/pi-roam-apps/plugins/memory`. Do not install the repo root, edit the Pi runtime, or add an MCP server. Keep the source folder in place. Check the plugin status and ask before any required restart.
@@ -31,4 +31,4 @@ Memory 1.5.1: verify the English Notes, Dream, Telegram and Settings sections on
 
 Memory 1.6: verify repeated personal episodes, distinct manual keys, escaped context limits and opposite-state/time-unit Dream hints with synthetic fixtures. No migration, permission changes or review activation required. Never resolve a possible conflict on behalf of the owner.
 
-1.6.1 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.
+1.6.2 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.

@@ -1,13 +1,13 @@
 # Pi Fallback
 
-[English](README.md) · v0.2.0 · Pi Roam 1.10.0 · [Instalação](SKILL.md)
+[English](README.md) · v0.2.1 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
 
 ## Troca automática · Prévia (desativada por padrão)
 
 É um provedor virtual de texto. Ele troca o modelo dentro do mesmo turno, sem outro agente trabalhando em paralelo, alteração no núcleo, cópia de credenciais, chamadas de IA em segundo plano, comandos no Telegram ou agendamentos. Somente o dono pode configurar a troca em uma sessão privada.
 
 1. Sem tarefas em andamento, escolha o modelo principal e o nível de raciocínio. Abra **Tools → Fallback** (ou **Fallback** diretamente). Escolha a reserva e confira **Prepare pair**. Os dois modelos precisam estar disponíveis para o agente e ter pelo menos 128 mil tokens de contexto. Nesta prévia, o par é fixo por sessão.
-2. A preparação cria um provedor na sessão e dois registros de subagentes vazios e arquivados (`fallback-pin-…`). O Pi Roam 1.10 só carrega os modelos indicados nas configurações nativas. Esses registros mantêm as seleções, sem mensagens, cópia de conversa, ferramentas ou tarefas. Deixe-os arquivados. Preparar o par não troca o modelo principal nem habilita a automação. Se houver interrupção, confira o que foi criado antes de tentar de novo.
+2. A preparação cria um provedor na sessão e dois registros de subagentes vazios e arquivados (`fallback-pin-…`). O Pi Roam 1.12 só carrega os modelos indicados nas configurações nativas. Esses registros mantêm as seleções, sem mensagens, cópia de conversa, ferramentas ou tarefas. Deixe-os arquivados. Preparar o par não troca o modelo principal nem habilita a automação. Se houver interrupção, confira o que foi criado antes de tentar de novo.
 3. Selecione **Pi Fallback • Auto** no seletor principal. Isso muda o padrão da sessão, inclusive para novas conversas. Atualize o painel. **Review & enable** autoriza de forma persistente o envio da conversa, inclusive contexto de memória e resultados de ferramentas, ao reserva, que poderá usar as mesmas ferramentas. Ambos podem cobrar. O preço zero do seletor virtual não significa gratuidade. A rota usa 128 mil tokens de contexto, até 8.192 de saída e o esforço original ajustado ao suporte de cada modelo. Sem imagens ou requisições diferidas.
 4. **Pause fallback** impede novas trocas, mas não desfaz chamadas já feitas. Selecione o modelo normal para sair da rota. Pause e volte ao modelo normal antes de mudar contas, compartilhar a sessão, remover ou atualizar. Trocar de modelo não revoga a autorização. O provedor e os registros arquivados não são excluídos automaticamente.
 

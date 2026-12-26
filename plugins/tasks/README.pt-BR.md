@@ -12,4 +12,4 @@ Na versão 0.1.1, o painel opcional Pi Proactive pode consultar a tarefa local c
 
 A versão 0.1.2 permite ao Pi Goals ler a lista local da sessão, sem a nota, com a permissão de leitura do dono. Essa integração não inicia trabalho por conta própria.
 
-**0.1.3** · Se vários painéis locais tornarem a origem ambígua, o Proactive considera o Tasks indisponível sem apagar uma dispensa anterior.
+**0.1.4** · Se vários painéis locais tornarem a origem ambígua, o Proactive considera o Tasks indisponível sem apagar uma dispensa anterior.

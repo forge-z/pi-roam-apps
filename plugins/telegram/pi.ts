@@ -1,6 +1,5 @@
 import { Lane } from "./contract.ts";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { levelsFor } from "./models.ts";
 import type { Reference } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -126,8 +125,7 @@ export function adapter(
           agents: "own",
         });
         await until(catalog.complete, (v) => v === true, root);
-        if (!catalog.list || !catalog.definition)
-          return "Model catalog unavailable.";
+        if (!catalog.list) return "Model catalog unavailable.";
         const rows = await catalog.list({}, root);
         const current = await until(agent.model, (v) => v !== undefined, root);
         const version = JSON.stringify([main, current]);
@@ -151,10 +149,8 @@ export function adapter(
             ? "Model no longer available."
             : { current, version, providers, levels: [] };
         const key = { provider: group.provider, model: entry.model };
-        const definition = (await catalog.definition(key, root)) as Parameters<
-          typeof levelsFor
-        >[0];
-        const levels = [...levelsFor(definition)];
+        // Pi Roam 1.12 exposes the provider's supported levels in picker order.
+        const levels = entry.thinkingLevels;
         if (!pick) return { current, version, levels, providers };
         if (
           pick.effort !== undefined &&

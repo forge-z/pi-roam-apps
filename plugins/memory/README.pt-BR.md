@@ -6,7 +6,7 @@ Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um
 
 Desde a versão 1.5.1, o painel fica em inglês. **Notes** mostra as notas, **Dream** revisa este caderno, **Telegram** controla o padrão separado dos bots privados para o proprietário e **Settings** reúne captura, detalhes avançados e transferência em JSON. Abrir uma seção não concede autorização.
 
-[Instalar e verificar](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
+[Instalar e verificar](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.12.0
 
 > Crie um caderno nesta sessão. Lembre que o projeto usa português brasileiro. Mostre a nota e a origem.
 
@@ -110,4 +110,4 @@ Na recuperação automática e na retomada da conversa, episódios pessoais com 
 
 O Dream pode sinalizar estados opostos (como obrigatório e opcional) e mudanças de unidade de tempo (como dois dias e duas semanas) sobre o mesmo assunto, em português ou inglês. São pistas para revisão, sem conversão de unidades. Em possíveis conflitos, não sugere um texto substituto. A comparação se limita a notas manuais do caderno, sem ler memórias privadas dos bots ou conversas. Não há novas permissões, chamadas de IA ou fusões automáticas.
 
-**1.6.1** · A revisão opcional por IA exclui comandos de consentimento da memória do Telegram e confere o caderno novamente antes de chamar o modelo.
+**1.6.2** · A revisão opcional por IA exclui comandos de consentimento da memória do Telegram e confere o caderno novamente antes de chamar o modelo.

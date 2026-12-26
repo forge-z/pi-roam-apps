@@ -22,7 +22,9 @@ test("every independent plugin has matching release metadata, local documentatio
     const pkg = JSON.parse(read(dir + "package.json"));
     assert.equal(pkg.version, manifest.version, dir);
     const pi = pkg.peerDependencies["@earendil-works/pi-roam"];
-    assert.ok(pi, dir);
+    assert.equal(pi, "1.12.0", dir);
+    assert.equal(pkg.description, manifest.description, dir);
+    assert.ok(pkg.keywords.includes("pi-roam-plugin"), dir);
     assert.equal(pkg.devDependencies["@earendil-works/pi-roam"], pi, dir);
     assert.equal(
       JSON.parse(read(dir + "tsconfig.json")).extends,

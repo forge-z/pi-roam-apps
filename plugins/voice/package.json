@@ -1,8 +1,11 @@
 {
   "name": "forge-voice",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "private": true,
+  "description": "Live transcription and local playback for the current main agent.",
+  "keywords": ["pi-roam-plugin"],
+  "license": "UNLICENSED",
   "exports": {
     "./contract.ts": "./contract.ts"
   },
@@ -10,9 +13,9 @@
     "test": "node --test *.test.mjs"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   }
 }

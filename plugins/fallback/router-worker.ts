@@ -48,7 +48,7 @@ export function routerWorker(
   guard: Extension,
 ) {
   // Per worker. The provider session is conversation-local. Compaction has
-  // no onPayload hook in 1.10.0 and can never use the alternate.
+  // no onPayload hook in 1.12.0 and can never use the alternate.
   const tickets = new Map<string, Ticket>();
   let switched: number | undefined;
   contribute(host, fallback.id("routing"), (self) => {

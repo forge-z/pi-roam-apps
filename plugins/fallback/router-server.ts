@@ -117,6 +117,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
           model: model.id,
           name: model.name,
           reasoning: model.reasoning,
+          thinkingLevels: Array.of<"off">("off"),
           contextWindow: model.contextWindow,
           cost: model.cost,
         },

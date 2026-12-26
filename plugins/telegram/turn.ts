@@ -12,7 +12,7 @@ import type {
 import { telegram } from "./plugin.ts";
 import { summarize } from "./progress.ts";
 
-// Pi Roam 1.10 SessionControl.send namespaces the request by plugin.
+// Pi Roam 1.12 SessionControl.send namespaces the request by plugin.
 // Its answer() attributes a final to the nearest user-role entry, which can
 // instead be a compaction. Bind to the actual durable input and answer IDs.
 async function bound(tx: Tx, conversation: ConversationId, tag: string) {

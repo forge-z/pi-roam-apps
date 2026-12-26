@@ -1,12 +1,15 @@
 {
   "name": "forge-exa",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "type": "module",
   "private": true,
+  "description": "Web search, cited answers, research runs and Websets in a private workbench.",
+  "keywords": ["pi-roam-plugin"],
+  "license": "UNLICENSED",
   "exports": { "./contract.ts": "./contract.ts" },
-  "devDependencies": { "@earendil-works/pi-roam": "1.10.0" },
+  "devDependencies": { "@earendil-works/pi-roam": "1.12.0" },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   },
   "scripts": {
     "test": "node --test *.test.mjs"

@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.2 · Pi Roam 1.10.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.3 · Pi Roam 1.12.0
 
 Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The two optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 
@@ -15,4 +15,4 @@ With alerts enabled, a new manual follow-up with an advance review can opt into 
 
 **0.2.1** · Done applies to manual follow-ups and Dismiss to Tasks signals. A rejected storage update is not a successful change.
 
-**0.2.2** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
+**0.2.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

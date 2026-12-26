@@ -6,7 +6,7 @@ Keep a small notebook for one conversation or share it with the sessions of a wo
 As of 1.5.1 the panel is in English. **Notes** shows saved content, **Dream** reviews this notebook, **Telegram** manages the separate private bot default for eligible owners, and **Settings** contains capture, advanced details and JSON transfer. Opening a section never grants consent.
 
 
-[Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.10.0
+[Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.12.0
 
 ## Try it
 
@@ -130,4 +130,4 @@ Automatic recall and resume count identical personal episode texts once, after s
 
 Guided Dream can flag opposite states (such as required versus optional) and changes in time units (such as two days versus two weeks) for the same subject in English or Portuguese. These are review hints, not judgments: matching is conservative and does not convert units. Possible conflicts have no suggested replacement. Only manual notebook notes are compared, not private bot stores or transcripts. No new consent, model calls or automatic merges.
 
-**1.6.1** · Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.
+**1.6.2** · Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.

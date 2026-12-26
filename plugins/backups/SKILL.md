@@ -1,6 +1,6 @@
 ---
 name: install-pi-backups
-description: Install Pi Backups 0.1.0 file readiness in Pi Roam 1.10.0 without exporting data or enabling backups.
+description: Install Pi Backups 0.1.1 file readiness in Pi Roam 1.12.0 without exporting data or enabling backups.
 ---
 
 1. Verify a trusted checkout, Linux and Node 26 with SQLite deserialize. Review README and both backup scopes. Run `node --test plugins/backups/*.test.mjs tests/backups.test.mjs tests/catalog.test.mjs`, TypeScript and `pi-roam plugin check plugins/backups --json` from the catalog.

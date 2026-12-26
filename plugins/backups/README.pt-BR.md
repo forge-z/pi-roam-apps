@@ -1,6 +1,6 @@
 # Pi Backups
 
-[English](README.md) · 0.1.0 · Pi Roam 1.10.0 · Linux, Node 26.15.1 com `deserialize` do `node:sqlite`.
+[English](README.md) · 0.1.1 · Pi Roam 1.12.0 · Linux, Node 26.15.1 com `deserialize` do `node:sqlite`.
 
 **Complementa o backup nativo, não copia o Pi inteiro.** O `pi.backup` cuida dos bancos do servidor e das sessões. Alguns plugins usam arquivos separados. Instale esta pasta pelos controles de plugins para acessar **This Pi → Pi Backups · Add-on files → Check files**. Só o dono pode conferir presença, tamanho e permissões dos três arquivos principais. A interface não divulga conteúdo, caminhos ou chaves e não exporta dados. Não há ferramentas de agente, agendamento, nuvem nem alteração do backup nativo. O utilitário offline também funciona sem instalar o painel.
 

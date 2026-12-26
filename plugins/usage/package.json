@@ -1,16 +1,19 @@
 {
   "name": "forge-usage",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
+  "description": "Owner-only subscription usage in the cost popover and optional Telegram Status.",
+  "keywords": ["pi-roam-plugin"],
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     "./contract.ts": "./contract.ts"
   },
   "devDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   },
   "peerDependencies": {
-    "@earendil-works/pi-roam": "1.10.0"
+    "@earendil-works/pi-roam": "1.12.0"
   },
   "scripts": {
     "test": "node --test *.test.mjs"

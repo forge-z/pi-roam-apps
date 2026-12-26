@@ -1,8 +1,8 @@
 # Exa
 
-Painel nativo e ferramentas para o agente no Pi Roam 1.10.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
+Painel nativo e ferramentas para o agente no Pi Roam 1.12.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.4
+[English](README.md) · Português · 0.3.5
 
 ## Conectar
 
@@ -42,4 +42,4 @@ Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do
 
 **0.3.3** · Ao conectar, desconectar, cadastrar um monitor ou ler o feed do painel conectado, o Exa tenta novamente limpar chaves de API e segredos de webhook. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.
 
-**0.3.4** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+**0.3.5** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.

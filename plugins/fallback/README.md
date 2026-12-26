@@ -1,13 +1,13 @@
 # Pi Fallback
 
-[Português](README.pt-BR.md) · v0.2.0 · Pi Roam 1.10.0 · [Installation](SKILL.md)
+[Português](README.pt-BR.md) · v0.2.1 · Pi Roam 1.12.0 · [Installation](SKILL.md)
 
 ## Automatic fallback · Preview (off by default)
 
 This is a virtual text provider, not a second agent doing the work. It routes a single generation inside the existing turn. No core patch, credential copy, background model call, Telegram command or new schedule. Only the owner of an unshared session can configure it.
 
 1. In an idle private session, choose the regular primary model and effort. Open **Tools → Fallback** (or **Fallback** alone). Pick a reserve and review **Prepare pair**. Both must already be available to this agent, with at least 128k context. One fixed pair per session in this preview.
-2. Preparation creates a session provider and two empty, archived subagent slots (`fallback-pin-…`). Pi Roam 1.10 loads only models named by native settings, so these slots hold selections. No input, fork, tool access or task is given to them. Leave them archived. Preparation alone does not change the main model or enable switching. If interrupted, check for partial setup before retrying.
+2. Preparation creates a session provider and two empty, archived subagent slots (`fallback-pin-…`). Pi Roam 1.12 loads only models named by native settings, so these slots hold selections. No input, fork, tool access or task is given to them. Leave them archived. Preparation alone does not change the main model or enable switching. If interrupted, check for partial setup before retrying.
 3. Select **Pi Fallback • Auto** yourself in the main picker. This changes the session default, including for new conversations. Refresh the pair. **Review & enable** grants persistent permission to send the conversation, including memory context and tool results, to the reserve and let it use the same tools. Either provider may charge you. The virtual picker's zero price is not a quote. Routing uses 128k context, up to 8192 output tokens and the original effort adjusted to provider support. No image or deferred request support.
 4. **Pause fallback** prevents new switches, not work already dispatched. Select the regular model again to leave routing entirely. Pause and switch back before changing accounts, sharing, removing or updating. Selecting another model alone does not erase consent. Archived slots and the provider are not automatically deleted.
 

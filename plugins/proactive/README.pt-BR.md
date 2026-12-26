@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.2.2 · Pi Roam 1.10.0
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.2.3 · Pi Roam 1.12.0
 
 Abra **Proactive** na barra da sessão ou use **Open Proactive**. Só o dono, em sessão privada, pode selecionar **Enable for this session**. As duas conexões opcionais em **Sources & alerts** vêm desligadas. Não lê conversas nem caixa de entrada, não aciona IA, não fornece ferramenta ao agente, não cria rascunhos e não realiza ações externas por conta própria.
 
@@ -15,4 +15,4 @@ Com alertas ativos, ao criar uma pendência manual com revisão antecipada, voc�
 
 **0.2.1** · Done vale para acompanhamentos manuais e Dismiss para avisos do Tasks. Uma gravação recusada não confirma a alteração.
 
-**0.2.2** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+**0.2.3** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.

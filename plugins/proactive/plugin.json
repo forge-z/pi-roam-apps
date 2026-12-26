@@ -1,7 +1,7 @@
 {
   "name": "forge.proactive",
   "title": "Pi Proactive",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Private follow-ups for deadlines, pending replies and stalled tasks.",
   "requires": ["pi.coding", "pi.transcript"]
 }

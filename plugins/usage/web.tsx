@@ -104,7 +104,7 @@ function Details() {
     </div>
   );
 }
-// Pi 1.10 has no cost-detail slot. Mount only inside its existing popup, never replace the footer.
+// Pi 1.12 has no cost-detail slot. Mount only inside its existing popup, never replace the footer.
 const listeners = new Set<(popup: Element | null) => void>();
 let observer: MutationObserver | undefined;
 const selector = '[data-figure-detail="cost"]';

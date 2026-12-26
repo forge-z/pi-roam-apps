@@ -1,7 +1,4 @@
-import {
-  THINKING_LEVELS,
-  type ModelChoice,
-} from "@earendil-works/pi-roam/v1/harness";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Pi } from "./bridge.ts";
 export type Selection = {
   expected: string;
@@ -19,17 +16,6 @@ export type Catalog = {
     models: { id: string; name: string }[];
   }[];
 };
-// Same level filters as pi-ai: null disables a level, xhigh/max require explicit support.
-export function levelsFor(model: {
-  reasoning: boolean;
-  thinkingLevelMap?: Record<string, unknown>;
-}) {
-  if (!model.reasoning) return ["off"] as const;
-  return THINKING_LEVELS.filter((level) => {
-    const v = model.thinkingLevelMap?.[level];
-    return v !== null && (!["max", "xhigh"].includes(level) || v !== undefined);
-  });
-}
 type Entry = [string, string];
 // Routes only live in the existing expiring panel; Telegram receives random button IDs.
 export async function modelPage(

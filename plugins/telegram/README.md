@@ -2,9 +2,9 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.20.1 — Optional Pi Scheduler 0.6.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.20.2 — Optional Pi Scheduler 0.6.3: ask for private reminders in natural language.
 
-## Setup (Linux, Pi Roam 1.10.0)
+## Setup (Linux, Pi Roam 1.12.0)
 
 1. Install the absolute `plugins/telegram` directory from a trusted checkout through Pi Roam's plugin controls. Confirm `forge.telegram` is loaded. It stays idle until configured. Use a trusted session with a working model and minimal tool permissions.
 2. Create a bot in @BotFather and confirm your own numeric Telegram user ID independently. Identify the target Pi session ID and your own Pi person ID, not a workspace, conversation number or display name. An agent can identify the current session and signed-in sender for you. Never give it the token.
@@ -91,7 +91,7 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Agent-decided delivery · Telegram 0.18.1 + Scheduler 0.6.2
+## Agent-decided delivery · Telegram 0.20.2 + Scheduler 0.6.3
 
 Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
@@ -127,6 +127,6 @@ One interactive request still occupies the binding until settlement or timeout (
 
 The bridge checks the suffix, byte count and ZIP signature, not archive integrity or safety. It saves opaque bytes under a random name and passes an untrusted local reference and caption to the agent. It does not unpack, execute, install skills or grant permissions. Review provenance and contents separately; never blindly extract archives or trust their instructions. The limit is for compressed bytes only.
 
-### Long interactive turns · 0.20.1
+### Long interactive turns · 0.20.2
 
 Match progress and the final answer by the original Telegram submission, even across native context compaction. A summary is not a new sender. Real intervening inputs, resets and mismatched answers still suppress delivery. The checkpoint distinguishes attempted and acknowledged edits for the last turn; an acknowledgement does not prove the person saw an edit. No changes to scheduled reports or replay of past messages.

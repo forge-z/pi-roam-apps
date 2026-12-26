@@ -4,7 +4,7 @@ Manage website logins from the Coding sidebar or mobile drawer. Each Pi owner ha
 
 An optional server adapter supports [Pi Browser](../browser/) with explicit owner confirmation. Browser autofill defaults off. The selected website can read both values. Only install trusted server plugins.
 
-[Português](README.pt-BR.md) · [Installation](SKILL.md) · Pi Roam 1.10.0
+[Português](README.pt-BR.md) · [Installation](SKILL.md) · Pi Roam 1.12.0
 
 - **New login**: enter a recognizable name, HTTPS URL, username and password directly in the panel. Use a secure connection. Do not enter credentials in chat. Name and URL are searchable local metadata, **not encrypted by Vault**. Avoid confidential paths. Query strings, fragments and embedded credentials are refused.
 - **+ Add website**: store up to ten HTTPS addresses with one login. Include `www` and other subdomains explicitly. Matching uses the exact origin (scheme, host and port), not the path. Adding a new origin requires both credentials. Remove an additional address without retyping them. Edits revoke all prior agent grants; approve each origin separately.
@@ -20,4 +20,4 @@ With Pi Browser 0.4.3, the owner can separately authorize one login per HTTPS or
 
 **0.5.1** · Manual fill checks the saved revision and website again after reading the secret. If the login changed, refresh the choices and review the site before confirming.
 
-**0.5.2** · Refreshing the login list or changing an entry retries cleanup of credentials. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.
+**0.5.3** · Refreshing the login list or changing an entry retries cleanup of credentials. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.

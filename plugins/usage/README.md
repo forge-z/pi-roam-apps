@@ -1,8 +1,8 @@
 # Pi Usage
 
-[Português](README.pt-BR.md) · 0.1.1 · Pi Roam 1.10.0, Linux, single trusted server account. Disabled until configured. Shows provider-reported **percent used**, not estimated token cost. No Pi OAuth credential access. Each CLI uses its own subscription login, which can differ from Pi's.
+[Português](README.pt-BR.md) · 0.1.2 · Pi Roam 1.12.0, Linux, single trusted server account. Disabled until configured. Shows provider-reported **percent used**, not estimated token cost. No Pi OAuth credential access. Each CLI uses its own subscription login, which can differ from Pi's.
 
-Open the existing cost figure for monochrome bars, sample time and reset times (browser time). Integration targets Pi 1.10's cost popup DOM, not a supported detail slot. It disappears if the markup changes. Only the Pi owner can read the web remote. With Pi Telegram 0.14.0, Status (`/status` or menu) includes the same available quotas in verified private owner sessions, with resets in São Paulo time. Enabling a source also shares those counters with all such linked Telegram chats. Telegram retains sent messages. No extra buttons or agent tools.
+Open the existing cost figure for monochrome bars, sample time and reset times (browser time). Integration targets Pi 1.12's cost popup DOM, not a supported detail slot. It disappears if the markup changes. Only the Pi owner can read the web remote. With Pi Telegram 0.14.0, Status (`/status` or menu) includes the same available quotas in verified private owner sessions, with resets in São Paulo time. Enabling a source also shares those counters with all such linked Telegram chats. Telegram retains sent messages. No extra buttons or agent tools.
 
 ## Optional setup
 
@@ -13,4 +13,4 @@ Open the existing cost figure for monochrome bars, sample time and reset times (
 
 Run `node --test *.test.mjs` with the matching Pi package, plus `tests/usage.test.mjs` from the repository root. Tests use synthetic data and a fixture executable. Verify actual plan windows against each signed-in CLI before relying on them.
 
-**0.1.1** · A pending sample is discarded if the source settings are removed during the read. This does not enable either client.
+**0.1.2** · A pending sample is discarded if the source settings are removed during the read. This does not enable either client.

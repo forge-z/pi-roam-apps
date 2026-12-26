@@ -338,15 +338,24 @@ test("model picker pages and thinking buttons select only through fresh authenti
   assert.equal(current.thinking, "high");
   assert.equal(picks.length, 2);
 });
-test("effort respects provider exclusions and explicit extended levels", async () => {
-  const { levelsFor } = await import("./models.ts");
-  assert.deepEqual(levelsFor({ reasoning: false }), ["off"]);
+test("thinking menu offers only the levels supplied by the native catalog", async () => {
+  const { modelPage } = await import("./models.ts");
+  const rows = [];
+  await modelPage(
+    {
+      models: async () => ({
+        current: { provider: "fixture", model: "example", thinking: "high" },
+        version: "one",
+        providers: [],
+        levels: ["low", "high", "max"],
+      }),
+    },
+    "thinking",
+    (...items) => rows.push(...items),
+  );
   assert.deepEqual(
-    levelsFor({
-      reasoning: true,
-      thinkingLevelMap: { minimal: null, off: null, xhigh: "extra" },
-    }),
-    ["low", "medium", "high", "xhigh"],
+    rows.map(([label]) => label),
+    ["low", "✓ high", "max", "← Menu"],
   );
 });
 

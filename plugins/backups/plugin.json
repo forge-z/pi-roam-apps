@@ -2,6 +2,6 @@
   "name": "forge.backups",
   "title": "Pi Backups",
   "description": "Owner-only readiness check and offline encrypted recovery kit for Scheduler, Proactive and Telegram side files.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "requires": ["pi.things"]
 }

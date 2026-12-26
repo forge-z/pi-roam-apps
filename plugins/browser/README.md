@@ -1,6 +1,6 @@
 # Browser
 
-Preview · [Português](README.pt-BR.md) · [Install](SKILL.md) · Pi Roam 1.10.0
+Preview · [Português](README.pt-BR.md) · [Install](SKILL.md) · Pi Roam 1.12.0
 
 Open **Browser** in Coding's sidebar, mobile drawer or **+** menu in a private owner session. Navigate to a public site. Ask the agent to inspect the current tab instead of opening another one. You see the same session tabs and can point out an element, change viewport or inspect basic network statuses and error categories. Page content is untrusted.
 
@@ -44,4 +44,4 @@ With the optional Logins connection and manual control on a matching HTTPS page,
 
 **0.5.2** · Closing the pane during a protected handback keeps manual control. The chat notice has up to 30 seconds for access checks and delivery. If delivery is uncertain, check the chat first: Browser does not resend it. Concurrent tabs are matched by target ID, and idle cleanup rechecks activity and viewers before closing.
 
-**0.5.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
+**0.5.4** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.

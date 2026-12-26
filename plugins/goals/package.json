@@ -1,9 +1,9 @@
 {
   "name": "forge-goals",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "private": true,
-  "description": "Bounded checklist runs with optional owner evidence review and deadlines.",
+  "description": "Bounded checklist runs with optional private owner reviews that survive restarts without restoring approval.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

@@ -27,7 +27,7 @@ export type Run = {
     | "Verified";
   reason: string;
 };
-// Review data stays with this approval, never in the prompt or Tasks.
+// Review data never goes in the prompt or Tasks.
 function meaningful(text: string) {
   return /[\p{L}\p{N}]/u.test(text) && !/[\x00-\x1f\x7f]/.test(text);
 }
@@ -40,16 +40,24 @@ export function validObjective(o: Objective, now: number) {
     new Date(due).toISOString() === o.due
   );
 }
-export function attention(r: Run, now: number) {
+export const expires = (due: string) => Date.parse(due) + 3600000;
+export function attention(
+  r: Pick<Run, "objective"> & {
+    status: Run["status"] | "Unknown";
+    deadline?: number;
+  },
+  now: number,
+) {
   const o = r.objective;
-  if (!o) return null;
+  if (!o || now >= expires(o.due)) return null;
   const due = Date.parse(o.due);
   const outcome =
-    o.evidence && o.verifiedAt
+    r.status === "Verified" && o.evidence && o.verifiedAt
       ? "Verified"
       : r.status === "Unverified"
         ? "Unverified"
-        : (r.status === "Active" || r.status === "Paused") && now < r.deadline
+        : (r.status === "Active" || r.status === "Paused") &&
+            now < (r.deadline ?? 0)
           ? "Pending"
           : "Unknown";
   return {
@@ -58,10 +66,15 @@ export function attention(r: Run, now: number) {
     overdue: (o.verifiedAt ? Date.parse(o.verifiedAt) : now) >= due,
   };
 }
-export function verify(r: Run, e: Evidence, now: number) {
+export function verify(
+  r: Pick<Run, "status" | "objective" | "reason">,
+  e: Evidence,
+  now: number,
+) {
   if (
     r.status !== "Unverified" ||
     !r.objective ||
+    now >= expires(r.objective.due) ||
     !meaningful(e.source) ||
     !meaningful(e.finding)
   )
@@ -91,7 +104,11 @@ export function limit(r: Run, now: number) {
         ? "Turn limit"
         : "";
 }
-export function end(r: Run, status: Run["status"], reason: string) {
+export function end(
+  r: Pick<Run, "status" | "reason">,
+  status: Run["status"],
+  reason: string,
+) {
   r.status = status;
   r.reason = reason;
 }

@@ -206,3 +206,22 @@ test("late settlement and non-final signals cannot unlock verification", () => {
     assert.ok(["Limited", "Blocked"].includes(r.status));
   }
 });
+
+test("an expired assessment cannot be disclosed or confirmed even before cleanup", () => {
+  const r = {
+    ...run(),
+    status: "Unverified",
+    objective: {
+      criterion: "Both samples pass",
+      due: new Date(10).toISOString(),
+    },
+  };
+  const cutoff = 3600010;
+  assert.equal(attention(r, cutoff - 1).overdue, true);
+  assert.equal(attention(r, cutoff), null);
+  assert.equal(
+    verify(r, { source: "Sample", finding: "Passed" }, cutoff),
+    false,
+  );
+  assert.equal(r.objective.evidence, undefined);
+});

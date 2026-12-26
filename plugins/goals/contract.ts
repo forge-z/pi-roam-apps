@@ -22,12 +22,15 @@ const limits = {
 const budget = obj(limits);
 export type Budget = Static<typeof budget>;
 const objective = obj({ criterion: str({ max: 240 }), due: str({ max: 24 }) });
-const evidence = obj({ source: str({ max: 120 }), finding: str({ max: 240 }) });
+export const evidence = obj({
+  source: str({ max: 120 }),
+  finding: str({ max: 240 }),
+});
 export type Objective = Static<typeof objective>;
 export type Evidence = Static<typeof evidence>;
 const command = obj({
   run: opt(str({ max: 36 })),
-  action: oneOf("get", "start", "pause", "resume", "stop", "verify"),
+  action: oneOf("get", "start", "pause", "resume", "stop", "verify", "clear"),
   revision: opt(str({ max: 64 })),
   limits: opt(budget),
   objective: opt(objective),
@@ -67,7 +70,7 @@ const state = obj({
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = goals.remote("review", {
-  version: 3,
+  version: 4,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

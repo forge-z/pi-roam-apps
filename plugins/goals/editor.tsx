@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command, State, Budget } from "./contract.ts";
-import { defaults, validObjective } from "./core.ts";
+import { defaults, expires, validObjective } from "./core.ts";
 import css from "./web.module.css";
 export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const [state, set] = useState<State>(),
@@ -35,6 +35,14 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       return;
     }
     if (
+      action === "clear" &&
+      (!review ||
+        !window.confirm(
+          `Delete the private review and any evidence for “${review.goal}”? This cannot be undone. Tasks and chat will not change.`,
+        ))
+    )
+      return;
+    if (
       action === "verify" &&
       (!review?.canVerify ||
         !window.confirm(
@@ -44,7 +52,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
             source +
             "\nObserved: " +
             finding +
-            "\nThis records your assessment only. It will not start work.",
+            "\nThis saves your assessment in this private session. It will not start work.",
         ))
     )
       return;
@@ -52,7 +60,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       action === "start" &&
       (!state?.ready ||
         !window.confirm(
-          `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}` : ""}${review ? "\nStarting replaces the previous review." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`,
+          `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}\nSave this private review on the server until one hour after the deadline.` : ""}${review ? "\nStarting deletes the previous review and any evidence." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`,
         ))
     )
       return;
@@ -171,6 +179,10 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                 {review.goal} · Due {new Date(review.due).toLocaleString()}
               </small>
               <p>{review.criterion}</p>
+              <small>
+                Private · expires{" "}
+                {new Date(expires(review.due)).toLocaleString()}
+              </small>
               {review.evidence && review.verifiedAt ? (
                 <>
                   <small>
@@ -225,12 +237,17 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                     : "Cannot confirm this result. Review the original work and checklist."}
                 </small>
               )}
+              {!active && (
+                <button disabled={pending} onClick={() => void act("clear")}>
+                  Delete review
+                </button>
+              )}
             </div>
           )}
           {state.goal && (
             <>
               <strong>
-                {!active && state.run ? "Current checklist · " : ""}
+                {!active && (state.run || review) ? "Current checklist · " : ""}
                 {state.goal}
               </strong>
               <small>
@@ -322,8 +339,9 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                   <small>
                     Within 24 hours. The earlier time limit stops new turns.
                     Private review only: not sent to the agent or Telegram. Keep
-                    instructions in Tasks. Review expires an hour after the
-                    deadline, on replacement or server reload.
+                    instructions in Tasks. The review survives a restart, not
+                    the approval. It expires one hour after the deadline or when
+                    you delete it or start another run.
                   </small>
                 </div>
               )}

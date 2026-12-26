@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.20.3 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.21.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -10,11 +10,11 @@ Telegram polls the scheduler every five seconds in-process via `forge.scheduler.
 
 ## Scheduled AI tasks (0.3)
 
-Ask “Every Monday at 09:00, summarize public technology news, four times.” The same tool uses **propose** with `text`, `when` and `runs` (1–30, default 1). Tap **Activate** directly in Telegram or use **Telegram → /menu → Tools → Crons → Pending → select task → Enable AI task**. Review the entire prompt, time and count. Pause to withdraw approval; re-enable manually. To edit, delete and propose again. A past one-time proposal needs replacing. Old clients cannot activate tasks. The same 16-item limit covers pending tasks and reminders.
+Ask “Every Monday at 09:00, summarize public technology news, four times.” The same tool uses **propose** with `text`, `when` and `runs` (1–30 for standard schedules, default 1). Tap **Activate** directly in Telegram or use **Telegram → /menu → Tools → Crons → Pending → select task → Enable AI task**. Review the entire prompt, time and count. Pause to withdraw approval; re-enable manually. To edit, delete and propose again. A past one-time proposal needs replacing. Old clients cannot activate tasks. The same 16-item limit covers pending tasks and reminders.
 
 Legacy approvals and the main mode start one turn in the approved main conversation of the owner's private session, with its current model, context and tools. This can spend credits and send the matching final answer to the paired chat even with Pi open. Use a trusted, least-privilege session. Not a sandbox or cost cap. Never include secrets; don't schedule sensitive actions. Prompts persist in the local agenda and, when run, in the session. Tool switches for managing schedules do not cancel existing approvals.
 
-Main mode waits for idle. A changed main pauses the task. Missed repeats coalesce; a slot over an hour late is skipped and counts toward the limit. No automatic retry. History records claims before dispatch; interruption may leave a claim without a result. With Pi Telegram 0.11.2, a 30-minute reply timeout ends tracking, not the agent run. Pausing or deleting does not stop an already claimed run. Use Pi's Stop for that.
+Main mode waits for idle. A changed main pauses the task. For standard schedules, missed repeats coalesce; a slot over an hour late is skipped and counts toward the limit. No automatic retry. History records claims before dispatch; interruption may leave a claim without a result. With Pi Telegram 0.11.2, a 30-minute reply timeout ends tracking, not the agent run. Pausing or deleting does not stop an already claimed run. Use Pi's Stop for that.
 
 Since 0.3.1, a local maintenance clock emits a data-free tick every five minutes while loaded. Optional Pi Memory Dream uses it without a bot, model or agent run.
 
@@ -32,10 +32,18 @@ Open **Tools → Crons**. **Active**, **Paused** and **Pending** show counts. Ne
 
 **Edit** previews a literal reminder time change (±30 or 60 minutes, minute precision). **Save** checks the item is unchanged. Repeats keep their selected days and pause state. Ask in chat for other edits. AI edits require deletion and a new proposal; approval never transfers.
 
-## Agent-decided delivery · Telegram 0.20.3 + Scheduler 0.6.3
+## Agent-decided delivery · Telegram 0.21.0 + Scheduler 0.7.0
 
 Every scheduled AI run decides whether there is something to report. No switch or proposal flag is needed, including for existing schedules. Describe what matters in the task. Requested reports and relevant findings should still be delivered. Old delivery columns are ignored. Literal reminders and `/quiet` are unchanged.
 
 As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matching final reply of exactly `NOTHING` (ignoring outer whitespace) counts as silent. No Telegram result or delivered-report context; History shows `silent`. The run still consumes an occurrence and may incur charges. The normal Pi run history remains. This instruction overrides no-news wording. The model must report errors, uncertainty and incomplete checks; the bridge does not verify the check itself. Other text is delivered, empty or missing replies are not a successful silent run. Upgrade both plugins together.
 
-**0.6.3** · Choose the first occurrence within 365 days. Details return the full body once. List previews use up to 90 Unicode code points.
+**0.7.0** · Choose the first occurrence within 365 days. Details return the full body once. List previews use up to 90 Unicode code points.
+
+## Daily AI windows · 0.7.0
+
+One proposal, one agenda slot. Example: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Both endpoints count. Starting at 07:00 this covers a full day; if approved mid-day it starts at the next slot and the remaining count carries into the following day. Choose 30, 60 or 120 minutes, aligned endpoints on the same day. Local clocks skip missing times and run a repeated time only once.
+
+`runs` is the explicit **total**, not a daily count. Maximum: 30 × slots per full day, capped at 930. No automatic renewal. Each slot can start a separate AI conversation and incur charges, even if no message is sent. Windows require Pi Telegram 0.21.0 and owner approval in separate mode. Never authorize via a clarification button. Fixed schedules keep the 30-run cap. Literal reminders do not accept windows.
+
+Only the scheduled minute is eligible. Missed slots consume the count without replay. A late poll combines missed slots into one claim; only a current slot may start. Pause revokes authorization; reviewing again schedules the remaining count from the next future slot. Delete window tasks before downgrading; older releases do not understand this clock format.

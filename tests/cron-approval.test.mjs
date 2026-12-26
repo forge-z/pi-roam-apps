@@ -150,4 +150,14 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   delete pi.launch;
   await click(8);
   assert.equal(item(10).paused, 1);
+  pi.launch = async () => assert.fail("no launch before the approved slot");
+  await propose({ when: "daily 07:00-22:00/30m", runs: 930 });
+  assert.match(
+    cards[8].text,
+    /Todos os dias · 07:00-22:00 · a cada 30 min · até 31\/dia.*930 execuções no total.*Conversa separada/s,
+  );
+  assert.equal(item(11).paused, 1);
+  await click(9);
+  assert.equal(item(11).target, "isolated:" + main);
+  assert.equal(item(11).remaining, 930);
 });

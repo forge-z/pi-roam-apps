@@ -1,3 +1,4 @@
+import { DecisionPanel } from "./decision-panel.tsx";
 import { DreamPanel } from "./dream-panel.tsx";
 import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
@@ -36,7 +37,7 @@ type Props = ThingViewProps<typeof Book, ["data", "dream"]>;
 function Notes(props: Props) {
   return <Notebook key={props.thing} {...props} />;
 }
-function Notebook({ held, workspace }: Props) {
+function Notebook({ held, workspace, thing }: Props) {
   const me = useMe(),
     write = held.can.write,
     action = useAction(write);
@@ -55,8 +56,10 @@ function Notebook({ held, workspace }: Props) {
     settings = notes.filter((n) => n.key.startsWith("memory."));
   const person = me?.kind === "person" ? me.person : undefined;
   const [tab, switchTab] = useState("Notes");
+  const decisions = me?.kind === "person" && me.owner && write;
   const tabs = [
     "Notes",
+    ...(decisions ? ["Decisions"] : []),
     "Dream",
     ...(person && held.can.review ? ["Telegram"] : []),
     "Settings",
@@ -189,6 +192,7 @@ function Notebook({ held, workspace }: Props) {
   margin-top: 8px;
 }
 .pm1 nav {
+  flex-wrap: wrap;
   display: flex;
   margin: 12px 0 18px;
   gap: 2px;
@@ -265,6 +269,9 @@ function Notebook({ held, workspace }: Props) {
           ))}
         </nav>
         <div role="status">{status}</div>
+        {tab === "Decisions" && decisions && (
+          <DecisionPanel key={workspace} workspace={workspace} book={thing} />
+        )}
         {tab === "Telegram" && person && review && (
           <TelegramDefaults
             workspace={workspace}

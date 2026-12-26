@@ -1,25 +1,12 @@
-import type { Batch, Observation } from "./contract.ts";
+import { historyLimit, type Batch, type Monitor } from "./contract.ts";
+export { historyLimit, type Monitor };
 
 export const windowMs = 15 * 60_000;
-export const historyLimit = 30;
-type Source = Observation["source"];
-type Signal = {
-  at: number;
-  state: "success" | "error" | "incident" | "recovered";
-};
-type Transition = {
-  source: Source;
-  at: number;
-  state: "incident" | "recovered";
-};
-export type Monitor = {
-  signals: Partial<Record<Source, Signal>>;
-  history: Transition[];
-  observed: number;
-  skipped: number;
-  gaps: number;
-  now: number;
-};
+export const intervalMs = 30_000;
+export function delayed(checked: number, now: number) {
+  return checked > now || now - checked > 2 * intervalMs;
+}
+type Signal = NonNullable<Monitor["signals"]["read"]>;
 export function empty(): Monitor {
   return { signals: {}, history: [], observed: 0, skipped: 0, gaps: 0, now: 0 };
 }

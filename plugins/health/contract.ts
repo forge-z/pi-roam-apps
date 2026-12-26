@@ -51,3 +51,49 @@ export const Gate = health.remote("gate", {
     ),
   },
 });
+
+// A separate owner action: neither mounting a panel nor sampling grants consent.
+const signal = opt(
+  obj({
+    at: int(),
+    state: oneOf("success", "error", "incident", "recovered"),
+  }),
+);
+export const historyLimit = 30;
+const monitor = obj({
+  signals: obj({
+    read: signal,
+    write: signal,
+    edit: signal,
+    bash: signal,
+    codemode: signal,
+  }),
+  history: arr(
+    obj({
+      source: oneOf(...sources),
+      at: int(),
+      state: oneOf("incident", "recovered"),
+    }),
+    { max: historyLimit },
+  ),
+  observed: int(),
+  skipped: int(),
+  gaps: int(),
+  now: int(),
+});
+export type Monitor = Static<typeof monitor>;
+export const action = oneOf("status", "start", "stop");
+export type Action = Static<typeof action>;
+export const snapshot = obj({
+  state: oneOf("off", "starting", "running", "full"),
+  now: int(),
+  data: opt(monitor),
+});
+export type Snapshot = Static<typeof snapshot>;
+export const Continuous = health.remote("continuous", {
+  version: 1,
+  params: { session: SessionId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  methods: { control: method(obj({ action }), snapshot) },
+});

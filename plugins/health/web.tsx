@@ -1,7 +1,12 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Translations, uuidv7 } from "@earendil-works/pi-roam/v1";
+import {
+  defineFacet,
+  Translations,
+  uuidv7,
+  withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -22,7 +27,7 @@ import {
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { health } from "./plugin.ts";
-import { Review } from "./contract.ts";
+import { Continuous, Review } from "./contract.ts";
 import { Panel } from "./editor.tsx";
 import { useState } from "react";
 const pane = plugin("forge.health").sidePart<string | undefined>("pane");
@@ -91,10 +96,23 @@ function View({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Review, { session, panel }, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
-  if (!api) return <p>Open Health in an owner-only session.</p>;
+  const watch = useHeld(Continuous, { session }, none);
+  const continuous = watch.kind === "ready" ? watch.held.plain : undefined;
+  const manage = useAction(continuous);
+  if (!api || !continuous) return <p>Open Health in an owner-only session.</p>;
   return (
     <Panel
       key={session}
+      control={async (action) => {
+        const result = await manage.overlap((ctx) =>
+          continuous.control(
+            { action },
+            withAbortSignal(AbortSignal.timeout(25_000), ctx),
+          ),
+        );
+        if (result.kind !== "done") throw Error("Unavailable");
+        return result.value;
+      }}
       sample={async (begin) => {
         const result = await act.overlap((ctx) => api.sample({ begin }, ctx));
         if (result.kind !== "done") throw Error("Unavailable");

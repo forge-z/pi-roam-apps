@@ -15,15 +15,22 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { stats } from "./plugin.ts";
-const period = oneOf("hour", "day", "week", "sample");
+const period = oneOf("hour", "day", "week", "30d", "90d", "sample");
+export const limits = [250, 2500, 10000] as const;
+const limit = oneOf(...limits);
+export type Limit = Static<typeof limit>;
 export type Period = Static<typeof period>;
 const timing = obj({ samples: int(), median: opt(num()), p90: opt(num()) });
-const row = obj({ name: str(), count: int(), errors: int(), time: timing });
+const row = { name: str(), count: int(), errors: int(), time: timing };
 const amount = obj({ count: int(), value: num() });
 const snapshot = obj({
   at: int(),
   period,
   scanned: int(),
+  pages: int(),
+  inherited: bool(),
+  earliest: opt(num()),
+  latest: opt(num()),
   more: bool(),
   excluded: int(),
   requests: int(),
@@ -32,8 +39,10 @@ const snapshot = obj({
   limited: int(),
   deferred: int(),
   time: timing,
-  models: arr(row),
-  tools: arr(row),
+  models: arr(
+    obj({ ...row, total: amount, provider: amount, estimated: amount }),
+  ),
+  tools: arr(obj(row)),
   results: int(),
   toolErrors: int(),
   pluginInputs: int(),
@@ -50,17 +59,19 @@ const snapshot = obj({
 });
 export type Snapshot = Static<typeof snapshot>;
 export const Review = stats.remote("review", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),
   state: {},
-  methods: { read: method(obj({ period }), snapshot) },
+  methods: { read: method(obj({ period, limit: opt(limit) }), snapshot) },
 });
 export const Gate = stats.remote("gate", {
-  version: 1,
+  version: 2,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
-  methods: { read: method(obj({ period, main: ConversationKey }), snapshot) },
+  methods: {
+    read: method(obj({ period, limit, main: ConversationKey }), snapshot),
+  },
 });

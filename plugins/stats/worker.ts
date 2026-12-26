@@ -11,9 +11,9 @@ import {
   SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Gate } from "./contract.ts";
-import { summarize } from "./core.ts";
+import { scanHistory } from "./history.ts";
 
-// Keep entry objects on the worker. One bounded read, no observer or saved data.
+// Keep entry objects on the worker. One bounded scan, no observer or saved data.
 export default defineFacet((host) => {
   host.serve(
     Gate,
@@ -21,7 +21,7 @@ export default defineFacet((host) => {
       const harness = self.registry(SessionHarness),
         settings = self.registry(SessionSettings);
       return {
-        read: async ({ period, main }, ctx) => {
+        read: async ({ period, limit, main }, ctx) => {
           const opened = await until(harness, (h) => h !== undefined, ctx);
           const known = await until(settings, (v) => v !== undefined, ctx);
           if (
@@ -37,26 +37,17 @@ export default defineFacet((host) => {
             ctx,
           );
           if (!conv) throw Error("Unavailable");
-          const page = await conv.entries(
-            { order: "descending" },
-            250,
-            undefined,
-            ctx,
-          );
-          const active = settings.value;
-          if (
-            !active?.known ||
-            active.ended ||
-            active.main !== main ||
-            opened.closing
-          )
-            throw Error("Session changed");
-          return summarize(
-            page.items,
-            page.next !== undefined,
-            period,
-            Date.now(),
-          );
+          return scanHistory(conv, period, limit, ctx, () => {
+            const active = settings.value;
+            if (
+              harness.value !== opened ||
+              opened.closing ||
+              !active?.known ||
+              active.ended ||
+              active.main !== main
+            )
+              throw Error("Session changed");
+          });
         },
       };
     },

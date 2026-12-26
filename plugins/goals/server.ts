@@ -8,7 +8,14 @@ import {
   type PiRoamPrincipal,
   type SessionId,
 } from "@earendil-works/pi-roam/v1";
-import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+  admitOwner,
+  PersonsRemoved,
+  ServerRuntime,
+  Things,
+} from "@earendil-works/pi-roam/v1/server";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import { serveReviews, Store, type Assessment } from "./reviews.ts";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { goals } from "./plugin.ts";
 import { Gate, Review, type State } from "./contract.ts";
@@ -16,6 +23,7 @@ import { requirePrivate } from "./private.ts";
 import {
   defaults,
   attention,
+  expires,
   validObjective,
   verify,
   limit,
@@ -70,6 +78,7 @@ function pairing(session: SessionId, person: Principal["person"]) {
   return offers.length === 1 ? offers[0] : undefined;
 }
 type Job = Run & {
+  stamp: string;
   notify: string;
   run: string;
   owner: Principal;
@@ -80,7 +89,20 @@ type Job = Run & {
   revision: string;
 };
 const ongoing = (j?: Job) => j?.status === "Active" || j?.status === "Paused";
+// Until a matched completion commits, recovery must always say Unknown.
+function pending(j: Job): Assessment | undefined {
+  if (!j.objective) return;
+  return {
+    stamp: j.stamp,
+    goal: j.plan.goal,
+    objective: j.objective,
+    status: "Unknown",
+    match: "",
+  };
+}
 export default defineFacet((host) => {
+  serveReviews(host);
+  const starting = new Set<SessionId>();
   const jobs = new Map<SessionId, Job>();
   // Rotate the empty-slot revision as well: expired starts cannot be replayed.
   const slots = new Map<SessionId, string>();
@@ -93,15 +115,44 @@ export default defineFacet((host) => {
     }
     return nonce;
   }
+  function current(session: SessionId) {
+    const j = jobs.get(session);
+    if (
+      j &&
+      Date.now() >=
+        (j.objective ? expires(j.objective.due) : j.deadline + 3600000)
+    ) {
+      jobs.delete(session);
+      return;
+    }
+    return j;
+  }
   let enabled = false;
   const bus = channel("forge.goals.attention.v1");
+  // Both callers check privacy before lookup; recheck after the transaction.
+  async function retained(
+    session: SessionId,
+    job: Job | undefined,
+    ctx: Context,
+  ) {
+    if (ctx.principal?.kind !== "person") throw Error("Owner only");
+    const { review } = await (
+      await ctx.get(Store, {})
+    ).read({ session, person: ctx.principal.person }, ctx);
+    await requirePrivate(session, ctx);
+    if (!enabled || starting.has(session) || current(session) !== job)
+      throw Error("Unavailable");
+    return review;
+  }
   async function read(session: SessionId, ctx: Context) {
     if (ctx.principal?.kind !== "person") throw Error("Owner only");
     await requirePrivate(session, ctx);
-    const job = jobs.get(session);
+    const job = current(session);
     if (!enabled || (job && job.owner.person !== ctx.principal.person))
       throw Error("Unavailable");
-    return job ? attention(job, Date.now()) : null;
+    if (job && ongoing(job)) return attention(job, Date.now());
+    const review = await retained(session, job, ctx);
+    return review ? attention(review, Date.now()) : null;
   }
   const offer = (q: unknown) => {
     const request = q as { offers?: unknown[] };
@@ -109,8 +160,22 @@ export default defineFacet((host) => {
   };
   contribute(host, goals.id("loop"), (self) => {
     const runtime = self.registry(ServerRuntime);
+    const store = self.get(Store, {});
+    self.contribute(SessionRemoved, async (session, ctx) => {
+      jobs.delete(session);
+      slots.delete(session);
+      await store.forgetSession({ session }, ctx);
+    });
+    self.contribute(PersonsRemoved, async (people, ctx) => {
+      for (const person of people) {
+        for (const [session, j] of jobs)
+          if (j.owner.person === person) jobs.delete(session);
+        await store.forgetPerson({ person }, ctx);
+      }
+    });
     self.open(
       async (ctx) => {
+        await store.sweep({}, ctx);
         enabled = true;
         bus.subscribe(offer);
         async function tick(session: SessionId, j: Job) {
@@ -151,6 +216,36 @@ export default defineFacet((host) => {
                 j.tag = "";
                 j.revision = randomUUID();
                 settle(j, after.plan, check, Date.now());
+                if (j.status === "Unverified" && j.objective) {
+                  const next: Assessment = {
+                    ...pending(j)!,
+                    stamp: randomUUID(),
+                    status: "Unverified",
+                    match: hash([j.binding, j.plan]),
+                  };
+                  try {
+                    if (
+                      !(await store.swap(
+                        {
+                          session,
+                          person: j.owner.person,
+                          expected: j.stamp,
+                          next,
+                        },
+                        ctx,
+                      ))
+                    )
+                      throw Error();
+                  } catch {
+                    end(
+                      j,
+                      "Blocked",
+                      "Could not save completion. Check the result manually.",
+                    );
+                    j.revision = randomUUID();
+                  }
+                  return;
+                }
                 // Only one matched terminal transition can reach this branch. Never retry a notice.
                 if (
                   j.notify &&
@@ -227,16 +322,15 @@ export default defineFacet((host) => {
             j.checking = false;
           }
         }
+        let sweepAt = Date.now() + 60000;
         const timer = setInterval(() => {
-          for (const [session, j] of jobs) {
-            if (
-              !ongoing(j) &&
-              Date.now() >
-                (j.objective ? Date.parse(j.objective.due) : j.deadline) +
-                  3600000
-            ) {
-              jobs.delete(session);
-            } else if (ongoing(j)) void tick(session, j);
+          if (Date.now() >= sweepAt) {
+            sweepAt = Date.now() + 60000;
+            void store.sweep({}, ctx).catch(() => {}); // Retry next minute. Reads also enforce expiry.
+          }
+          for (const session of jobs.keys()) {
+            const j = current(session);
+            if (j && ongoing(j)) void tick(session, j);
           }
         }, 3000);
         timer.unref();
@@ -246,6 +340,7 @@ export default defineFacet((host) => {
         enabled = false;
         bus.unsubscribe(offer);
         slots.clear();
+        starting.clear();
         clearInterval(timer);
         jobs.clear();
       },
@@ -256,12 +351,18 @@ export default defineFacet((host) => {
     ({ session }, principal, _, self) => {
       if (principal.kind !== "person") throw Error("Owner only");
       const runtime = self.registry(ServerRuntime);
+      const store = self.get(Store, {});
+      const key = { session, person: principal.person };
       return {
         change: async (input, ctx): Promise<State> => {
           const snap = await inspect(session, ctx);
-          let j = jobs.get(session);
+          let j = current(session);
           if (!enabled || (j && j.owner.person !== principal.person))
             throw Error("Unavailable");
+          // Live controls (especially Stop) never wait on storage. No stored
+          // assessment is ever inserted into jobs or passed to the worker.
+          let saved =
+            j && ongoing(j) ? pending(j) : await retained(session, j, ctx);
           const p = snap.plan;
           const peer = pairing(session, principal.person);
           const revision = () =>
@@ -270,26 +371,30 @@ export default defineFacet((host) => {
               p,
               j?.revision ?? emptyRevision(session),
               j?.status,
+              saved?.stamp,
               peer?.target,
             ]);
           const canVerify = () =>
-            j?.status === "Unverified" &&
-            !!j.objective &&
-            snap.binding === j.binding &&
-            hash(j.plan) === hash(p);
+            !ongoing(j) &&
+            saved?.status === "Unverified" &&
+            Date.now() < expires(saved.objective.due) &&
+            p?.status === "completed" &&
+            p.done === p.steps.length &&
+            saved.match === hash([snap.binding, p]);
           function view(reason = ""): State {
             const shown = j && ongoing(j) ? j.plan : p;
+            const summary =
+              saved && attention(j && ongoing(j) ? j : saved, Date.now());
             return {
-              review: j?.objective
-                ? {
-                    ...attention(j, Date.now())!,
-                    goal: j.plan.goal,
-                    criterion: j.objective.criterion,
-                    evidence: j.objective.evidence,
-                    verifiedAt: j.objective.verifiedAt,
-                    canVerify: canVerify(),
-                  }
-                : undefined,
+              review:
+                saved && summary
+                  ? {
+                      ...summary,
+                      goal: saved.goal,
+                      ...saved.objective,
+                      canVerify: canVerify(),
+                    }
+                  : undefined,
               run: j?.run ?? "",
               revision: revision(),
               goal: shown?.goal ?? "",
@@ -299,6 +404,8 @@ export default defineFacet((host) => {
               reason:
                 reason ||
                 j?.reason ||
+                (summary &&
+                  "Saved review only. No run or approval was restored.") ||
                 (!p
                   ? "Start a task with Pi Tasks 0.1.2 or later."
                   : p.status !== "active"
@@ -327,13 +434,57 @@ export default defineFacet((host) => {
             )
           )
             return view("State changed. Review before continuing.");
-          if (input.action === "verify") {
-            if (!j || input.run !== j.run || !canVerify())
-              return view("This run is not available for verification.");
-            if (!input.evidence || !verify(j, input.evidence, Date.now()))
-              return view("Include both the source and what you observed.");
-            j.revision = randomUUID();
-            return view();
+          if (input.action === "verify" || input.action === "clear") {
+            if (ongoing(j) || !saved || input.run !== (j?.run ?? ""))
+              return view("This review is not available.");
+            let next: Assessment | undefined;
+            let reason = "Review deleted.";
+            if (input.action === "verify") {
+              if (saved.status !== "Unverified" || !canVerify())
+                return view("This run is not available for verification.");
+              // The checklist or agent may have changed during the store read.
+              if (hash(await inspect(session, ctx)) !== hash(snap))
+                throw Error("Review again");
+              const updated = {
+                status: saved.status,
+                objective: { ...saved.objective },
+                reason: "",
+              };
+              if (
+                !input.evidence ||
+                !verify(updated, input.evidence, Date.now())
+              )
+                return view("Include both the source and what you observed.");
+              next = {
+                ...saved,
+                stamp: randomUUID(),
+                status: "Verified",
+                match: "",
+                objective: updated.objective,
+              };
+              reason = updated.reason;
+            }
+            if (
+              !(await store.swap({ ...key, expected: saved.stamp, next }, ctx))
+            ) {
+              saved = await retained(session, j, ctx);
+              return view("State changed. Review before continuing.");
+            }
+            if (j && jobs.get(session) === j) {
+              if (next) {
+                end(j, "Verified", reason);
+                j.revision = randomUUID();
+              } else {
+                jobs.delete(session);
+                j = undefined;
+              }
+            }
+            saved = next;
+            slots.delete(session);
+            await requirePrivate(session, ctx);
+            if (!enabled || starting.has(session) || current(session) !== j)
+              throw Error("Review again");
+            return view(reason);
           }
           if (
             input.action === "start" &&
@@ -352,8 +503,7 @@ export default defineFacet((host) => {
               );
             if (input.notify && !peer)
               return view("No unique verified Telegram pairing.");
-            const limits = { ...input.limits },
-              expected = j?.revision;
+            const limits = { ...input.limits };
             const check = await runtime.value.host.root(
               async (root) =>
                 (await root.get(Gate, { session })).check(
@@ -362,23 +512,25 @@ export default defineFacet((host) => {
                 ),
               ctx,
             );
-            const fresh = await inspect(session, ctx);
-            if (
-              !enabled ||
-              jobs.get(session) !== j ||
-              j?.revision !== expected ||
-              input.revision !== revision() ||
-              check.event !== "idle" ||
-              (input.notify &&
-                peer?.target !== pairing(session, principal.person)?.target) ||
-              hash(snap) !== hash(fresh)
-            )
-              throw Error("Review again");
+            const recheck = (fresh: typeof snap) => {
+              if (
+                !enabled ||
+                current(session) !== j ||
+                input.revision !== revision() ||
+                hash(snap) !== hash(fresh) ||
+                (input.notify &&
+                  peer?.target !== pairing(session, principal.person)?.target)
+              )
+                throw Error("Review again");
+            };
+            if (check.event !== "idle") throw Error("Review again");
+            recheck(await inspect(session, ctx));
             const now = Date.now();
             if (objective && !validObjective(objective, now))
               return view("Review the deadline again.");
             const cap = now + limits.minutes * 60000;
-            j = {
+            const job: Job = {
+              stamp: randomUUID(),
               objective: objective
                 ? { criterion: objective.criterion.trim(), due: objective.due }
                 : undefined,
@@ -401,7 +553,41 @@ export default defineFacet((host) => {
               checking: false,
               revision: randomUUID(),
             };
+            if (starting.has(session)) throw Error("Review again");
+            const next = pending(job);
+            if (saved || next) {
+              starting.add(session);
+              try {
+                if (
+                  !(await store.swap(
+                    { ...key, expected: saved?.stamp ?? "", next },
+                    ctx,
+                  ))
+                )
+                  throw Error("Review again");
+                // A concurrent permanent removal can race the initial insert.
+                const found = await (
+                  await ctx.get(Things, {})
+                ).archivedOf({ workspaces: [session] }, ctx);
+                if (!found.some((row) => row.workspace === session)) {
+                  await store.forgetSession({ session }, ctx);
+                  throw Error("Session removed");
+                }
+                recheck(await inspect(session, ctx));
+                if (limit(job, Date.now())) throw Error("Review again");
+              } catch (error) {
+                // A write may have committed. Invalidate every outstanding start
+                // rather than guessing which assessment is still current.
+                if (jobs.get(session) === j) jobs.delete(session);
+                slots.delete(session);
+                throw error;
+              } finally {
+                starting.delete(session);
+              }
+            }
             slots.delete(session);
+            saved = next;
+            j = job;
             jobs.set(session, j);
             return view();
           }

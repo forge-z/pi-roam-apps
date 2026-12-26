@@ -1,6 +1,6 @@
 # Pi Goals
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.3.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.4.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
 
 Let the main agent work through a reviewed checklist, one step at a time. Off by default. In a private owner-only session, create one active local Pi Tasks checklist. For example, ask for a three-step review of a synthetic draft, without starting work yet. Open **Goals** on the rail or **Open Goals**, inspect every step, choose the limits and confirm **Review & start**. No agent tool, Telegram message, scheduled task or other person can activate the loop. Closing the panel does not pause it.
 
@@ -21,12 +21,18 @@ With one verified private pairing, **Telegram: completion or blocker only** is o
 
 **0.2.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
 
-## 0.3.0 · Owner evidence review (optional)
+## Owner evidence review (optional)
 
 Before starting, select **Require owner evidence for success**. Specify a testable result (e.g. “The sample export contains 12 rows”) and a future deadline within 24 hours in your device’s time zone. This is a private acceptance check, not an agent instruction. Keep work instructions in Tasks. No Goals Telegram notice in this mode. The earlier of the deadline and run time limit stops new turns. Pausing never extends either.
 
 - **Pending**: work is active or paused. Counts are reported steps only. A matching final step stops the run as **Unverified**, never successful by itself.
-- Check the original result independently. Enter a non-sensitive source and observed result, then **Confirm criterion met** once on the unchanged run and checklist. **Verified** records your assessment and its time, not an automated check. Leave it unverified if the result falls short. No action here resumes work.
+- Check the original result independently. Enter a non-sensitive source and observed result, then **Confirm criterion met** once for the matching checklist. **Verified** records your assessment and its time, not an automated check. Leave it unverified if the result falls short. No action here resumes work.
 - **Unknown**: no matched completion (including stop, interruption or limit). Inspect the original work. **Overdue** means the deadline passed before confirmation; late confirmations remain marked late. A deadline is not a reminder.
 
-Only the latest review is kept in server memory until replaced, server reload or cleanup one hour after its deadline. No durable proof archive. Optional Pi Proactive 0.3+ shows only outcome, deadline and lateness on request. Its existing Tasks and manual alerts are separate.
+## 0.4.0 · What survives a restart
+
+The latest optional review is stored in a native server table for this owner and session. It contains the goal title, criterion, deadline, review status, any confirmed source, finding and confirmation time, plus a revision and a fingerprint for matching an unverified checklist and agent settings. No steps, chat, notification target, permissions or dispatch state are saved in the review. Use non-sensitive data only. This is local storage, not a secrets vault. Access requires the owner and an owner-only session, even after a restart.
+
+- **Off** after a restart means no run was restored. Active or paused work without a recorded completion becomes **Unknown**, never eligible for confirmation. Goals does not resume, retry a turn, send a notice or renew any approval or scheduling permission. A turn already sent to Pi may still finish. Inspect it before approving any new run.
+- Reopen Goals for **Unverified** or **Verified** results. A new confirmation still requires the same completed checklist, main conversation and model/tool binding, a fresh review and your explicit evidence. Old controls cannot be replayed. The deadline does not move. Optional Pi Proactive 0.3+ can show only status, deadline and lateness on request, not evidence.
+- **Delete review** requires confirmation after work stops. Starting another run (even without review) replaces the previous review. Neither action deletes Tasks or chat. Reviews expire one hour after the deadline, including verified results. Goals enforces expiry on access and cleans up on startup, periodically while enabled and on permanent session or person removal. Delete before sharing or uninstalling. No migration of older in-memory reviews; finish reviewing before upgrading.

@@ -1,9 +1,9 @@
 ---
 name: install-pi-goals
-description: Install bounded owner-approved Tasks continuation.
+description: Install bounded owner-approved Tasks continuation with optional private evidence reviews.
 ---
 
-# Install Pi Goals 0.3.0
+# Install Pi Goals 0.4.0
 
 1. Review a trusted revision and confirm Pi Roam 1.12.0, Node 26, Pi Tasks 0.1.4 and intended session access. Ask before upgrading Tasks, installing Goals, restarting or widening access. The trusted in-process Tasks integration shares only one local checklist under the owner's read grant, not its note. No separate agent credentials or tool are needed.
 2. In the repository checkout with matching dependencies run `node --test plugins/goals/*.test.mjs plugins/tasks/*.test.mjs`, `tsc --noEmit -p plugins/goals` and `pi-roam plugin check plugins/goals --json`. Integration tests require the sibling Tasks source and use isolated synthetic model providers. Stop on failure.
@@ -16,4 +16,6 @@ Goals 0.2 + Telegram 0.17: test the two-turn stall guard, checkpoint, private pa
 
 Verify the 0.2.3 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.
 
-0.3.0: In isolated tests verify that optional owner review requires a criterion and a deadline within 24 hours, stops at the earlier cap, disables Goals notices and treats completion as unverified until a separate one-use owner confirmation with source and finding. Never confirm for the owner. Explain volatile retention and late or unknown results. Proactive 0.3+ is optional and separately authorized.
+0.3.0: In isolated tests verify that optional owner review requires a criterion and a deadline within 24 hours, stops at the earlier cap, disables Goals notices and treats completion as unverified until a separate one-use owner confirmation with source and finding. Never confirm for the owner. Explain late or unknown results. Proactive 0.3+ is optional and separately authorized.
+
+0.4.0: Finish existing reviews before upgrade; old memory-only reviews cannot migrate. Explain the opt-in native server record (owner and session), not a secrets vault. In isolated tests restart the synthetic server with active, paused, unverified and verified reviews. Check Off, no worker wake-up or grant replay, Unknown for interrupted work, matching before fresh confirmation, guest and shared-session denials, stale controls, replacement, expiry one hour after the original due time, and cleanup on removal. Never start, confirm or delete on the owner's behalf. Show **Delete review** after stopping; advise clearing before sharing or uninstalling. No new Proactive, Telegram or Scheduler permission.

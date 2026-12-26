@@ -1,0 +1,93 @@
+.panel {
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 14px;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+  --line: color-mix(in srgb, currentColor 19%, transparent);
+}
+.panel fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel article,
+.panel details {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.panel small {
+  opacity: 0.75;
+}
+.panel article strong,
+.panel label {
+  display: block;
+  margin-top: 8px;
+}
+.panel summary {
+  cursor: pointer;
+}
+.panel button,
+.panel input,
+.panel textarea {
+  padding: 7px 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-sizing: border-box;
+  font: inherit;
+  margin: 4px 6px 4px 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.panel textarea,
+.panel input {
+  width: 100%;
+  font-size: 16px;
+}
+.panel button {
+  cursor: pointer;
+}
+.panel button:hover {
+  background: var(--line);
+}
+.panel button:disabled {
+  opacity: 0.5;
+}
+.panel header {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.93em;
+  padding: 8px;
+  border-inline-start: 2px solid var(--line);
+}
+.panel textarea {
+  resize: vertical;
+  min-height: 64px;
+}
+.panel button {
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+.panel [role="status"]:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: Canvas;
+  color: CanvasText;
+  padding: 10px 0;
+  font-weight: 600;
+}

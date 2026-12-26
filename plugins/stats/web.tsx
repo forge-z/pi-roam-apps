@@ -1,7 +1,11 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  defineFacet,
+  Translations,
+  withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -23,7 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { stats } from "./plugin.ts";
 import { Dashboard } from "./dashboard.tsx";
-import { Review, type Period, type Snapshot } from "./contract.ts";
+import { Review } from "./contract.ts";
 const pane = plugin("forge.stats").sidePart<string | undefined>("pane");
 const labels = stats.messages({
   en: { title: "Stats", open: "Open Stats" },
@@ -93,8 +97,10 @@ function View({ session }: SidePartProps<string | undefined>) {
   return (
     <Dashboard
       key={session}
-      read={async (period: Period): Promise<Snapshot> => {
-        const result = await act.overlap((ctx) => api.read({ period }, ctx));
+      read={async (period, limit, signal) => {
+        const result = await act.overlap((ctx) =>
+          api.read({ period, limit }, withAbortSignal(signal, ctx)),
+        );
         if (result.kind !== "done") throw Error("Unavailable");
         return result.value;
       }}

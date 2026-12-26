@@ -1,7 +1,7 @@
 {
   "name": "forge.stats",
   "title": "Pi Stats",
-  "version": "0.1.0",
-  "description": "Private on-demand token, cost, latency and error snapshots for the current session.",
+  "version": "0.2.0",
+  "description": "Private, on-demand stats for the main conversation: tokens, model costs, latency and errors across up to 10,000 entries.",
   "requires": ["pi.coding", "pi.transcript", "pi.harness"]
 }

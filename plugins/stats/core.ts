@@ -15,15 +15,18 @@ function timing(values: number[]) {
     p90: values[Math.ceil(samples * 0.9) - 1]!,
   };
 }
-function groups() {
+function groups<T extends object>(create: () => T) {
   const rows = new Map<
     string,
-    { name: string; count: number; errors: number; times: number[] }
+    { name: string; count: number; errors: number; times: number[]; extra: T }
   >();
   return {
     add(name: string, error: boolean, duration: number | undefined) {
+      // Bound both the maps and the number of labels sent to the pane.
+      if (rows.size >= 64 && !rows.has(name)) name = "(additional labels)";
       const row = rows.get(name) ?? {
         name,
+        extra: create(),
         count: 0,
         errors: 0,
         times: [] as number[],
@@ -32,14 +35,19 @@ function groups() {
       if (error) row.errors++;
       if (valid(duration)) row.times.push(duration);
       rows.set(name, row);
+      return row.extra;
     },
     list() {
-      return Array.from(rows.values(), ({ name, count, errors, times }) => ({
-        name,
-        count,
-        errors,
-        time: timing(times),
-      })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      return Array.from(
+        rows.values(),
+        ({ name, count, errors, times, extra }) => ({
+          ...extra,
+          name,
+          count,
+          errors,
+          time: timing(times),
+        }),
+      ).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     },
   };
 }
@@ -72,22 +80,22 @@ function add(
   sum.value += n;
 }
 
-// Only canonical result entries: replayed context and compaction summaries are not requests.
-export function summarize(
-  entries: readonly EntryRecord[],
-  more: boolean,
-  period: Period,
-  at: number,
-): Snapshot {
-  const since =
-    period === "sample"
-      ? 0
-      : at - { hour: 1, day: 24, week: 168 }[period] * 3600000;
-  const models = groups(),
-    tools = groups(),
+const modelAmounts = () => ({
+  total: amount(),
+  provider: amount(),
+  estimated: amount(),
+});
+
+const hours = { hour: 1, day: 24, week: 168, "30d": 720, "90d": 2160 };
+
+// Accumulate exact distributions across pages; never combine page percentiles.
+export function aggregate(period: Period, at: number) {
+  const since = period === "sample" ? 0 : at - hours[period] * 3600000;
+  const models = groups(modelAmounts),
+    tools = groups(() => ({})),
     times: number[] = [];
   const sums = {
-    total: amount(),
+    ...modelAmounts(),
     input: amount(),
     output: amount(),
     read: amount(),
@@ -95,8 +103,6 @@ export function summarize(
     reasoning: amount(),
     image: amount(),
     longWrite: amount(),
-    provider: amount(),
-    estimated: amount(),
   };
   let requests = 0,
     errors = 0,
@@ -106,41 +112,48 @@ export function summarize(
     results = 0,
     toolErrors = 0,
     pluginInputs = 0,
+    scanned = 0,
     excluded = 0;
-  for (const entry of entries) {
+  let earliest: number | undefined, latest: number | undefined;
+
+  // Replayed context and compaction summaries are not requests.
+  function record(entry: EntryRecord) {
+    scanned++;
     const m = entry.model?.[0];
-    if (!m) continue;
+    if (!m) return;
     const plugin = m.role === "user" && inputAuthor(entry)?.kind === "plugin";
-    if (!plugin && !AssistantEntry.is(entry) && !ToolResultEntry.is(entry))
-      continue;
+    const assistant = m.role === "assistant" && AssistantEntry.is(entry);
+    const tool = m.role === "toolResult" && ToolResultEntry.is(entry);
+    if (!plugin && !assistant && !tool) return;
     if (!valid(m.timestamp) || m.timestamp === 0 || m.timestamp > at) {
       excluded++;
-      continue;
+      return;
     }
-    if (m.timestamp < since) continue;
+    if (m.timestamp < since) return;
+    earliest = Math.min(earliest ?? m.timestamp, m.timestamp);
+    latest = Math.max(latest ?? m.timestamp, m.timestamp);
     if (plugin) {
       pluginInputs++;
-      continue;
+      return;
     }
-    if (m.role === "toolResult" && ToolResultEntry.is(entry)) {
+    if (tool) {
       results++;
       if (m.isError) toolErrors++;
       tools.add(label(m.toolName), m.isError, m.durationMs);
-    } else if (m.role === "assistant" && AssistantEntry.is(entry)) {
+    } else if (assistant) {
       requests++;
       if (m.stopReason === "error") errors++;
       if (m.stopReason === "aborted") aborted++;
       if (m.stopReason === "length") limited++;
       if (m.stopReason === "deferred") deferred++;
-      models.add(
+      const model = models.add(
         `${label(m.provider)} / ${label(m.model)}`,
         m.stopReason === "error",
         m.durationMs,
       );
       if (valid(m.durationMs)) times.push(m.durationMs);
       const u = m.usage;
-      if (!u) continue;
-      add(sums.total, u.totalTokens);
+      if (!u) return;
       add(sums.input, u.input);
       add(sums.output, u.output);
       add(sums.read, u.cacheRead);
@@ -148,28 +161,39 @@ export function summarize(
       add(sums.longWrite, u.cacheWrite1h);
       add(sums.reasoning, u.reasoning);
       add(sums.image, u.imageOutput);
-      if (u.cost?.totalFromProvider === true)
-        add(sums.provider, u.cost.total, true);
-      else if (u.cost?.total > 0) add(sums.estimated, u.cost.total, true);
+      for (const target of [sums, model]) {
+        add(target.total, u.totalTokens);
+        if (u.cost?.totalFromProvider === true)
+          add(target.provider, u.cost.total, true);
+        else if (u.cost?.total > 0) add(target.estimated, u.cost.total, true);
+      }
     }
   }
-  return {
-    period,
-    at,
-    scanned: entries.length,
-    more,
-    excluded,
-    requests,
-    errors,
-    aborted,
-    limited,
-    deferred,
-    results,
-    toolErrors,
-    pluginInputs,
-    time: timing(times),
-    models: models.list(),
-    tools: tools.list(),
-    ...sums,
-  };
+
+  function finish(pages: number, more: boolean, inherited = false): Snapshot {
+    return {
+      period,
+      at,
+      scanned,
+      pages,
+      inherited,
+      earliest,
+      latest,
+      more,
+      excluded,
+      requests,
+      errors,
+      aborted,
+      limited,
+      deferred,
+      results,
+      toolErrors,
+      pluginInputs,
+      time: timing(times),
+      models: models.list(),
+      tools: tools.list(),
+      ...sums,
+    };
+  }
+  return { record, finish };
 }

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
-import { summarize } from "./core.ts";
+import { aggregate } from "./core.ts";
+function summarize(entries, more, period, at) {
+  const report = aggregate(period, at);
+  entries.forEach(report.record);
+  return report.finish(1, more);
+}
 const at = Date.UTC(2031, 0, 10),
   hour = 3600000;
 function assistant(fields = {}) {
@@ -84,6 +89,9 @@ test("timings use midpoint median and nearest-rank p90, never invalid samples", 
     count: 13,
     errors: 1,
     time: d.time,
+    total: { count: 0, value: 0 },
+    provider: { count: 0, value: 0 },
+    estimated: { count: 0, value: 0 },
   });
   assert.deepEqual(d.models[1].time, { samples: 0 });
   assert.equal(

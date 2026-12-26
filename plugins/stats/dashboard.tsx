@@ -1,11 +1,13 @@
-import { useState } from "react";
-import type { Period, Snapshot } from "./contract.ts";
+import { useEffect, useRef, useState } from "react";
+import { limits, type Limit, type Period, type Snapshot } from "./contract.ts";
 import s from "./web.module.css";
 
 const periods: Record<Period, string> = {
   hour: "Last hour",
   day: "24 hours",
   week: "7 days",
+  "30d": "30 days",
+  "90d": "90 days",
   sample: "All sampled",
 };
 const count = (n: number) => n.toLocaleString("en-US");
@@ -21,28 +23,49 @@ const money = (n: number) =>
         currency: "USD",
         maximumFractionDigits: 6,
       });
-function Groups({ rows, title }: { rows: Snapshot["tools"]; title: string }) {
+type Group = Snapshot["models"][number] | Snapshot["tools"][number];
+function Groups({ rows, title }: { rows: Group[]; title: string }) {
   if (!rows.length) return null;
   return (
     <section>
       <h3>{title}</h3>
-      {rows.map(({ name, count, errors, time }) => (
-        <div className={s.group} key={name}>
-          <div className={s.line}>
-            <strong>{name}</strong>
-            <span>
-              {count} · {errors} errors
-            </span>
+      {rows.map((row) => {
+        const { name, count, errors, time } = row;
+        return (
+          <div className={s.group} key={name}>
+            <div className={s.line}>
+              <strong>{name}</strong>
+              <span>
+                {count} · {errors} errors
+              </span>
+            </div>
+            <div className={s.track} aria-hidden="true">
+              <div style={{ width: `${(100 * count) / rows[0]!.count}%` }} />
+            </div>
+            <small>
+              Median {ms(time.median)} · p90 {ms(time.p90)} · {time.samples}/
+              {count} timed
+            </small>
+            {"total" in row && (
+              <>
+                <Amount name="Reported tokens" data={row.total} total={count} />
+                <Amount
+                  name="Provider USD"
+                  data={row.provider}
+                  total={count}
+                  cost
+                />
+                <Amount
+                  name="Estimated USD"
+                  data={row.estimated}
+                  total={count}
+                  cost
+                />
+              </>
+            )}
           </div>
-          <div className={s.track} aria-hidden="true">
-            <div style={{ width: `${(100 * count) / rows[0]!.count}%` }} />
-          </div>
-          <small>
-            Median {ms(time.median)} · p90 {ms(time.p90)} · {time.samples}/
-            {count} timed
-          </small>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
@@ -71,7 +94,7 @@ function Amount({
     </div>
   );
 }
-function Report({ data: d }: { data: Snapshot }) {
+function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
   const tokens: [string, Snapshot["total"]][] = [
     ["Reported total", d.total],
     ["Input", d.input],
@@ -84,13 +107,33 @@ function Report({ data: d }: { data: Snapshot }) {
   ];
   return (
     <>
-      <p role="status">
-        {new Date(d.at).toLocaleString()} · {d.scanned} entries scanned
-        {d.more ? " · Partial: older entries not scanned." : ""}
-        {d.excluded
-          ? ` · ${d.excluded} invalid or future timestamps skipped.`
-          : ""}
-      </p>
+      <section role="status">
+        <h3>{d.more ? "Partial scan" : "Main history scanned"}</h3>
+        <p>
+          {periods[d.period]} as of {new Date(d.at).toLocaleString()}
+          <br />
+          {count(d.scanned)} entries · {d.pages}{" "}
+          {d.pages === 1 ? "page" : "pages"}
+        </p>
+        {d.more && (
+          <p>
+            Older entries may also match this period.{" "}
+            {limit !== limits.at(-1)
+              ? "Choose a higher entry limit to read further."
+              : "Maximum scan size reached."}
+          </p>
+        )}
+        {d.inherited && <p>History inherited from a fork is not counted.</p>}
+        {d.excluded > 0 && (
+          <p>{count(d.excluded)} invalid or future timestamps skipped.</p>
+        )}
+        {d.earliest !== undefined && d.latest !== undefined && (
+          <small>
+            Counted activity: {new Date(d.earliest).toLocaleString()}
+            {d.latest !== d.earliest && ` – ${new Date(d.latest).toLocaleString()}`}
+          </small>
+        )}
+      </section>
       <div className={s.tiles}>
         {[
           ["Model requests", d.requests],
@@ -168,68 +211,98 @@ function Report({ data: d }: { data: Snapshot }) {
     </>
   );
 }
+type Status = "idle" | "busy" | "cancelled" | "failed";
 export function Dashboard({
   read,
 }: {
-  read: (period: Period) => Promise<Snapshot>;
+  read: (period: Period, limit: Limit, signal: AbortSignal) => Promise<Snapshot>;
 }) {
   const [period, setPeriod] = useState<Period>("day"),
+    [limit, setLimit] = useState<Limit>(limits[0]),
     [data, setData] = useState<Snapshot>(),
-    [busy, setBusy] = useState(false),
-    [failed, setFailed] = useState(false);
-  async function load(next: Period) {
+    [status, setStatus] = useState<Status>("idle");
+  const pending = useRef<AbortController | undefined>(undefined);
+  const busy = status === "busy";
+  useEffect(() => () => pending.current?.abort(), []);
+
+  function cancel() {
+    pending.current?.abort();
+    pending.current = undefined;
+    setStatus("cancelled");
+  }
+  async function load(next: Period, depth: Limit) {
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
     setPeriod(next);
-    setBusy(true);
+    setLimit(depth);
+    setStatus("busy");
     setData(undefined);
-    setFailed(false);
     try {
-      setData(await read(next));
+      const result = await read(next, depth, request.signal);
+      if (request.signal.aborted) return;
+      setData(result);
+      setStatus("idle");
     } catch {
-      setFailed(true);
+      if (!request.signal.aborted) setStatus("failed");
     } finally {
-      setBusy(false);
+      if (pending.current === request) pending.current = undefined;
     }
   }
   return (
     <div className={s.box}>
       <header className={s.line}>
         <h2>Main conversation</h2>
-        <button disabled={busy} onClick={() => void load(period)}>
-          {busy ? "Reading…" : data ? "Refresh" : "Read stats"}
-        </button>
+        {busy ? (
+          <button onClick={cancel}>Cancel</button>
+        ) : (
+          <button onClick={() => void load(period, limit)}>
+            {data ? "Refresh" : "Read stats"}
+          </button>
+        )}
       </header>
-      <p>
-        Latest 250 entries only. No subagents or separate jobs. Snapshots stay
-        in this pane.
-      </p>
-      <div
-        className={s.periods}
-        role="group"
-        aria-label="Read a snapshot by period"
-      >
+      <p>No subagents or separate jobs. Snapshots stay in this pane.</p>
+      <div className={s.periods} role="group" aria-label="Read by period">
         {(Object.keys(periods) as Period[]).map((p) => (
           <button
             key={p}
             disabled={busy}
             aria-pressed={period === p}
-            onClick={() => void load(p)}
+            onClick={() => void load(p, limit)}
           >
             {periods[p]}
           </button>
         ))}
       </div>
-      {failed ? (
+      <div>
+        <p>Entry limit · newest first</p>
+        <div className={s.periods} role="group" aria-label="Read by entry limit">
+          {limits.map((depth) => (
+            <button
+              key={depth}
+              disabled={busy}
+              aria-pressed={limit === depth}
+              onClick={() => void load(period, depth)}
+            >
+              {count(depth)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {status === "failed" ? (
         <p role="alert">
           Stats unavailable. Check that this session is owner-only and its
           worker is available, then retry.
         </p>
       ) : data ? (
-        <Report data={data} />
+        <Report data={data} limit={limit} />
       ) : (
         <p role="status">
           {busy
-            ? "Reading session metadata…"
-            : "Choose a period or read stats to start. No background collection."}
+            ? `Scanning up to ${count(limit)} entries…`
+            : status === "cancelled"
+              ? "Scan cancelled."
+              : "Choose a period or entry limit to read stats. No background collection."}
         </p>
       )}
     </div>

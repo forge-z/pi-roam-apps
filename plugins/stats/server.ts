@@ -7,7 +7,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { Gate, Review } from "./contract.ts";
+import { Gate, limits, Review } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 
 async function target(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
@@ -27,11 +27,13 @@ export default defineFacet((host) => {
       if (principal.kind !== "person") throw Error("Owner only");
       const runtime = self.registry(ServerRuntime);
       return {
-        read: async ({ period }, ctx) => {
+        read: async ({ period, limit = limits[0] }, ctx) => {
           const { main, thing } = await target(session, ctx);
           const report = await runtime.value.host.root(
-            async (root) =>
-              (await root.get(Gate, { session })).read({ period, main }, root),
+            async (root) => {
+              const gate = await root.get(Gate, { session });
+              return gate.read({ period, main, limit }, root);
+            },
             ctx,
           );
           const check = await target(session, ctx);

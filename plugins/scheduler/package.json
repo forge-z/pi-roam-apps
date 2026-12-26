@@ -1,9 +1,9 @@
 {
   "name": "forge-scheduler",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "private": true,
-  "description": "Literal reminders and approved AI schedules for Pi Telegram.",
+  "description": "Literal reminders, approved AI schedules and optional failure-gated delivery checks for Pi Telegram.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": { "./contract.ts": "./contract.ts" },

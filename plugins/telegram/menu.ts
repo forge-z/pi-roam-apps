@@ -16,6 +16,8 @@ type Reminder = {
   remaining?: number;
   target?: string | null;
   revision?: number;
+  budget?: number;
+  expires?: number;
 };
 function group(r: Reminder) {
   return !r.paused
@@ -143,6 +145,7 @@ export async function panel(
       "detail",
       "enable",
       "isolate",
+      "watch",
       "clearReports",
       "forgetReports",
       "pause",
@@ -255,6 +258,7 @@ export async function panel(
         "confirm",
         "enable",
         "isolate",
+        "watch",
         "edit",
         "shift",
         "saveTime",
@@ -320,18 +324,25 @@ export async function panel(
         ["Cancel", ["detail", id, 0, origin, start].join(":")],
       );
     } else {
-      if (page === "enable" || page === "isolate") {
+      if (page === "enable" || page === "isolate" || page === "watch") {
+        const watch = page === "watch";
         const state = await pi.taskState?.().catch(() => undefined);
         const ok =
           state &&
           state.main === allowed &&
           state.main === previous?.main &&
+          watch === (item.mode === "delivery-v1") &&
+          (!watch ||
+            (pi.launch &&
+              ask(c, { op: "due", features: "delivery-v1" }) ===
+                "delivery-v1")) &&
           (page !== "isolate" ||
             (pi.launch &&
               ask(c, { op: "due", features: true }) === "isolated-v1")) &&
           ask(c, {
             op: "enableTask",
-            isolated: page === "isolate",
+            isolated: page === "isolate" || watch,
+            predicate: watch ? "delivery-v1" : undefined,
             window: item.mode === "window",
             id,
             target: state.main,
@@ -358,8 +369,29 @@ export async function panel(
               : r.mode === "uteis"
                 ? "Weekdays"
                 : r.mode.toUpperCase();
-        text += ` · Cron #${id}\n\n${r.body}\n\n${r.mode === "window" ? windowLabel(r.clock) : mode + " " + r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
-        if (r.remaining) {
+        text += ` · Cron #${id}\n\n${r.body}\n\n${r.mode === "window" || r.mode === "delivery-v1" ? windowLabel(r.clock) : mode + " " + r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
+        if (r.mode === "delivery-v1" && r.expires && r.budget) {
+          text +=
+            "\n" +
+            r.remaining +
+            " checks left · at most " +
+            r.budget +
+            " AI turns. Expires " +
+            new Date(r.expires).toISOString() +
+            "\n\nOnly new failed reminders or uncertain AI deliveries in this private pairing. No match: no AI or message. On a match: one fresh tool-free diagnostic using up to eight cron IDs, statuses and times. Sends here; may incur charges. No retries or report context.";
+          if (!r.paused) row(["Pause", "pause:" + id]);
+          else if (r.due <= now)
+            text += "\nFirst slot passed. Delete and propose again.";
+          else if (
+            pi.launch &&
+            ask(c, { op: "due", features: "delivery-v1" }) === "delivery-v1" &&
+            (await pi.taskState?.().catch(() => undefined))?.main === allowed
+          ) {
+            reviewedMain = allowed;
+            text += "\nFirst check: " + new Date(r.due).toISOString();
+            row(["Enable delivery watch", "watch:" + id]);
+          }
+        } else if (r.remaining) {
           text += "\nAI · " + r.remaining + " run(s) left";
           if (r.paused) {
             reviewedMain = allowed;

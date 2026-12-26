@@ -76,7 +76,7 @@ export async function reminders(
       try {
         main = await pi.main();
         if (
-          input.action === "propose" &&
+          (input.action === "propose" || input.action === "watch") &&
           (await pi.taskState?.())?.main !== main
         )
           return "Private session required.";

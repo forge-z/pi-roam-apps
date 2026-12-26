@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.21.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.22.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -47,3 +47,16 @@ One proposal, one agenda slot. Example: `when: "daily 07:00-22:00/30m"`, `runs: 
 `runs` is the explicit **total**, not a daily count. Maximum: 30 × slots per full day, capped at 930. No automatic renewal. Each slot can start a separate AI conversation and incur charges, even if no message is sent. Windows require Pi Telegram 0.21.0 and owner approval in separate mode. Never authorize via a clarification button. Fixed schedules keep the 30-run cap. Literal reminders do not accept windows.
 
 Only the scheduled minute is eligible. Missed slots consume the count without replay. A late poll combines missed slots into one claim; only a current slot may start. Pause revokes authorization; reviewing again schedules the remaining count from the next future slot. Delete window tasks before downgrading; older releases do not understand this clock format.
+
+## Delivery watch · Scheduler 0.8.0 + Telegram 0.22.0
+
+**Off by default.** To check this pairing’s scheduled deliveries without paying for an AI turn on every check, ask for a **new delivery watch**. For example: “Check for failed scheduled deliveries every 30 minutes from 07:00 to 22:00, São Paulo time, 31 checks total.” The reminders tool uses `action: "watch"`, `when: "daily 07:00-22:00/30m"`, `zone: "America/Sao_Paulo"`, `runs: 31`. No `text`, arbitrary conditions or external access. Normal `propose` windows remain unconditional. Nothing converts, cancels or approves an existing schedule.
+
+In the owner’s paired private Telegram chat, open **Tools → Crons → Pending → select the watch**. Review the source, predicate, zone, start, checks, AI limit and expiration. Tap **Enable delivery watch** before the first slot. Only this one-use menu action can approve, not an agent, a message or a Pi Ask button. Menu buttons expire after 15 minutes. One watch per pairing including pending or paused watches. Pause or delete to revoke and clear queued evidence. Reapproval before the next slot preserves remaining limits and the original deadline. If a pending or paused slot has passed, delete and propose again.
+
+- SQLite records only new literal sends marked `failed` or ordinary scheduled AI reports changing from `answered` to `delivery uncertain` in this exact pairing. Claims before approval, other watches, missing answers, silent runs, skipped slots and past history are not inputs. A delivery problem does not prove non-receipt or failure of the underlying task.
+- **No match: no model call or message.** A check costs one slot. On a match, one fresh tool-free model turn groups the newest eight pending occurrences by cron number, status and claim time. No task text, results or report-context indexing. The reply goes to this chat. Session instructions, charges and Pi history apply. This is a turn limit, not a financial cap.
+- At most one full grid of checks (up to 48), three diagnostic turns and 24 hours from proposal, whichever runs out first. Other due AI tasks take priority. Late checks consume slots without replay. Unclaimed evidence can reach a later eligible check before expiry. A diagnostic shares the scheduled turn slot and may delay other tasks.
+- The slot, consumed evidence, budget and History claim commit together **before** launch. A crash may leave `diagnostic claimed` with unknown outcome. No automatic retry or refund. Revocation cannot recall a claim. Keep the clock accurate and do not roll back permissions or cursors from backups. Remove watches before downgrading.
+
+**Follow-up:** Bot Inbox is not a local Scheduler source. A session MCP tool does not give this pre-dispatch server loop a separately authorized read-only subscription, stable event IDs or a durable cursor. A future adapter needs that contract, explicit source-specific consent and data minimization. Do not copy credentials, execute inbox contents or substitute an AI polling turn. No external checks are included here.

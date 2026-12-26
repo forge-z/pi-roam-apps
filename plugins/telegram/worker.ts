@@ -95,7 +95,14 @@ export async function launch(
     id,
     tag,
     text,
-  }: { main: ConversationKey; id: string; tag: string; text: string },
+    diagnostic,
+  }: {
+    main: ConversationKey;
+    id: string;
+    tag: string;
+    text: string;
+    diagnostic?: boolean;
+  },
   ctx: Context,
 ) {
   await opened.ready(ctx);
@@ -137,7 +144,10 @@ export async function launch(
       target.thinkingLevel !== source.thinkingLevel
     )
       throw Error("Model changed");
-    if (source.maxTurns !== undefined) target.maxTurns = source.maxTurns;
+    if (diagnostic) {
+      target.tools = [];
+      target.maxTurns = 1;
+    } else if (source.maxTurns !== undefined) target.maxTurns = source.maxTurns;
     if (source.instructions !== undefined)
       target.instructions = source.instructions;
     if (settings.value !== known || opened.closing)
@@ -149,6 +159,11 @@ export async function launch(
   await conv.commit(async (tx) => {
     const source = await tx.doc(AgentDoc, conversationId(main)),
       target = await tx.doc(AgentDoc, lane);
+    if (diagnostic && source.tools !== undefined)
+      throw Error("Settings changed");
+    const expected = diagnostic
+      ? { ...source, tools: [], maxTurns: 1 }
+      : source;
     for (const key of [
       "tools",
       "extensions",
@@ -159,7 +174,7 @@ export async function launch(
       "thinkingLevel",
       "model",
     ] as const)
-      if (JSON.stringify(source[key]) !== JSON.stringify(target[key]))
+      if (JSON.stringify(expected[key]) !== JSON.stringify(target[key]))
         throw Error("Settings changed");
     await conv.admit(tx, { ...draft, requestId: "forge.telegram:cron:" + id });
     if (settings.value !== known || opened.closing)

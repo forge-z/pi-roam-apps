@@ -12,9 +12,9 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.3 | Pi Roam 1.12.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.2 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Notes, optional guided Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.6.2 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.21.0 | Pi Roam 1.12.0 | [Installation skill](plugins/telegram/SKILL.md) |
+| [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.22.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.2 | Pi Roam 1.12.0 | [Installation skill](plugins/usage/SKILL.md) |
-| [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders and approved AI schedules. | 0.7.0 | Pi Roam 1.12.0 | [Installation skill](plugins/scheduler/SKILL.md) |
+| [Pi Scheduler](plugins/scheduler/) | Literal Telegram reminders, approved AI schedules and optional failure-gated delivery checks. | 0.8.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/scheduler/SKILL.md) |
 | [Pi Tasks](plugins/tasks/) | A live session checklist with a saved checkpoint for the next step. | 0.1.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Fallback](plugins/fallback/) | Opt-in automatic routing for explicit usage limits in private chat, plus manual answer recovery. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Owner-approved continuation of an active Tasks checklist with turn, time and token thresholds. | 0.2.3 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |

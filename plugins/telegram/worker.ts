@@ -1,3 +1,4 @@
+import { observe } from "./observe.ts";
 import { final, pulse } from "./turn.ts";
 import {
   allow,
@@ -24,6 +25,7 @@ import {
 import { Lane } from "./contract.ts";
 import { telegram } from "./plugin.ts";
 export default defineFacet((host) => {
+  observe(host);
   host.serve(
     Lane,
     (_, __, ___, self) => {

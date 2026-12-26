@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.22.0
+# Pi Telegram 0.23.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.8.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.8.1 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -135,8 +135,18 @@ Com o [Pi Ask](../ask/README.pt-BR.md) instalado, uma pergunta durante o turno d
 
 A revisão privada mostra a faixa, o intervalo, o máximo diário, o fuso, o início e o total de horários. Só é possível aprovar em conversa separada. Cada execução pode gerar custos mesmo sem notificação. Horários tradicionais e lembretes não mudam.
 
-### Monitoramento de entregas · Telegram 0.22.0 + Scheduler 0.8.0
+### Monitoramento de entregas · Telegram 0.23.0 + Scheduler 0.8.1
 
 Desligado por padrão. Peça um **novo monitoramento de entregas** com faixa diária e número total de consultas (`watch`, não `propose`, sem texto de tarefa). No chat privado do proprietário, confira **Tools → Crons → Pending → escolha o monitoramento → Enable delivery watch** antes do primeiro horário. Não altera aprovações anteriores. Pause ou exclua para parar e descartar eventos pendentes.
 
 Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram novas falhas de envio de lembretes ou entregas incertas de relatórios de IA agendados neste vínculo. Um diagnóstico em conversa nova, sem ferramentas, recebe até oito ocorrências com número do cron, estado e horário da reserva, sem conteúdo. Sem contexto de relatórios nem repetição automática. No máximo uma grade diária, três turnos e 24 horas a partir da proposta. Valem as instruções da sessão, os custos, a vaga compartilhada de execução e o histórico do Pi. `diagnostic claimed` não confirma entrega. Atualize as duas pastas juntas. Bot Inbox e consultas MCP remotas exigem acesso próprio autorizado no servidor e não estão incluídos.
+
+### Retorno opcional de subagente · 0.23.0
+
+**Desativado por padrão.** Com autorização do dono, defina `"followups":true` no vínculo do bot privado escolhido. Confira **Status → Subagent follow-ups** antes de começar. A opção só muda a entrega. Não inicia agentes, não altera ferramentas nem autoriza ações. Para tarefas curtas, prefira `wait: true` na chamada nativa para receber o resultado no turno original.
+
+Uma mensagem de texto nova, individual e sem citação pode iniciar um acompanhamento em uma sessão ociosa e exclusiva do dono. Se o agente principal iniciar **de um a oito subagentes nativos com contexto novo nesse turno**, inclusive em paralelo no mesmo script, a primeira resposta pode encerrar o turno normalmente. A ponte pode enviar mais uma mensagem: a última resposta concluída do agente principal depois dos relatórios de **todos** os subagentes. As respostas intermediárias ficam no Pi Roam, mesmo se os relatórios chegarem fora de ordem ou se o agente responder a vários de uma vez. Se os relatórios chegarem antes da primeira consulta, pode chegar só a conclusão verificada. A ponte não encaminha mensagens do subagente, saídas de ferramentas, raciocínio ou conversas da web. Uma cópia literal da resposta inteira de qualquer subagente é descartada; isso não filtra o conteúdo que o agente principal escrever.
+
+- O worker observa as novas entradas do Durable, o conjunto exato dos IDs de conversas criadas com sucesso, a atribuição de cada tarefa e o vínculo com a conversa principal. Confere se cada tarefa de entrega terminou na mesma transação que admitiu seu relatório, além dos autores nativos e do ID da resposta concluída para cada entrada. Não deduz o vínculo pelo texto, só pelo nome ou pelo horário.
+- Entrada sem vínculo, reinício do contexto, novo subagente em turno posterior, nono subagente, bifurcação, reutilização de subagente, relatório ausente ou falha na comprovação do grupo cancela o envio. O mesmo vale para mudanças de vínculo, acesso, compartilhamento, espaço, conversa principal, modelo, local de trabalho ou revisão da lista do Pi Tasks. A consulta opcional ao Tasks usa a permissão de leitura do dono, sem salvar ou enviar o conteúdo da lista. Qualquer atualização posterior do Telegram tem prioridade, inclusive comandos. Não há acompanhamento de mensagens agrupadas, respostas, anexos, reações, agendamentos nem pedidos recuperados.
+- A verificação ocorre após consultas sem novas mensagens (em geral a cada 25 segundos), por até 60 minutos a partir do pedido. Limites: 400 entradas por conversa verificada e uma mensagem de texto simples de até 4.000 unidades UTF-16. As regras de som continuam valendo. O acompanhamento fica em memória e pode se perder em recargas ou interrupções. O registro local reserva a entrega antes da única tentativa de envio, sem guardar o texto. Não há reenvio, recuperação retroativa ou cópia para `/file`. Na dúvida, consulte a sessão no Pi Roam.

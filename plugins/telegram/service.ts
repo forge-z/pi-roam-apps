@@ -1,3 +1,4 @@
+import { followups } from "./follow.ts";
 import { channel } from "node:diagnostics_channel";
 import { reminders } from "./agenda.ts";
 import { checkOptions, resolveBindings } from "./options.ts";
@@ -115,6 +116,7 @@ async function listen(
   signal: AbortSignal,
   pi: Pi,
   http: typeof fetch,
+  unchanged: () => Promise<boolean>,
 ) {
   const inbox = join(dir, "inbox-" + cfg.token.split(":")[0]);
   const api = transport(cfg, signal, http, inbox);
@@ -123,6 +125,18 @@ async function listen(
   let ready = false,
     failures = 0;
   const withdraw = offerPairing(cfg, () => ready && !signal.aborted);
+  const follow = followups(
+    cfg,
+    pi,
+    api,
+    store.save,
+    signal,
+    () => ready,
+    async () => {
+      await api.verify();
+      return unchanged();
+    },
+  );
   const timerStop = new AbortController();
   let timer: Promise<void> | undefined;
   try {
@@ -165,6 +179,7 @@ async function listen(
             pi,
             Date.now,
             indicate,
+            follow,
           );
           while (pending && !signal.aborted && !(await pending.poll()))
             await sleep(1200, undefined, { signal });
@@ -173,6 +188,7 @@ async function listen(
         }
         failures = 0;
       } catch (e) {
+        follow.cancel();
         if (signal.aborted) return;
         const code = e instanceof ApiError ? e.code : "session or state";
         console.warn("Pi Telegram: retrying", code);
@@ -186,6 +202,7 @@ async function listen(
       }
     }
   } finally {
+    follow.cancel();
     withdraw();
     timerStop.abort();
     await timer;
@@ -219,6 +236,15 @@ export async function run(
   make: (c: BridgeConfig, s: AbortSignal) => Pi,
   http: typeof fetch = fetch,
 ) {
+  const readBindings = async () =>
+    JSON.stringify(
+      await applyMemoryDefault(
+        dir,
+        await resolveBindings(await config(join(dir, "bots.json")), (name) =>
+          readFile(join("/run/secrets", name), "utf8"),
+        ),
+      ),
+    );
   let active: string | undefined;
   let controller = new AbortController();
   let tasks: Promise<void>[] = [];
@@ -231,15 +257,7 @@ export async function run(
   try {
     while (!signal.aborted) {
       try {
-        const raw = JSON.stringify(
-          await applyMemoryDefault(
-            dir,
-            await resolveBindings(
-              await config(join(dir, "bots.json")),
-              (name) => readFile(join("/run/secrets", name), "utf8"),
-            ),
-          ),
-        );
+        const raw = await readBindings();
         if (raw !== active) {
           await stop();
           const bindings = validate(JSON.parse(raw));
@@ -247,7 +265,14 @@ export async function run(
           const combined = AbortSignal.any([controller.signal, signal]);
           active = raw;
           tasks = bindings.map((c) =>
-            listen(dir, c, combined, make(c, combined), http).catch(() => {
+            listen(
+              dir,
+              c,
+              combined,
+              make(c, combined),
+              http,
+              async () => active === raw && (await readBindings()) === raw,
+            ).catch(() => {
               if (!combined.aborted) {
                 active = undefined;
                 console.warn("Pi Telegram: listener stopped");

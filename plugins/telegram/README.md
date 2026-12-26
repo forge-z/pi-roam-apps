@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.22.0 — Optional Pi Scheduler 0.8.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.23.0 — Optional Pi Scheduler 0.8.1: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -139,8 +139,18 @@ With [Pi Ask](../ask/) installed, a clarification during a Telegram turn can sho
 
 The private review shows both endpoints, interval, daily maximum, zone, start and total slots. Only separate mode can be approved. Each run may cost money even without a notification. Standard schedules and reminders are unchanged.
 
-### Delivery watch · Telegram 0.22.0 + Scheduler 0.8.0
+### Delivery watch · Telegram 0.23.0 + Scheduler 0.8.1
 
 Off by default. Ask for a **new delivery watch** with a daily window and a total check count (`watch`, not `propose`; no task text). In the owner’s paired private chat, review **Tools → Crons → Pending → select the watch → Enable delivery watch** before the first slot. No change to existing approvals. Pause or delete to stop and discard pending evidence.
 
 Empty checks cost a slot but send nothing and use no AI. Only new failed reminder sends or uncertain scheduled AI report deliveries in this pairing qualify. One fresh tool-free diagnostic gets up to eight cron IDs, statuses and claim times, no bodies. No report context or automatic retry. At most one daily grid, three turns and 24h from proposal. Session instructions, model charges, shared scheduled turn capacity and Pi history apply. `diagnostic claimed` does not confirm delivery. Upgrade both folders together. Bot Inbox and remote MCP checks are not included; they require separately authorized server-side event access.
+
+### Optional subagent follow-ups · 0.23.0
+
+**Off by default.** With owner approval, set `"followups":true` on the intended private bot binding. Check **Status → Subagent follow-ups** before starting work. This switch only changes delivery. It does not start an agent, change tools or authorize actions. For short tasks prefer native `wait: true` so the result stays in the original turn.
+
+A new, single, unquoted text can start one watch in an idle owner-only session. If the main agent starts **one to eight fresh native subagents in that turn**, including parallel spawns in one script, the original reply can close normally. The bridge can send one more message: the main agent's last settled answer after **every** child reports. Intermediate main answers stay in Pi Roam, even when reports arrive out of order or several settle together. If reports overtake the initial poll, only the verified completion may arrive. No forwarding of child messages, tools, thinking or web turns. A verbatim copy of any whole child answer is suppressed; this is not a content filter for what the main agent writes.
+
+- The worker observes new Durable submissions, the exact set of successful spawn conversation IDs and each child's assignment and ownership. Each report must be admitted in the commit that completes its own carrier. The worker checks native authors and the settled answer ID for every input. No inference from message wording, names alone or timestamps.
+- An unrelated input, reset, later-turn spawn, ninth child, fork, reused child, failed or missing report, ambiguous group or changed binding, access, sharing, workspace, main, model, location or Pi Tasks checklist revision cancels delivery. The optional Tasks check uses the owner's read access; no checklist content is saved or sent. Any later Telegram update takes priority, including commands. No watch for batches, replies, attachments, reactions, scheduled work or recovered requests.
+- Checks run after empty long polls (normally up to 25 seconds apart), for up to 60 minutes from the request. Limit: 400 entries per checked conversation and one plain-text message up to 4,000 UTF-16 units. Sound settings apply. The watch lives in memory; reloads and interruptions can lose it. The checkpoint reserves delivery before the one send attempt, without message bodies. No retry, replay, `/file` cache or backlog for follow-ups. If uncertain, check the session in Pi Roam.

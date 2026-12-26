@@ -1,7 +1,7 @@
 {
   "name": "forge.health",
   "title": "Pi Health",
-  "version": "0.1.0",
-  "description": "Private, opt-in diagnostics for repeated tool errors in one session.",
+  "version": "0.2.0",
+  "description": "Owner-only tool error tracking in a private session, with optional continuous local checks.",
   "requires": ["pi.coding", "pi.transcript", "pi.harness"]
 }

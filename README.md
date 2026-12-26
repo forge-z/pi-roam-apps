@@ -11,7 +11,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
 | [Pi Stats](plugins/stats/) | Private main conversation stats: tokens, model costs, latency and errors, with 30/90-day filters and a 10,000-entry cap. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/stats/SKILL.md) |
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.3 | Pi Roam 1.12.0 | [Installation skill](plugins/logins/SKILL.md) |
-| [Pi Health](plugins/health/) | Private, opt-in diagnostics for repeated tool errors in one session. | 0.1.0 | Pi Roam 1.12.0 | [Installation skill](plugins/health/SKILL.md) |
+| [Pi Health](plugins/health/) | Owner-only tool error tracking in a private session, with optional continuous local checks. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/health/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.2 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Private decision records, notes, optional guided Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.7.0 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/) | Continue a Pi Roam session via private Telegram text without mirroring web chats. | 0.22.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |

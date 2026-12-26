@@ -2,6 +2,7 @@
 import {
   type Ctx,
   forbidden,
+  type NativeWatchable,
   NO_THING,
   type PiRoamPrincipal,
   type SessionId,
@@ -14,12 +15,36 @@ import {
   Things,
 } from "@earendil-works/pi-roam/v1/server";
 
+const denied = () => forbidden("Health requires an owner-only session.");
+
+/** A continuous watch also follows the references between checks. Its root's
+ * cancellation releases all watches. Never rely on a dead reference's last value. */
+async function check<T>(
+  source: NativeWatchable<T>,
+  valid: (v: T) => boolean,
+  ctx: Ctx<PiRoamPrincipal>,
+  revoke?: () => void,
+) {
+  if (!revoke) {
+    const value = await until(source, (v) => v !== undefined, ctx);
+    if (!valid(value)) throw denied();
+    return value;
+  }
+  const watch = await source.watch(ctx);
+  if (!valid(watch.value)) throw denied();
+  watch.start(async (call) => {
+    if (call.kind !== "value" || !valid(call.value)) revoke();
+  });
+  void watch.closed.then(revoke);
+  return watch.value;
+}
+
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
   session: SessionId,
   ctx: Ctx<PiRoamPrincipal>,
+  revoke?: () => void,
 ) {
-  const denied = () => forbidden("Health requires an owner-only session.");
   const principal = ctx.principal;
   if (principal?.kind !== "person") throw denied();
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
@@ -28,34 +53,38 @@ export async function requirePrivate(
     session,
     callerKey: callerKey(principal),
   });
-  const answer = await until(
+  await check(access.state, (v) => v.kind === "live", ctx, revoke);
+  const expected = access.answer.value?.agentThing;
+  const answer = await check(
     access.answer,
-    (value) => value !== undefined,
+    (v) => !!v?.ticks.includes("read") && v.agentThing === expected,
     ctx,
+    revoke,
   );
-  if (!answer?.ticks.includes("read")) throw denied();
+  if (!answer) throw denied();
   for (const thing of [NO_THING, answer.agentThing]) {
     const share = await ctx.get(ShareList, { workspace: session, thing });
-    const current = await until(
+    await check(share.state, (v) => v.kind === "live", ctx, revoke);
+    await check(
       share.list,
-      (value) => value !== undefined,
+      (value) => {
+        if (!value || value.moreAfter) return false;
+        const { rows } = value;
+        return (
+          rows.some(
+            ({ party, owner: flag }) =>
+              flag && party.kind === "person" && party.person === owner,
+          ) &&
+          rows.every(
+            ({ party }) =>
+              (party.kind === "person" && party.person === owner) ||
+              (party.kind === "agent" && party.session === session),
+          )
+        );
+      },
       ctx,
+      revoke,
     );
-    const { rows } = current;
-    if (
-      !rows.some(
-        (row) =>
-          row.owner &&
-          row.party.kind === "person" &&
-          row.party.person === owner,
-      )
-    )
-      throw denied();
-    for (const { party } of rows) {
-      if (party.kind === "person" && party.person === owner) continue;
-      if (party.kind === "agent" && party.session === session) continue;
-      throw denied();
-    }
   }
   ctx.abortSignal?.throwIfAborted();
   return answer;

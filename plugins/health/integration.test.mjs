@@ -16,17 +16,22 @@ import {
   callAnswer,
   ids,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
+import {
+  callerKey,
+  SessionAccess,
+  Things,
+  makeWorkspace,
+} from "@earendil-works/pi-roam/v1/server";
 import {
   SessionWorkspace,
   SessionControl,
 } from "@earendil-works/pi-roam/v1/sessions";
-import { Gate, Review } from "./contract.ts";
+import { Continuous, Gate, Review } from "./contract.ts";
 import { empty, update } from "./core.ts";
 
 test(
   "owner panel through the native worker: opt-in, transition history, cursors and loss of privacy",
-  { timeout: 50000 },
+  { timeout: 80000 },
   async (t) => {
     const dir = fileURLToPath(new URL("./", import.meta.url));
     const server = await testServer(
@@ -76,6 +81,20 @@ test(
         ctx,
       ),
     );
+    // Each call releases its page reference. No retained owner panel to drive the timer.
+    const client = await server.client(admin, ctx);
+    const control = (action, as = client) =>
+      as.root(
+        async (root) =>
+          (await root.get(Continuous, { session })).control({ action }, root),
+        ctx,
+      );
+    const visitor = await server.client(guest, ctx);
+    for (const action of ["start", "status", "stop"]) {
+      await assert.rejects(control(action, visitor));
+      await assert.rejects(control(action, server.host));
+    }
+    assert.equal((await control("status")).state, "off");
     const run = (requestId) =>
       server.host.root(async (root) => {
         const control = await root.get(SessionControl, { session });
@@ -99,6 +118,11 @@ test(
         assert.fail("No synthetic response");
       }, ctx);
     await run("Before");
+    assert.equal((await control("status")).state, "off");
+    const initial = await control("start");
+    assert.equal(initial.state, "running");
+    assert.equal(initial.data.observed, 0);
+    assert.deepEqual(initial.data.signals, {});
     await (
       await server.client(admin, ctx)
     ).root(async (root) => {
@@ -110,6 +134,28 @@ test(
       await assert.rejects(sample());
       assert.deepEqual((await sample(true)).events, []);
       await run("After");
+      // Leave the watch entirely alone for its first interval, then read only
+      // the server snapshot. Allow a slow test worker time to answer.
+      await delay(30000);
+      let watched = await control("status");
+      for (let i = 0; i < 50 && watched.data?.now === initial.data.now; i++) {
+        await delay(100);
+        watched = await control("status");
+      }
+      assert.equal(watched.data.observed, 3);
+      assert.deepEqual(
+        watched.data.history.map((e) => e.state),
+        ["recovered", "incident"],
+      );
+      assert.doesNotMatch(
+        JSON.stringify(watched),
+        /example|export|toolCallId|head|main|agent|session|owner/,
+      );
+      assert.deepEqual((await control("start")).data, watched.data);
+      await assert.rejects(control("stop", visitor));
+      assert.equal((await control("stop")).state, "off");
+      assert.equal((await control("status")).data, undefined);
+      assert.equal((await control("start")).data.observed, 0);
       const batch = await sample();
       assert.equal(batch.gap, false);
       assert.deepEqual(
@@ -129,13 +175,31 @@ test(
         ["recovered", "incident"],
       );
       assert.deepEqual((await sample()).events, []);
-      await withTicks(
+      const place = withTicks(
         await root.get(Workspace, { workspace: session }),
         "share",
-      ).setRole(
-        { party: { kind: "person", person: guest.person }, role: "viewer" },
-        root,
       );
+      const party = { kind: "person", person: guest.person };
+      // Revoke even when sharing is undone between two background checks,
+      // without any Health request while the session is shared.
+      await place.setRole({ party, role: "viewer" }, root);
+      await place.setRole({ party, role: "none" }, root);
+      assert.equal((await control("status")).state, "off");
+      await place.unsetRole({ party }, root);
+      await control("start");
+      const access = await root.get(SessionAccess, {
+        session,
+        callerKey: callerKey(admin),
+      });
+      const thing = access.answer.value.agentThing;
+      await place.setRole({ party, thing, role: "viewer" }, root);
+      await assert.rejects(control("status"));
+      await assert.rejects(control("start"));
+      await place.unsetRole({ party, thing }, root);
+      assert.equal((await control("status")).state, "off");
+      await place.setRole({ party, role: "viewer" }, root);
+      await assert.rejects(control("start"));
+      await assert.rejects(control("status"));
       await assert.rejects(sample());
       await assert.rejects(sample(true));
     }, ctx);

@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { sources, type Batch } from "./contract.ts";
-import { empty, historyLimit, status, update, type Monitor } from "./core.ts";
+import { sources, type Action, type Batch, type Snapshot } from "./contract.ts";
+import {
+  delayed,
+  empty,
+  historyLimit,
+  intervalMs,
+  status,
+  update,
+  type Monitor,
+} from "./core.ts";
 import css from "./web.module.css";
 
 const time = (ms: number) =>
@@ -16,67 +24,107 @@ const labels = {
   recovered: "Success after errors",
 };
 
-export function Panel({
-  sample,
-}: {
+type Request = Action | "begin" | "sample";
+type View = Snapshot | { state: "panel"; now: number; data: Monitor };
+type Api = {
   sample: (begin: boolean) => Promise<Batch>;
-}) {
-  const [data, setData] = useState<Monitor>();
-  const [busy, wait] = useState(false);
+  control: (action: Action) => Promise<Snapshot>;
+};
+
+export function Panel(api: Api) {
+  const [view, show] = useState<View>();
+  const [busy, wait] = useState<Request>();
   const [error, fail] = useState(false);
   const [received, setReceived] = useState(0);
   const [clock, tick] = useState(0);
   const generation = useRef(0);
   const pending = useRef(false);
-  const rpc = useRef(sample);
-  rpc.current = sample;
-  async function refresh(begin: boolean) {
-    if (pending.current) return;
-    const request = generation.current;
+  const rpc = useRef(api);
+  rpc.current = api;
+  async function request(action: Request) {
+    if (pending.current && action !== "stop") return;
+    const id = ++generation.current;
+    const started = Date.now();
     pending.current = true;
-    wait(true);
+    wait(action);
     fail(false);
     try {
-      const batch = await rpc.current(begin);
-      if (request !== generation.current) return;
-      const receipt = Date.now();
-      setReceived(receipt);
-      tick(receipt);
-      setData((old) => update(begin || !old ? empty() : old, batch));
+      if (action === "stop") show(undefined);
+      if (action === "stop" && view?.state === "panel") action = "status";
+      let next: View;
+      if (action === "begin" || action === "sample") {
+        const batch = await rpc.current.sample(action === "begin");
+        const old =
+          action === "sample" && view?.state === "panel" ? view.data : empty();
+        next = { state: "panel", now: batch.now, data: update(old, batch) };
+      } else next = await rpc.current.control(action);
+      if (id !== generation.current) return;
+      // Use the server's clock and include the request time. Reading a cached
+      // watch must not refresh the timestamp of the last worker check.
+      setReceived(started);
+      tick(Date.now());
+      show(next);
     } catch {
-      if (request === generation.current) {
-        setData(undefined);
+      if (id === generation.current) {
+        show(undefined);
         fail(true);
       }
     } finally {
-      if (request === generation.current) {
+      if (id === generation.current) {
         pending.current = false;
-        wait(false);
+        wait(undefined);
       }
     }
   }
-  const active = !!data;
   useEffect(() => {
-    if (!active) return;
+    void request("status");
+    return () => {
+      generation.current++;
+      pending.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!view || view.state === "off" || view.state === "full") return;
     const poll = () => {
       tick(Date.now());
-      if (!document.hidden) void refresh(false);
+      if (!document.hidden)
+        void request(view.state === "panel" ? "sample" : "status");
     };
-    const timer = setInterval(poll, 30000);
+    const timer = setInterval(poll, intervalMs);
     document.addEventListener("visibilitychange", poll);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [active]);
-  function stop() {
-    generation.current++;
-    pending.current = false;
-    wait(false);
-    setData(undefined);
-  }
-  const age = clock - received;
-  const delayed = age > 60000 || age < 0;
+  }, [view]);
+  return (
+    <PanelView
+      view={view}
+      busy={busy}
+      error={error}
+      age={clock - received}
+      request={request}
+    />
+  );
+}
+
+export function PanelView({
+  view,
+  busy,
+  error,
+  age,
+  request,
+}: {
+  view: View | undefined;
+  busy: Request | undefined;
+  error: boolean;
+  age: number;
+  request: (action: Request) => void;
+}) {
+  const data = view?.data;
+  const panel = view?.state === "panel";
+  const now = (view?.now ?? 0) + age;
+  const stale = age < 0 || !data || delayed(data.now, now);
   return (
     <section className={css.panel} aria-label="Health">
       <h2>Tool results</h2>
@@ -85,88 +133,141 @@ export function Panel({
         incident. A later success records recovery. Neither proves a service
         outage or availability.
       </p>
-      {!data ? (
+      {!view ? (
+        error ? (
+          <>
+            <p role="alert">
+              Monitoring status unknown. Check the connection and make sure this
+              session is owner-only. Refresh to verify whether continuous
+              monitoring is on.
+            </p>
+            <button onClick={() => request("status")}>Refresh</button>
+          </>
+        ) : (
+          <p role="status">
+            {busy === "stop" ? "Stopping…" : "Checking monitoring status…"}
+          </p>
+        )
+      ) : !data && view.state !== "starting" ? (
         <>
+          <p role="status">
+            Continuous monitoring is off for this session. Current tool status
+            unknown.
+          </p>
           <p>
             Watch new results in this private session’s main conversation.
-            Health keeps only metadata in memory while this panel is open. No
-            probes, notifications or retries.
-          </p>
-          <p>
             Top-level tools only: {sources.join(", ")}. Calls inside code mode
-            are not measured separately.
+            are not measured separately. No probes, AI or notifications.
           </p>
-          <button disabled={busy} onClick={() => void refresh(true)}>
-            {busy ? "Starting…" : "Start observing"}
+          <h3>Panel only</h3>
+          <p>Closing this panel clears its results.</p>
+          <button disabled={!!busy} onClick={() => request("begin")}>
+            Start observing
           </button>
-          {error && (
+          <h3>Continuous</h3>
+          <p>
+            Check every 30 seconds even with the panel closed. Keep tool status,
+            counts and up to {historyLimit} transitions in local server memory.
+            Up to four sessions per Pi. Stop and clear here before sharing. Loss
+            of privacy, check failures or a server restart stop monitoring and
+            clear results.
+          </p>
+          {view.state === "full" && (
             <p role="alert">
-              Observation stopped. Check the connection and make sure the
-              session is owner-only before starting again.
+              Four sessions are already monitored. Open Health in one of them
+              and stop monitoring there first.
             </p>
           )}
+          <div className={css.controls}>
+            <button disabled={!!busy} onClick={() => request("start")}>
+              {busy === "start" ? "Starting…" : "Start continuous monitoring"}
+            </button>
+            <button disabled={!!busy} onClick={() => request("status")}>
+              Refresh
+            </button>
+          </div>
         </>
       ) : (
         <>
+          <h3>{panel ? "Panel only" : "Continuous monitoring"}</h3>
+          <p>
+            {panel
+              ? "Closing this panel clears its results."
+              : "Checks continue on the local server when you close this panel. Stop before sharing."}
+          </p>
           <div className={css.controls}>
-            <button disabled={busy} onClick={() => void refresh(false)}>
+            <button
+              disabled={!!busy}
+              onClick={() => request(panel ? "sample" : "status")}
+            >
               {busy ? "Checking…" : "Refresh"}
             </button>
-            <button onClick={stop}>Stop &amp; clear</button>
+            <button onClick={() => request("stop")}>Stop &amp; clear</button>
           </div>
-          <p role="status">
-            {delayed
-              ? "Update delayed. Current status unknown."
-              : `Last checked ${time(data.now)}`}
-            <br />
-            {data.observed} results · {data.skipped} skipped · {data.gaps} gaps
-          </p>
-          {data.gaps > 0 && (
-            <p>
-              Coverage incomplete. Streaks reset at missing or inconsistent
-              evidence.
-            </p>
-          )}
-          {sources.map((source) => {
-            const signal = data.signals[source];
-            const state = delayed ? "unknown" : status(signal, data.now + age);
-            return (
-              <article key={source}>
-                <div className={css.row}>
-                  <strong>{source}</strong>
-                  <span>{labels[state]}</span>
-                </div>
+          {!data ? (
+            <p role="status">Starting… Current status unknown.</p>
+          ) : (
+            <>
+              <p role="status">
+                {stale && "Update delayed. Current status unknown. "}
+                Last checked {time(data.now)}
+                <br />
+                {data.observed} results · {data.skipped} skipped · {data.gaps}{" "}
+                gaps
+              </p>
+              {data.gaps > 0 && (
+                <p>
+                  Coverage incomplete. Streaks reset at missing or inconsistent
+                  evidence.
+                </p>
+              )}
+              {sources.map((source) => {
+                const signal = data.signals[source];
+                const state = stale ? "unknown" : status(signal, now);
+                return (
+                  <article key={source}>
+                    <div className={css.row}>
+                      <strong>{source}</strong>
+                      <span>{labels[state]}</span>
+                    </div>
+                    <small>
+                      {signal
+                        ? `Last result ${time(signal.at)}`
+                        : "No result observed"}
+                    </small>
+                  </article>
+                );
+              })}
+              <p>
                 <small>
-                  {signal
-                    ? `Last result ${time(signal.at)}`
-                    : "No result observed"}
+                  {panel
+                    ? "Checks every 30 seconds while visible."
+                    : "Refresh shows the latest scheduled check."}{" "}
+                  Results older than 15 minutes are unknown. Only top-level
+                  results count.
                 </small>
-              </article>
-            );
-          })}
-          <p>
-            <small>
-              Checks every 30 seconds while visible. Results older than 15
-              minutes are unknown. Only top-level results count.
-            </small>
-          </p>
-          <h3>Recent transitions</h3>
-          {!data.history.length && <p>No incidents observed.</p>}
-          {data.history.map(({ source, state, at }, i) => (
-            <article key={i}>
-              <div className={css.row}>
-                <strong>{source}</strong>
-                <span>{state === "incident" ? "Incident" : "Recovery"}</span>
-              </div>
-              <small>{time(at)}</small>
-            </article>
-          ))}
-          <p>
-            <small>
-              Last {historyLimit} transitions in this panel only. Closing it
-              clears the history.
-            </small>
-          </p>
+              </p>
+              <h3>Recent transitions</h3>
+              {!data.history.length && <p>No incidents observed.</p>}
+              {data.history.map(({ source, state, at }, i) => (
+                <article key={i}>
+                  <div className={css.row}>
+                    <strong>{source}</strong>
+                    <span>
+                      {state === "incident" ? "Incident" : "Recovery"}
+                    </span>
+                  </div>
+                  <small>{time(at)}</small>
+                </article>
+              ))}
+              <p>
+                <small>
+                  Last {historyLimit} transitions{" "}
+                  {panel ? "in this panel only" : "in local server memory"}.
+                </small>
+              </p>
+            </>
+          )}
         </>
       )}
     </section>

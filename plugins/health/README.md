@@ -1,16 +1,22 @@
 # Pi Health
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.1.0 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.0 · Pi Roam 1.12.0
 
-In a private session, open **Health** from the rail or phone drawer (under **Tools** when grouped), or use **Open Health**. Only the owner can select **Start observing**. It starts at the current end of the main conversation. No backfill, no always-on monitor. Use **Refresh** or leave the panel visible for a check every 30 seconds. **Stop & clear** or close the panel to discard the in-memory results. Stop before sharing the session.
+Open **Health** from the rail or phone drawer (under **Tools** when grouped), or use **Open Health** in an owner-only session. **Both modes are off by default.** Opening the panel checks for an existing watch; it never starts one. Only the owner can opt in, separately for each session. Both modes start at the current end of the main conversation, without backfill.
+
+- **Panel only → Start observing**: check while the panel is visible, every 30 seconds or on **Refresh**. Closing the panel clears its results and does not start continuous monitoring.
+- **Start continuous monitoring**: wait for **Last checked**. The local server checks again 30 seconds after each check, even with the panel or browser closed. This can keep the session worker awake. Reopen Health in the same session to see results. **Refresh** reads the latest snapshot, not the worker. One watch per session, up to four per Pi; no session directory or automatic selection.
+- **Stop & clear** in the active mode before sharing. Continuous monitoring also stops and clears on loss of privacy or access, a failed or timed-out check (20 seconds), a changed agent or main conversation, or shutdown of the plugin’s server component. Restoring access or restarting Pi does not resume it. If the panel loses contact, its status is unknown: reconnect and verify before assuming it stopped.
 
 ## Read the panel
 
-- Two consecutive errors for the same top-level tool no more than 15 minutes apart open an incident. Other tools do not interrupt the streak. Further errors within that window of the previous error don't repeat the incident. A subsequent result without the error flag records recovery. The panel keeps the last 30 incident and recovery transitions.
-- **Unknown** means no evidence, a last result older than 15 minutes, or a delayed check. Time alone never records recovery. An error after expiry starts a new streak.
-- **Observed tool errors are not confirmed outages.** A bad path can make `read` fail. A successful `codemode` result can hide an inner failure. Health covers only top-level `read`, `write`, `edit`, `bash` and `codemode` in the main conversation, not nested calls, other tool names, subagents, scheduled jobs, service uptime or accounts.
-- The worker scans up to 200 new native Durable entries per check, in entry order. A busy or hidden tab may miss results. A lost cursor anchor, reset, or inconsistent evidence breaks continuity and marks a gap. Skipped counts excluded or invalid tool results encountered, not entries outside the scan. An unavailable worker, loss of private access or a changed conversation stops observation on a failed check. Start again to establish a new baseline.
+- **Tool errors are not service outages.** Only top-level `read`, `write`, `edit`, `bash` and `codemode` results count. A bad path can make `read` fail. A successful `codemode` may hide an inner failure. No nested calls, other tools, subagents, scheduled jobs, integration uptime or accounts are measured.
+- Two consecutive errors from the same tool within 15 minutes open an incident. Other tools do not interrupt the streak. Further errors within 15 minutes of the previous error do not repeat the incident. A subsequent result without the error flag records recovery.
+- **Unknown** means no evidence, a result older than 15 minutes, or a delayed check (over 60 seconds). Time alone never records recovery. After a late server wake or clock reversal, continuous monitoring starts at a new baseline and reports a gap.
+- The worker checks up to 200 new native Durable entries per scan, in order. Heavy traffic or a hidden panel in panel-only mode can leave results out. Missing anchors, resets and inconsistent evidence break streaks and mark gaps. **Skipped** counts excluded or invalid results encountered, not entries outside the scan.
 
-## Privacy
+## Privacy and retention
 
-No other catalog plugin required. The server checks owner and sharing permissions on the workspace and agent before and after sampling. A server-only worker method projects native `ToolResultEntry` metadata (`toolName` from a fixed list, `timestamp`, `isError`). No message text, arguments, results, tool call IDs or custom names are copied to the panel. The server holds a temporary cursor per panel. No diagnostics database, agent tools, probes, account requests, notifications, model turns or automatic actions. Clearing Health does not modify Pi’s own history. The shared Tools disclosure remembers only its open/closed preference in browser storage. Rail and access checks adapted from Pi Browser (MIT notices included).
+The server verifies the owner and sharing of both the session and agent before and after sampling. Continuous monitoring also follows changes to those permissions between checks. A worker method available only to the server projects `ToolResultEntry` metadata: a fixed tool name, timestamp and error flag. No message text, arguments, result content, tool call IDs or custom names reach Health’s panel or history.
+
+Health keeps counts, the last signal per tool and up to 30 incident/recovery transitions in memory per panel or continuous watch. Only the server keeps cursor and access bindings. No diagnostics database, agent tools, AI turns, network probes, notifications, retries or other catalog plugins. Clearing Health does not change Pi’s history. The shared Tools disclosure remembers only its open/closed preference in browser storage. Rail and access checks adapted from Pi Browser (MIT notices included).

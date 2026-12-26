@@ -1,9 +1,9 @@
 {
   "name": "forge-health",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "Private, opt-in diagnostics for repeated tool errors in one session.",
+  "description": "Owner-only tool error tracking in a private session, with optional continuous local checks.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {
@@ -16,6 +16,9 @@
     "@earendil-works/pi-roam": "1.12.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "@earendil-works/pi-roam": "1.12.0"
   }
 }

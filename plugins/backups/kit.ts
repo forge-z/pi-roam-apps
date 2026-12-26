@@ -16,14 +16,27 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
-import { sources, policy, journal, folder, regular, check } from "./sources.ts";
+import {
+  sources,
+  skills,
+  policy,
+  journal,
+  folder,
+  regular,
+  check,
+  checkSidecars,
+} from "./sources.ts";
 const magic = Buffer.from("PiAddons01");
 const keyHeader = Buffer.from("PiAddonsKey01");
 const maxDB = 32 * 1024 * 1024,
   maxArchive = 96 * 1024 * 1024;
 const required = Object.values(sources);
+const legacyLimit = 68; // Required files, policy and up to 64 Telegram journals.
 const allowed = (name: string) =>
-  required.some((x) => x === name) || name === policy || journal.test(name);
+  required.some((x) => x === name) ||
+  name === skills ||
+  name === policy ||
+  journal.test(name);
 type Entry = [string, Buffer];
 function load(file: string, max: number, priv = true) {
   const s = regular(file, max, priv);
@@ -83,9 +96,29 @@ export function keygen(path: string) {
     key.fill(0);
   }
 }
+function validateSkills(db: DatabaseSync) {
+  check(db.prepare("PRAGMA integrity_check(1)").get()?.integrity_check === "ok");
+  const columns = db.prepare("PRAGMA table_info(drafts)").all();
+  const expected = ["owner", "id", "versions"];
+  check(
+    columns.length === expected.length &&
+      columns.every(
+        (column, i) =>
+          column.name === expected[i] &&
+          column.type === "TEXT" &&
+          column.notnull === 1 &&
+          column.pk === [1, 2, 0][i],
+      ),
+  );
+  // A structurally sound database can still have unreadable revision lists.
+  const invalid = db.prepare(`SELECT 1 FROM drafts WHERE
+    typeof(versions) != 'text' OR NOT json_valid(versions)
+    OR json_array_length(versions) < 1 LIMIT 1`);
+  check(!invalid.get());
+}
 function validate(entries: Entry[]) {
   const names = new Set<string>();
-  check(entries.length >= 3 && entries.length <= 68);
+  check(entries.length >= required.length && entries.length <= legacyLimit + 1);
   for (const [name, data] of entries) {
     check(allowed(name) && !names.has(name));
     names.add(name);
@@ -105,14 +138,19 @@ function validate(entries: Entry[]) {
         db.exec(
           "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA temp_store=MEMORY",
         );
-        check(db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok");
         const has = db.prepare(
           "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
         );
-        for (const table of name === sources.scheduler
-          ? ["reminders", "history", "reports", "receipts"]
-          : ["reviews"])
-          check(has.get(table));
+        if (name === skills) {
+          check(has.get("drafts"));
+          validateSkills(db);
+        } else {
+          check(db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok");
+          for (const table of name === sources.scheduler
+            ? ["reminders", "history", "reports", "receipts"]
+            : ["reviews"])
+            check(has.get(table));
+        }
       } finally {
         db.close();
       }
@@ -146,6 +184,7 @@ function validate(entries: Entry[]) {
     }
   }
   check(required.every((s) => names.has(s)));
+  check(entries.length <= legacyLimit || names.has(skills));
 }
 function snapshot(root: string) {
   folder(root, false);
@@ -155,14 +194,22 @@ function snapshot(root: string) {
     .map((n) => "forge-telegram/" + n)
     .filter((n) => n === policy || journal.test(n))
     .sort();
-  check(extra.length <= 65);
+  check(extra.filter((n) => journal.test(n)).length <= 64);
+  const library = join(root, skills);
+  const dir = dirname(library);
+  if (lstatSync(dir, { throwIfNoEntry: false })) {
+    folder(dir);
+    // Only clean absence is optional. Never ignore an orphan journal or link.
+    if (lstatSync(library, { throwIfNoEntry: false })) extra.push(skills);
+    else checkSidecars(library);
+  }
   return [...required, ...extra].map((name): Entry => {
     const path = join(root, name);
     const sql = name.endsWith(".sqlite");
-    if (sql)
-      for (const suffix of ["-wal", "-shm", "-journal"])
-        check(!lstatSync(path + suffix, { throwIfNoEntry: false }));
-    return [name, load(path, sql ? maxDB : 65536, !sql)];
+    if (sql) checkSidecars(path);
+    const data = load(path, sql ? maxDB : 65536, !sql);
+    if (sql) checkSidecars(path);
+    return [name, data];
   });
 }
 function unlock(key: Buffer, archive: Buffer): Entry[] {
@@ -186,7 +233,7 @@ function unlock(key: Buffer, archive: Buffer): Entry[] {
   ]);
   try {
     const raw: unknown = JSON.parse(plain.toString());
-    check(Array.isArray(raw) && raw.length <= 68);
+    check(Array.isArray(raw) && raw.length <= legacyLimit + 1);
     const entries = raw.map((pair): Entry => {
       check(
         Array.isArray(pair) &&
@@ -205,6 +252,9 @@ function unlock(key: Buffer, archive: Buffer): Entry[] {
     plain.fill(0);
   }
 }
+function coverage(entries: Entry[]) {
+  return { skills: entries.some(([name]) => name === skills) };
+}
 export function pack(server: string, keyFile: string, output: string) {
   const root = resolve(server);
   check(
@@ -221,6 +271,7 @@ export function pack(server: string, keyFile: string, output: string) {
         entries.map(([name, data]) => [name, data.toString("base64")]),
       ),
     );
+    check(plain.length + magic.length + 12 + 16 <= maxArchive);
     const iv = randomBytes(12),
       cipher = createCipheriv("aes-256-gcm", key, iv);
     cipher.setAAD(magic);
@@ -243,7 +294,7 @@ export function pack(server: string, keyFile: string, output: string) {
     write(output, archive);
     const saved = load(output, maxArchive);
     check(archive.equals(saved));
-    unlock(key, saved);
+    return coverage(unlock(key, saved));
   } finally {
     key.fill(0);
   }
@@ -253,16 +304,12 @@ export function verify(file: string, keyFile: string, destination?: string) {
   const key = keyBytes(keyFile);
   try {
     const entries = unlock(key, load(file, maxArchive));
-    if (!destination) return;
+    if (destination === undefined) return coverage(entries);
     // Never extract over existing content, even an empty directory.
     folder(dirname(destination));
     mkdirSync(destination, { mode: 0o700 });
     try {
-      for (const dir of [
-        "forge-scheduler",
-        "forge-proactive",
-        "forge-telegram",
-      ])
+      for (const dir of new Set(entries.map(([name]) => dirname(name))))
         mkdirSync(join(destination, dir), { mode: 0o700 });
       for (const [name, data] of entries) {
         const out = join(destination, name);
@@ -273,6 +320,7 @@ export function verify(file: string, keyFile: string, destination?: string) {
       rmSync(destination, { recursive: true, force: true });
       throw e;
     }
+    return coverage(entries);
   } finally {
     key.fill(0);
   }

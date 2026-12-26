@@ -15,6 +15,22 @@ export default defineFacet((host) => {
         },
       };
     },
-    { admit: admitOwner, untraced: true },
+    {
+      admit: admitOwner,
+      untraced: true,
+      accepts: {
+        1: {
+          methods: {
+            check: {
+              result: ({ scheduler, proactive, telegram }) => ({
+                scheduler,
+                proactive,
+                telegram,
+              }),
+            },
+          },
+        },
+      },
+    },
   );
 });

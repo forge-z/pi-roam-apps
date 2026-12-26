@@ -1,8 +1,8 @@
 {
   "name": "forge-backups",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
-  "description": "Owner-only readiness check and offline encrypted recovery kit for Scheduler, Proactive and Telegram side files.",
+  "description": "Owner-only file checks and offline encrypted recovery for Scheduler, Proactive, Telegram and optional Pi Skills drafts.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "type": "module",

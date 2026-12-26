@@ -20,6 +20,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Goals](plugins/goals/) | Owner-approved continuation of an active Tasks checklist with turn, time and token thresholds. | 0.2.3 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/) | Private follow-ups and optional count-only alerts. | 0.2.3 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
 | [Pi Voice](plugins/voice/) | Main-agent calls, local mic checks and optional verified Live playback. | 0.3.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
+| [Pi CRM](plugins/crm/) | Private session pipeline, companies, contacts and manual follow-ups. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/crm/SKILL.md) |
 | [Pi Office](plugins/office/) | Shared Office pane for people and agents, with visual previews, manual control and validated copies. Linux x64. | 0.4.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/office/SKILL.md) |
 | [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.5 | Pi Roam 1.12.0 | [Installation skill](plugins/exa/SKILL.md) |
 

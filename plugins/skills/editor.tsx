@@ -112,7 +112,13 @@ function Checks({ draft, others }: { draft: Draft; others: Draft[] }) {
     </details>
   );
 }
-export function Editor({ send }: { send: (input: Command) => Promise<State> }) {
+export function Editor({
+  send,
+  sort,
+}: {
+  sort: "Name" | "Recent";
+  send: (input: Command) => Promise<State>;
+}) {
   const [state, set] = useState<State>(),
     [draft, edit] = useState<Draft>(),
     [query, filter] = useState(""),
@@ -162,6 +168,8 @@ export function Editor({ send }: { send: (input: Command) => Promise<State> }) {
       s.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   );
+  if (sort === "Name")
+    visible?.sort((a, b) => a.head.draft.name.localeCompare(b.head.draft.name));
   const ref = current
     ? { id: current.id, revision: current.head.revision }
     : {};

@@ -14,12 +14,16 @@ import { tasks } from "./plugin.ts";
 export const view = tasks.view("checklist");
 export const labels = tasks.messages({
   en: {
+    displayGroup: "Chat & project defaults",
+    prefProgress: "Tasks · progress card",
     name: "Tasks",
     view: "Checklist",
     read: "View task",
     write: "Update task",
   },
   "pt-BR": {
+    displayGroup: "Chat & project defaults",
+    prefProgress: "Tasks · progress card",
     name: "Tarefas",
     view: "Etapas",
     read: "Ver tarefa",

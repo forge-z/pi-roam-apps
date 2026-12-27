@@ -1,3 +1,4 @@
+import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
@@ -20,24 +21,37 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { voice } from "./plugin.ts";
+import { voice, prefMic } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 import { MicIcon, Microphone, pane } from "./microphone.tsx";
 const labels = voice.messages({
-  en: { title: "Voice", open: "Open Voice" },
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefMic: "Voice · microphone beside Send",
+    title: "Voice",
+    open: "Open Voice",
+  },
 });
 const show = {
   id: voice.id("open"),
   title: labels.message("open"),
   icon: MicIcon,
 };
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefMic,
+    labels.message("displayGroup"),
+    labels.message("prefMic"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(Translations, labels.translations);
   composerPart(self, {
     slot: "controls",
     part: voice.id("microphone"),
-    component: Microphone,
+    component: MicShortcut,
   });
   self.contribute(SessionParts, [
     sidePart({
@@ -58,6 +72,9 @@ export default defineFacet((_, self) => {
   ]);
   command(self, show);
 });
+function MicShortcut(props: Parameters<typeof Microphone>[0]) {
+  return useDisplay(prefMic) === "Show" ? <Microphone {...props} /> : null;
+}
 function Commands({ open }: SideCommandsProps<string | undefined>) {
   useCommand(show, () => open());
   return null;

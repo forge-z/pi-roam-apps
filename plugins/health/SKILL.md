@@ -3,9 +3,11 @@ name: install-pi-health
 description: Install and verify Pi Health without enabling observation or probing services.
 ---
 
-# Install Pi Health 0.2.0
+# Install Pi Health 0.2.1
 
 1. Review `plugins/health` at a trusted revision. Verify Pi Roam 1.12.0, matching development dependencies and Node 26.15. In this directory run `node --test *.test.mjs`, `tsc --noEmit -p .` and `pi-roam plugin check . --json`. Stop on failure. The tests use synthetic data, a disposable local server, one real 30-second interval and isolated React rendering. Report tests separately from live verification.
 2. Ask before installing, upgrading, reloading or restarting. Install only this plugin directory through native controls. Check loaded state and errors. No additional plugins, scheduled jobs, credentials or grants are needed.
 3. Verify **Health** on desktop and phone, directly or under **Tools** with other compatible shortcuts. Check **Open Health**. Leave both modes off. Never enable observation for the owner or test by contacting services. Explain the five top-level tools, 200-entry scan limit, 15-minute expiry and 30-transition in-memory history. This does not verify integration uptime.
 4. Only if the owner personally opts in in a synthetic owner-only session: **Start observing** is panel-only. **Start continuous monitoring** is separate and runs on the local server even after closing the browser (one per session, up to four sessions). Verify initial unknown signals, **Last checked** advancing after a check interval when reopened, and **Stop & clear** returning to off. No probes, AI or notifications. Check failures, loss of privacy and server restart clear continuous monitoring; it never resumes automatically. If disconnected, reconnect to verify the state. Have the owner stop before sharing, disabling or removing the plugin. No diagnostic database to remove.
+
+**0.2.1 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show the latest 5, 10 or 30 transitions. This is a display limit only. It never starts a watch, changes retention or merges sessions.

@@ -1,3 +1,4 @@
+import { display, useDisplay } from "./display.tsx";
 import {
   defineFacet,
   idOf,
@@ -18,10 +19,18 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { Board, labels, view, type Plan } from "./contract.ts";
-import { tasks } from "./plugin.ts";
+import { tasks, prefProgress } from "./plugin.ts";
 import { ongoing } from "./core.ts";
 import css from "./web.module.css";
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefProgress,
+    labels.message("displayGroup"),
+    labels.message("prefProgress"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(Translations, labels.translations);
   thingPage(self, Board, {
     title: labels.message("name"),
@@ -44,7 +53,7 @@ export default defineFacet((_, self) => {
 });
 const read = ["plan"] as const;
 function Progress({ where, insert, focus }: ComposerButtonProps) {
-  return where.session ? (
+  return useDisplay(prefProgress) === "Show" && where.session ? (
     <Chip
       key={where.session}
       session={where.session}

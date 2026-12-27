@@ -30,4 +30,6 @@ Limit: 500 records total and 512 KiB per board. Saves and imports check the boar
 
 See [installation and isolated checks](SKILL.md). The session shortcut and access checks adapt MIT-licensed work; see [LICENSE.jan](LICENSE.jan) and [LICENSE.roland](LICENSE.roland).
 
-Pi CRM 0.1.0 · [Português](README.pt-BR.md)
+Pi CRM 0.1.1 · [Português](README.pt-BR.md)
+
+**0.1.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Choose the initial tab. Each pipeline still belongs to one private session; no contacts move with the preference.

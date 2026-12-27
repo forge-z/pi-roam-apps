@@ -30,4 +30,6 @@ Limite de 500 registros e 512 KiB por quadro. Gravações e importações confer
 
 Veja o [guia de instalação e testes isolados](SKILL.md). O atalho e as verificações de acesso adaptam código sob licença MIT: [LICENSE.jan](LICENSE.jan) e [LICENSE.roland](LICENSE.roland).
 
-Pi CRM 0.1.0 · [English](README.md)
+Pi CRM 0.1.1 · [English](README.md)
+
+**0.1.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Escolha a aba inicial. Cada funil continua pertencendo a uma sessão privada. A preferência não transfere contatos.

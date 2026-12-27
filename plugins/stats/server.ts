@@ -1,3 +1,5 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { prefPeriod, prefDepth } from "./plugin.ts";
 import {
   defineFacet,
   until,
@@ -20,7 +22,8 @@ async function target(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
   if (!main) throw Error("No main conversation");
   return { thing, main };
 }
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefPeriod, prefDepth]);
   host.serve(
     Review,
     ({ session }, principal, _, self) => {
@@ -29,13 +32,10 @@ export default defineFacet((host) => {
       return {
         read: async ({ period, limit = limits[0] }, ctx) => {
           const { main, thing } = await target(session, ctx);
-          const report = await runtime.value.host.root(
-            async (root) => {
-              const gate = await root.get(Gate, { session });
-              return gate.read({ period, main, limit }, root);
-            },
-            ctx,
-          );
+          const report = await runtime.value.host.root(async (root) => {
+            const gate = await root.get(Gate, { session });
+            return gate.read({ period, main, limit }, root);
+          }, ctx);
           const check = await target(session, ctx);
           if (check.main !== main || check.thing !== thing)
             throw Error("Session changed");

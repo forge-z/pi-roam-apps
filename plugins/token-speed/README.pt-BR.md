@@ -4,6 +4,8 @@ Exibe a média de tokens de saída por segundo ao lado do custo no Pi Roam. O va
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 
-Apenas interface web. Sem rede, armazenamento ou novas chamadas ao modelo. Usa o ponto de extensão ComposerFooterView e lê a propriedade model das métricas nativas. Se essa propriedade deixar de existir, mantém o rodapé original. Não combine com outra substituição desse componente.
+Exibição só na web. O servidor registra a preferência pessoal. Nenhuma medição é armazenada e não há chamadas adicionais ao modelo. Usa o ponto de extensão ComposerFooterView e lê a propriedade model das métricas nativas. Se essa propriedade deixar de existir, mantém o rodapé original. Não combine com outra substituição desse componente.
 
 **0.1.2** · A interface usa os tipos de módulos CSS fornecidos pelo Pi Roam. A contagem de tokens não mudou.
+
+**0.1.3 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte os tokens por segundo ao lado do custo. Ocultar o indicador mantém o rodapé nativo. A preferência não guarda dados das requisições.

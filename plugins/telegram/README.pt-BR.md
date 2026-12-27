@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.25.2
+# Pi Telegram 0.26.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.8.2 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.8.3 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -26,6 +26,26 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 - O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
 - Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovação de permissões do agente. O dono pode ativar propostas de Crons com IA pelos botões próprios. Processa uma mensagem por vez por bot e espera até 60 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
+
+## Padrões opcionais para bots privados atuais e futuros · 0.26.0
+
+**Não há migração automática.** A lista antiga continua funcionando. Para ativar, o dono pode editar `bots.json` localmente quando não houver tarefas em andamento. Guarde uma cópia protegida e preserve o usuário do serviço e o modo 0600. Coloque a **lista atual inteira** em `bots`, no formato `{"bots": [...], "defaults": [...]}`. Em `defaults`, adicione uma entrada como esta. Substitua os identificadores pelos valores exatos de um vínculo de confiança, entre aspas:
+
+```json
+{
+  "person": "PI_PERSON_UUID",
+  "user": "TELEGRAM_USER_ID",
+  "menu": "complete",
+  "progress": false,
+  "usage": false,
+  "receipts": false,
+  "quiet": {"start": 22, "end": 7, "zone": "America/Sao_Paulo"}
+}
+```
+
+- Escolha apenas as preferências desejadas entre as cinco acima. `"usage":false` dispensa a consulta ao Usage e oculta as cotas no Status. Não muda a interface web nem autentica fontes. **A pessoa no Pi e a conta do Telegram** precisam coincidir, em qualquer sessão ou projeto. O `configure.sh` preserva os dois formatos. Novos bots herdam os valores sem gravá-los no vínculo.
+- Cada campo do bot prevalece, inclusive `false`. Exemplo: `"menu":"essential", "receipts":true, "quiet":false` em um bot mostra só `/menu`, permite a reação de recebimento e dispensa o horário herdado, sem mudar a regra de progresso. Um horário local substitui o intervalo inteiro. O comando `/quiet` continua valendo. Remova o campo do bot para voltar a herdar ou a entrada de `defaults` para deixar de compartilhar. Sem as duas opções, o menu é essencial, o progresso e as reações de recebimento ficam ativos e não há horário de silêncio.
+- `defaults` não aceita credenciais, sessão, tópico, anexos, memória, retornos de subagentes, atualizações públicas ou permissões. As regras e autorizações continuam separadas. Valores inválidos, campos desconhecidos no formato de objeto ou entradas repetidas para o mesmo par pausam todos os bots. Limites: 32 contas, 32 bots e 64 KiB no total. Salve de forma atômica. Use o Pi Backups 0.3.0 ou mais recente com esse formato. Antes de voltar a uma versão antiga, revise as preferências e retome a lista sem `quiet:false`.
 
 ## Digitando e reações
 

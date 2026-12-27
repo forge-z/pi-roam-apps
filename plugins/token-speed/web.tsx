@@ -1,4 +1,6 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { display, useDisplay } from "./display.tsx";
+import { prefSpeed, tokenSpeedPlugin } from "./plugin.ts";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   Components,
   componentOf,
@@ -39,6 +41,7 @@ function Footer(props: ComposerFooterViewProps) {
     ? figures.props.model
     : undefined;
   if (
+    useDisplay(prefSpeed) !== "Show" ||
     typeof model?.items !== "function" ||
     typeof model.subscribe !== "function"
   )
@@ -55,7 +58,21 @@ function Footer(props: ComposerFooterViewProps) {
     />
   );
 }
+const appearance = tokenSpeedPlugin.messages({
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefSpeed: "Token Speed · composer",
+  },
+});
 export default defineFacet((_host, self) => {
+  self.contribute(Translations, appearance.translations);
+  display(
+    self,
+    prefSpeed,
+    appearance.message("displayGroup"),
+    appearance.message("prefSpeed"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(Components, [
     componentOf(ComposerFooterView, Footer, { replaces: true }),
   ]);

@@ -13,3 +13,7 @@ Na versão 0.1.1, o painel opcional Pi Proactive pode consultar a tarefa local c
 A versão 0.1.2 permite ao Pi Goals ler a lista local da sessão, sem a nota, com a permissão de leitura do dono. Essa integração não inicia trabalho por conta própria.
 
 **0.1.4** · Se vários painéis locais tornarem a origem ambígua, o Proactive considera o Tasks indisponível sem apagar uma dispensa anterior.
+
+**0.1.5** · O Tasks funciona em chats novos e existentes de um projeto. Assim como o agente, o Proactive e o Goals agora consultam apenas o painel da sessão. Um painel no Global ou no projeto não define um plano padrão nem impede o uso do plano local.
+
+**0.1.5 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte o cartão de progresso. A lista local, as ferramentas do agente e o trabalho aprovado não mudam.

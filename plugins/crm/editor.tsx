@@ -46,14 +46,17 @@ function download(entries: Entry[]) {
 }
 export function Editor({
   send,
+  first,
 }: {
+  first: Tab;
   send: (input: Command) => Promise<Result>;
 }) {
   const [board, setBoard] = useState<Board>(),
     [message, say] = useState("Loading…"),
     [busy, wait] = useState(false),
-    [tab, go] = useState<Tab>("Pipeline"),
+    [picked, go] = useState<Tab>(),
     [search, find] = useState("");
+  const tab = picked ?? first;
   const [edit, select] = useState<{ draft: Draft; old?: Entry }>();
   const locked = useRef(false),
     rpc = useRef(send),

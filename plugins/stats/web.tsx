@@ -1,3 +1,4 @@
+import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
@@ -25,19 +26,47 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { stats } from "./plugin.ts";
+import { stats, prefPeriod, prefDepth } from "./plugin.ts";
 import { Dashboard } from "./dashboard.tsx";
 import { Review } from "./contract.ts";
 const pane = plugin("forge.stats").sidePart<string | undefined>("pane");
 const labels = stats.messages({
-  en: { title: "Stats", open: "Open Stats" },
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefPeriod: "Stats · starting period",
+    prefDepth: "Stats · entry limit",
+    title: "Stats",
+    open: "Open Stats",
+  },
 });
 const show = {
   id: stats.id("open"),
   title: labels.message("open"),
   icon: MonitoringIcon,
 };
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefPeriod,
+    labels.message("displayGroup"),
+    labels.message("prefPeriod"),
+    {
+      day: "24 hours",
+      hour: "Last hour",
+      week: "7 days",
+      "30d": "30 days",
+      "90d": "90 days",
+      sample: "All sampled",
+    },
+  );
+  display(
+    self,
+    prefDepth,
+    labels.message("displayGroup"),
+    labels.message("prefDepth"),
+    { "250": "250", "2500": "2500", "10000": "10000" },
+  );
   self.contribute(Translations, labels.translations);
   self.contribute(SessionParts, [
     sidePart({
@@ -93,10 +122,14 @@ function View({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Review, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
+  const period = useDisplay(prefPeriod),
+    depth = useDisplay(prefDepth);
   if (!api) return <p>Open Stats in an owner-only session.</p>;
   return (
     <Dashboard
       key={session}
+      initial={period}
+      depth={depth}
       read={async (period, limit, signal) => {
         const result = await act.overlap((ctx) =>
           api.read({ period, limit }, withAbortSignal(signal, ctx)),

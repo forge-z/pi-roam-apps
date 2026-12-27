@@ -130,7 +130,8 @@ function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
         {d.earliest !== undefined && d.latest !== undefined && (
           <small>
             Counted activity: {new Date(d.earliest).toLocaleString()}
-            {d.latest !== d.earliest && ` – ${new Date(d.latest).toLocaleString()}`}
+            {d.latest !== d.earliest &&
+              ` – ${new Date(d.latest).toLocaleString()}`}
           </small>
         )}
       </section>
@@ -214,14 +215,24 @@ function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
 type Status = "idle" | "busy" | "cancelled" | "failed";
 export function Dashboard({
   read,
+  initial,
+  depth,
 }: {
-  read: (period: Period, limit: Limit, signal: AbortSignal) => Promise<Snapshot>;
+  initial: Period;
+  depth: `${Limit}`;
+  read: (
+    period: Period,
+    limit: Limit,
+    signal: AbortSignal,
+  ) => Promise<Snapshot>;
 }) {
-  const [period, setPeriod] = useState<Period>("day"),
-    [limit, setLimit] = useState<Limit>(limits[0]),
+  const [selected, setPeriod] = useState<Period>(),
+    [size, setLimit] = useState<Limit>(),
     [data, setData] = useState<Snapshot>(),
     [status, setStatus] = useState<Status>("idle");
   const pending = useRef<AbortController | undefined>(undefined);
+  const period = selected ?? initial,
+    limit = size ?? (Number(depth) as Limit);
   const busy = status === "busy";
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -276,7 +287,11 @@ export function Dashboard({
       </div>
       <div>
         <p>Entry limit · newest first</p>
-        <div className={s.periods} role="group" aria-label="Read by entry limit">
+        <div
+          className={s.periods}
+          role="group"
+          aria-label="Read by entry limit"
+        >
           {limits.map((depth) => (
             <button
               key={depth}

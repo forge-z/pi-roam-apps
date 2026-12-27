@@ -19,7 +19,7 @@ export function offerTasks() {
     const found = await ctx.get(ThingsList, {
       workspace: session,
       kind: Board.name,
-      from: "",
+      from: "here",
     });
     const w = await found.list.watch(ctx);
     const rows = w.value.rows;

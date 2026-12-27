@@ -66,9 +66,9 @@ test("Status folds in a single private offer only; no quotas on missing, changed
       return 1;
     },
   };
-  const run = async (privateMain) => {
+  const run = async (privateMain, usage) => {
     await panel(
-      { token: "fixture" },
+      { token: "fixture", usage },
       { main: async () => "1", privateMain },
       api,
       {},
@@ -87,6 +87,7 @@ test("Status folds in a single private offer only; no quotas on missing, changed
       }),
       /Usage/,
     );
+    assert.doesNotMatch(await run(ok, false), /Usage/);
     assert.equal(calls, 0);
     assert.match(await run(ok), /ChatGPT/);
     let n = 0;

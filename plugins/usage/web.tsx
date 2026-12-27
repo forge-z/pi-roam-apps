@@ -1,15 +1,25 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { display, useDisplay } from "./display.tsx";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   useHeld,
   useAction,
   createPortal,
 } from "@earendil-works/pi-roam/v1/web";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState, useRef } from "react";
-import { usage } from "./plugin.ts";
+import { usage, prefQuotas } from "./plugin.ts";
 import { Quotas } from "./contract.ts";
 import type { Group } from "./source.ts";
 const none = [] as const;
+function VisibleMonitor() {
+  // Wait for the stored choice before mounting the reader, including on reload.
+  const preference = useHeld(MyPreferences, { key: prefQuotas.name }, [
+    "current",
+  ]);
+  const visible = useDisplay(prefQuotas) === "Show";
+  return preference.kind === "ready" && visible ? <Monitor /> : null;
+}
 function Details() {
   const hold = useHeld(Quotas, {}, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -140,8 +150,22 @@ export function Monitor() {
   }, []);
   return popup ? createPortal(<Details />, popup) : null;
 }
-export default defineFacet((_, self) => {
+const appearance = usage.messages({
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefQuotas: "Usage · web cost details",
+  },
+});
+export default defineFacet((_host, self) => {
+  self.contribute(Translations, appearance.translations);
+  display(
+    self,
+    prefQuotas,
+    appearance.message("displayGroup"),
+    appearance.message("prefQuotas"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(SessionParts, [
-    { slot: "header", part: usage.id("monitor"), component: Monitor },
+    { slot: "header", part: usage.id("monitor"), component: VisibleMonitor },
   ]);
 });

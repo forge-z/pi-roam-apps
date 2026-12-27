@@ -10,7 +10,7 @@ import {
   type PersonId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, admitOwner } from "@earendil-works/pi-roam/v1/server";
-import { requirePrivate } from "./private.ts";
+import { privatePath } from "./private.ts";
 import { proactive } from "./plugin.ts";
 import { Review, type State } from "./contract.ts";
 import {
@@ -84,13 +84,23 @@ async function objective(
 }
 export default defineFacet((host) => {
   let db: ReturnType<typeof store> | undefined;
-  function current(session: SessionId, person: PersonId) {
+  function current(
+    session: SessionId,
+    person: PersonId,
+    path: Awaited<ReturnType<typeof privatePath>>,
+  ) {
     if (!db) throw Error("Unavailable");
-    return resolve(db, session, person, target(session, person), Date.now());
+    return resolve(
+      db,
+      session,
+      person,
+      () => target(session, person),
+      Date.now(),
+      path,
+    );
   }
   async function sample(session: SessionId, person: PersonId, ctx: Context) {
-    await requirePrivate(session, ctx);
-    const first = current(session, person),
+    const first = current(session, person, await privatePath(session, ctx)),
       before = first.d;
     if (!before || before.paused || first.suspended) return;
     const task = before.tasks ? await tasks(session, ctx) : undefined;
@@ -100,8 +110,7 @@ export default defineFacet((host) => {
       if (source?.target === before.pin)
         returns = await source.returns?.().catch(() => undefined);
     }
-    await requirePrivate(session, ctx);
-    const latest = current(session, person),
+    const latest = current(session, person, await privatePath(session, ctx)),
       d = latest.d;
     if (
       !latest.suspended &&
@@ -113,7 +122,7 @@ export default defineFacet((host) => {
       observe(d, task, Date.now());
       observeReturns(d, returns, Date.now());
       if (d.revision !== before.revision) db?.put(session, person, d);
-      return { task, revision: d.revision };
+      return { task, revision: d.revision, pinned: !!d.pin };
     }
     return undefined;
   }
@@ -123,24 +132,25 @@ export default defineFacet((host) => {
       change: async (input, ctx) => {
         if (principal.kind !== "person" || !db) throw Error("Unavailable");
         const person = principal.person;
-        const configuring =
-          input.action === "universal" || input.action === "override";
+        const configuring = ["universal", "override", "place", "chat"].includes(
+          input.action,
+        );
         // Check the rendered version before sampling. A fresh observation can
         // itself change the session revision, even when settings did not change.
         let result = "";
         if (configuring) {
-          await requirePrivate(session, ctx);
           result = configure(
             db,
             session,
             person,
-            current(session, person),
+            current(session, person, await privatePath(session, ctx)),
             input,
             Date.now(),
           );
         }
         const observed = await sample(session, person, ctx);
-        const live = current(session, person),
+        const path = await privatePath(session, ctx);
+        const live = current(session, person, path),
           d = live.d;
         const t =
           observed?.revision === d?.revision ? observed?.task : undefined;
@@ -159,8 +169,11 @@ export default defineFacet((host) => {
           if (fresh.suspended) state.suspended = true;
           if (state.goals && !state.paused) {
             const result = await objective(session, ctx);
-            await requirePrivate(session, ctx);
-            const latest = current(session, person);
+            const latest = current(
+              session,
+              person,
+              await privatePath(session, ctx),
+            );
             if (
               latest.suspended ||
               latest.d?.revision !== state.revision ||
@@ -187,13 +200,14 @@ export default defineFacet((host) => {
           if (input.action !== "enable") return view(undefined, undefined, now);
           const row = empty();
           db.put(session, person, row);
-          return view(row, undefined, now);
+          return panel("", current(session, person, path));
         }
         if (
-          (live.settings || live.suspended) &&
-          /^(tasks|returns|goals)(On|Off)$/.test(input.action)
+          /^(tasks|goals)(On|Off)$/.test(input.action) ||
+          ((live.scope || live.suspended) &&
+            /^(returns)(On|Off)$/.test(input.action))
         )
-          return panel("Use the per-bot setting in Universal settings.");
+          return panel("Use Source defaults.");
         const link =
           input.action === "alertsOn" || input.action === "returnsOn"
             ? target(session, person)
@@ -213,7 +227,7 @@ export default defineFacet((host) => {
             : link?.target,
         );
         if (!message) db.put(session, person, d);
-        return panel(message, current(session, person));
+        return panel(message, current(session, person, path));
       },
     }),
     { admit: admitOwner, untraced: true },
@@ -244,8 +258,12 @@ export default defineFacet((host) => {
               await runtime.value.host.root(
                 async (root) => {
                   const observed = await sample(session, person, root);
-                  if (db !== local) return;
-                  const checked = current(session, person),
+                  if (db !== local || !observed?.pinned) return;
+                  const checked = current(
+                      session,
+                      person,
+                      await privatePath(session, root),
+                    ),
                     d = checked.d;
                   if (
                     checked.suspended ||
@@ -265,9 +283,15 @@ export default defineFacet((host) => {
                       target(session, person)?.target !== offer.target
                     )
                       return 0;
-                    const latest = current(session, person),
+                    const latest = current(
+                        session,
+                        person,
+                        await privatePath(session, root),
+                      ),
                       fresh = latest.d;
                     if (
+                      db !== local ||
+                      ctx.abortSignal?.aborted ||
                       latest.suspended ||
                       !fresh ||
                       observedAgain?.revision !== fresh.revision

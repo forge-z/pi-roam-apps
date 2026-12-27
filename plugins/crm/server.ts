@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
   contribute,
   defineFacet,
@@ -15,7 +16,7 @@ import {
   Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { crm } from "./plugin.ts";
+import { crm, prefFirst } from "./plugin.ts";
 import { board, command, result, Review } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 import { change } from "./core.ts";
@@ -41,7 +42,8 @@ const Boards = crm.table("boards", {
   },
   key: ["session", "person"],
 });
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefFirst]);
   host.serve(
     Store,
     (_, self) => {

@@ -13,3 +13,7 @@ Version 0.1.1 lets the optional Pi Proactive panel read one session-local task t
 Version 0.1.2 adds a separate trusted local read adapter for Pi Goals. It returns the current session checklist without the note under the owner’s read grant. It never starts work by itself.
 
 **0.1.4** · When several local boards make the source ambiguous, Proactive treats Tasks as unavailable rather than clearing a previous dismissal.
+
+**0.1.5** · Tasks is available in existing and new project chats. Proactive and Goals now read only the session’s board, like the agent. A board in Global or the project neither supplies a default plan nor blocks a local one.
+
+**0.1.5 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Show or hide the progress card. This leaves the local checklist, agent tools and approved work untouched.

@@ -6,26 +6,35 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
-| [Pi Ask](plugins/ask/) | One-time clarification buttons in the private main chat and optional Pi Telegram. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |
-| [Pi Backups](plugins/backups/) | Owner-only file checks and offline encrypted copies for Scheduler, Proactive, Telegram and optional Pi Skills drafts. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/backups/SKILL.md) |
+| [Pi Ask](plugins/ask/) | One-time clarification buttons in the private main chat and optional Pi Telegram. | 0.1.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |
+| [Pi Backups](plugins/backups/) | Owner-only file checks and offline encrypted copies for Scheduler, Proactive, Telegram and optional Pi Skills drafts. | 0.3.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/backups/SKILL.md) |
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
-| [Pi Stats](plugins/stats/) | Private main conversation stats: tokens, model costs, latency and errors, with 30/90-day filters and a 10,000-entry cap. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/stats/SKILL.md) |
+| [Pi Stats](plugins/stats/) | Private main conversation stats: tokens, model costs, latency and errors, with 30/90-day filters and a 10,000-entry cap. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/stats/SKILL.md) |
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.3 | Pi Roam 1.12.0 | [Installation skill](plugins/logins/SKILL.md) |
-| [Pi Health](plugins/health/) | Owner-only tool error tracking in a private session, with optional continuous local checks. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/health/SKILL.md) |
-| [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.2 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
-| [Pi Memory](plugins/memory/) | Private decision records, notes, optional guided Dream reviews, conversational checkpoints, project recall, local BM25 search and revision history. | 1.7.1 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/) | Private Telegram chat with optional verified subagent follow-ups; no web mirroring. | 0.25.2 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
-| [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.3 | Pi Roam 1.12.0 | [Installation skill](plugins/usage/SKILL.md) |
-| [Pi Scheduler](plugins/scheduler/) | Telegram reminders, approved AI schedules and optional delivery checks. Bot Inbox adapter is offline only. | 0.8.2 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/scheduler/SKILL.md) |
-| [Pi Tasks](plugins/tasks/) | A live session checklist with a saved checkpoint for the next step. | 0.1.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
+| [Pi Health](plugins/health/) | Owner-only tool error tracking in a private session, with optional continuous local checks. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/health/SKILL.md) |
+| [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.3 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
+| [Pi Memory](plugins/memory/) | Independent notebooks, explicit project links, local search, decisions and optional Dream reviews. | 1.7.2 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
+| [Pi Telegram](plugins/telegram/) | Private Telegram chat with optional account defaults, bot exceptions and verified subagent follow-ups. | 0.26.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
+| [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.4 | Pi Roam 1.12.0 | [Installation skill](plugins/usage/SKILL.md) |
+| [Pi Scheduler](plugins/scheduler/) | Telegram reminders, approved AI schedules and optional delivery checks. Bot Inbox adapter is offline only. | 0.8.3 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/scheduler/SKILL.md) |
+| [Pi Tasks](plugins/tasks/) | Local chat checklist, next step and optional progress card. | 0.1.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Fallback](plugins/fallback/) | Opt-in automatic routing for explicit usage limits in private chat, plus manual answer recovery. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
-| [Pi Goals](plugins/goals/) | Bounded checklist runs. Private evidence reviews and deadlines survive restarts; approval does not. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
-| [Pi Proactive](plugins/proactive/) | Private follow-ups, universal source defaults, per-bot overrides and optional count-only alerts. | 0.6.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
-| [Pi Voice](plugins/voice/) | Microphone beside Send, main-agent calls, local mic checks and optional verified Live playback. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
-| [Pi CRM](plugins/crm/) | Private session pipeline, companies, contacts and manual follow-ups. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/crm/SKILL.md) |
-| [Pi Office](plugins/office/) | Shared Office pane for people and agents, with visual previews, manual control and validated copies. Linux x64. | 0.4.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/office/SKILL.md) |
-| [Pi Skills](plugins/skills/) | Private skill drafts, trigger checks, revision history and text export for review. No installation of drafts. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/skills/SKILL.md) |
+| [Pi Goals](plugins/goals/) | Bounded checklist runs. Private evidence reviews and deadlines survive restarts; approval does not. | 0.4.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
+| [Pi Proactive](plugins/proactive/) | Tasks and Goals defaults by project and chat, optional Telegram bot exceptions and private follow-ups. | 0.7.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
+| [Pi Voice](plugins/voice/) | Microphone beside Send, main-agent calls, local mic checks and optional verified Live playback. | 0.4.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
+| [Pi CRM](plugins/crm/) | Private session pipeline, companies, contacts and manual follow-ups. | 0.1.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/crm/SKILL.md) |
+| [Pi Office](plugins/office/) | Shared Office pane for people and agents, with visual previews, manual control and validated copies. Linux x64. | 0.4.6 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/office/SKILL.md) |
+| [Pi Skills](plugins/skills/) | Private skill drafts, trigger checks, revision history and text export for review. No installation of drafts. | 0.1.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/skills/SKILL.md) |
 | [Pi Exa](plugins/exa/) | Search, Extract, Agent, Websets and signed monitor feeds. | 0.3.6 | Pi Roam 1.12.0 | [Installation skill](plugins/exa/SKILL.md) |
+
+## One setting, individual exceptions
+
+Install once. Current and future chats in projects or directly under Global use the same plugin. Open a session for session tools. Telegram is not required for the web UI. A default is never an access grant.
+
+- **Your preferences → Preferences → Chat & project defaults**: expand an option. Set **All chats** or choose a project, workspace or chat on the current page’s path. The nearest choice wins. **Inherit** removes one exception. Example: hide the Voice microphone for a project but show it in one chat. The other chats, including new ones, follow the project. This also covers Token Speed, Usage in cost details, the Tasks card, CRM tab, Skills order, Health history length, Stats period and scan limit, and the three Goals form suggestions. Pi stores only personal choices and workspace IDs (up to 256 exceptions per option). These follow the page path, not tool permissions. The last save wins for an option; avoid editing it in two tabs.
+- **Global → Settings → Agent tools**: Ask, Browser, Office and Scheduler use Pi's native switches. Use **Override here** or **Disable here** in a project or chat. A native override copies the switch set, not a live merge. Remove the local override to inherit later changes. Switching off a tool does not cancel work or hide the owner's panel.
+- **Tools → Proactive → Source defaults**: Tasks and Goals follow Global, then workspace/project and chat in enabled private sessions. Verified Telegram accounts and bot exceptions add two levels; delegated returns are Telegram only. **Telegram** itself has optional account defaults and per-bot fields for menu, progress, receipts, quiet hours and Usage. Pairings, alerts, schedules and permissions are separate.
+- **Memory**: separate notebooks; project recall requires an explicit link. **Exa**: optional private search default; a local panel takes priority. **Logins**: one owner vault, separate site and form approvals. **Backups**: instance-wide readiness and offline copies, not per-chat jobs. **Fallback**: available in private chats, but the provider pair and consent to forward context stay local. No chat content, active work, watches or access rights are copied by a display choice.
 
 ## Get started
 

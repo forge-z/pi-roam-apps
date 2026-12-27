@@ -85,8 +85,9 @@ test("Open Voice is a non-submit control beside Send, targeting the existing pan
   const web = readFileSync(new URL("web.tsx", file), "utf8");
   assert.match(
     web,
-    /composerPart\(self, \{\s+slot: "controls",[^}]+component: Microphone,/,
+    /composerPart\(self, \{\s+slot: "controls",[^}]+component: MicShortcut,/,
   );
+  assert.match(web, /useDisplay\(prefMic\) === "Show"/);
   assert.match(web, /sidePart\(\{\s+token: pane,/);
   const html = render();
   assert.match(html, /<button\b/);

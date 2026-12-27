@@ -2,7 +2,7 @@ import { DecisionLookup } from "./decisions.ts";
 import { inherited } from "./bot-context.ts";
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
-import { projectContext } from "./project.ts";
+import { projectContext, projectHome } from "./project.ts";
 import { episode, journal, procedure } from "./journal.ts";
 import {
   AI,
@@ -104,7 +104,8 @@ export function capture(
             );
           if (latest !== record && !decision) return;
           if (
-            decision &&
+            (decision ||
+              /^pi memory: (project|promote) /i.test(input.trim())) &&
             (peer ||
               last.timestamp !== msg.timestamp ||
               last.content.length !== 2 ||
@@ -235,12 +236,17 @@ export function capture(
               );
             }
           }
+          const home = peer
+            ? undefined
+            : await projectHome(things, ownerBook, data, input, ctx);
+          if (ref.data.value !== data) return;
           const project = projectContext(
             things,
             ownerBook,
             data,
             person,
             input,
+            home,
           );
           if (/^pi memory: (project|promote) /i.test(input.trim())) {
             await project.command(ctx);

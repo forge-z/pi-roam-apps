@@ -116,7 +116,7 @@ export async function panel(
       () => false,
     );
     text += ` · Status\n\n${connected ? "Connected" : "Session unavailable"}\nLast delivery: ${state.delivery ?? "—"}\nSound: ${muted || quiet(c, now) ? "Off" : "On"}\nMedia: ${c.media ? "On" : "Off"}\nZIP: ${c.zip ? "On" : "Off"}\nSubagent follow-ups: ${c.followups ? "On" : "Off"}\nPublic updates: ${c.commentary && c.progress !== false ? "On" : "Off"}${c.commentary && state.updates ? " · last batch confirmed: " + state.updates.confirmed + "/" + state.updates.reserved : ""}\nExtended rounds: ${c.followupRounds ? "On" : "Off"}\nReturn watch: ${state.watching ? "Pending" : "None"}\nLast return issue: ${state.issue?.kind ?? "—"}\nScheduler: ${available() ? "On" : "Off"}`;
-    if (connected) text += await usageStatus(pi);
+    if (connected && c.usage !== false) text += await usageStatus(pi);
     row(["Refresh", "status"]);
     row([back, "menu"]);
   } else if (page === "help") {

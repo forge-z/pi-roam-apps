@@ -1,6 +1,6 @@
 # Pi Skills
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.1.0 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.1.1 · Pi Roam 1.12.0
 
 Open **Skills** in an owner-only session (under **Tools** when grouped), or use **Open Skills**. This is the owner's private **draft library** across private sessions on this Pi, not a list of installed skills. For installed skills use Pi's native Skills settings or `@` in the composer. The public 1.12.0 prompt contract exposes switches, not the native discovery list. This plugin does not scan folders or chats, change instructions, install skills, call models, expose agent tools or sync externally.
 
@@ -10,3 +10,5 @@ Open **Skills** in an owner-only session (under **Tools** when grouped), or use 
 4. Review the displayed saved revision before downloading `skill-review.txt`. The plain text contains quoted metadata, `disable-model-invocation: true` and steps, not triggers or history. Treat it as untrusted; never run or install without independent review. No server export path.
 
 Local plaintext SQLite in the plugin's private directory. Keep secrets and personal data out. Access is checked on every server request; close the pane before sharing, since already displayed copies cannot be recalled. **Remove draft** deletes all its versions, not downloads or backups. Session deletion does not clear this library. UI and access checks adapted from Pi Browser (MIT notices included).
+
+**0.1.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. List drafts by most recent change or name. This does not copy, install or execute drafts.

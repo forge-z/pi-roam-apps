@@ -1,5 +1,9 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
 import {
+  Locate,
+  NOT_ASKED,
+  Pi,
+  Workspace,
   type Ctx,
   forbidden,
   NO_THING,
@@ -13,6 +17,9 @@ import {
   SessionAccess,
   Things,
 } from "@earendil-works/pi-roam/v1/server";
+
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
@@ -77,4 +84,53 @@ export async function requirePrivate(
   }
   ctx.abortSignal?.throwIfAborted();
   return answer;
+}
+
+// Read as the person, never accepting a workspace id or a claimed parent from
+// the page. Recheck the live path after opening its info refs and checking both
+// Share lists. A move, an inert ancestor or a non-session fails closed.
+export async function privatePath(
+  session: SessionId,
+  ctx: Ctx<PiRoamPrincipal>,
+) {
+  if (ctx.principal?.kind !== "person") throw forbidden("Owner required.");
+  const location = await ctx.get(Locate, { workspace: session, ...NOT_ASKED });
+  const found = await until(location.located, (v) => v !== undefined, ctx);
+  const denied = () => forbidden("Private session path unavailable.");
+  if (
+    found?.kind !== "ready" ||
+    found.placement !== "workspace" ||
+    found.row.kind !== SessionWorkspace.name ||
+    found.row.workspace !== session ||
+    found.path[0]?.kind !== Pi.name ||
+    found.path.some((p) => !p.present)
+  )
+    throw denied();
+  const refs = await Promise.all(
+    found.path.map(({ workspace }) => ctx.get(Workspace, { workspace })),
+  );
+  await requirePrivate(session, ctx);
+  const path = found.path.map(({ workspace, kind }, i) => {
+    const info = refs[i]!.info.value;
+    if (
+      !info?.present ||
+      info.workspace !== workspace ||
+      info.kind !== kind ||
+      info.parent !== (found.path[i - 1]?.workspace ?? null)
+    )
+      throw denied();
+    return {
+      workspace,
+      kind,
+      inherit: info.showsThings,
+      private: info.private,
+      label:
+        i === 0
+          ? "Global"
+          : workspace === session
+            ? "This chat"
+            : `${kind === Project.name ? "Project" : "Workspace"} · ${info.name}`,
+    };
+  });
+  return path;
 }

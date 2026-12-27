@@ -11,4 +11,6 @@ For 0.1.1 verify the optional Proactive read adapter with synthetic tasks. Do no
 
 For 0.1.2 also test the read-only Goals integration in the repository checkout. Do not install Goals or start any autonomous work without separate owner approval.
 
-0.1.4 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. When several local boards make the source ambiguous, Proactive treats Tasks as unavailable rather than clearing a previous dismissal.
+0.1.5 verification: also run the TypeScript check here and `node --test tests/scope-workspaces.test.mjs` from the repository root. In existing and new project chats, Proactive and Goals should ignore inherited boards and read only the session’s own board. Multiple local boards still make Tasks unavailable to Proactive.
+
+**0.1.5 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show or hide the progress card. This leaves the local checklist, agent tools and approved work untouched.

@@ -1,3 +1,4 @@
+import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
@@ -21,19 +22,32 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { skills } from "./plugin.ts";
+import { skills, prefSort } from "./plugin.ts";
 import { Library, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.skills").sidePart<string | undefined>("pane");
 const labels = skills.messages({
-  en: { title: "Skills", open: "Open Skills" },
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefSort: "Skills · draft order",
+    title: "Skills",
+    open: "Open Skills",
+  },
 });
 const show = {
   id: skills.id("open"),
   title: labels.message("open"),
   icon: MenuBookIcon,
 };
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefSort,
+    labels.message("displayGroup"),
+    labels.message("prefSort"),
+    { Recent: "Recent", Name: "Name" },
+  );
   self.contribute(Translations, labels.translations);
   self.contribute(SessionParts, [
     sidePart({
@@ -89,10 +103,12 @@ function View({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Library, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
+  const sort = useDisplay(prefSort);
   if (!api) return <p>Open Skills in an owner-only session.</p>;
   return (
     <Editor
       key={session}
+      sort={sort}
       send={async (input: Command) => {
         const result = await act.overlap((ctx) => api.change(input, ctx));
         if (result.kind !== "done") throw Error("Unavailable");

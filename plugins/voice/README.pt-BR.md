@@ -1,6 +1,6 @@
 # Pi Voice
 
-0.4.0 · Beta web
+0.4.1 · Beta web
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 
@@ -43,3 +43,5 @@ Somente os adaptadores listados são compatíveis. O agente principal redige a r
 **0.3.2** · Ao reabrir ou alterar uma conexão, o Pi tenta novamente limpar chaves do provedor. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.
 
 **0.3.4** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+
+**0.4.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte o microfone ao lado de Send. Tools → Voice continua disponível. A escolha não inicia nem interrompe a gravação, não escolhe provedor e não concede acesso.

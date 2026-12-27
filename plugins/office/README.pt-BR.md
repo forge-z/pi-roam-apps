@@ -1,8 +1,16 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.5 · Pi Roam 1.12.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.6 · Pi Roam 1.12.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
+
+## Ferramentas do agente · 0.4.6
+
+Em **Global → Settings → Agent tools → Office**, defina o padrão. Para abrir uma exceção, acesse **Settings** no projeto ou na sessão (chat) e escolha **⋯ → Override here** na linha de **Office**. A cópia começa com as opções herdadas. A partir do próximo pedido, vale o conjunto mais próximo, sem sincronizar mudanças posteriores do nível acima. Exclua só a cópia local para voltar a herdar.
+
+**Preview documents and create or edit copies** (`document`) controla a ferramenta de documentos do agente, não o painel do dono nem outras ferramentas de arquivos. Continuam valendo as exigências de sessão privada, acesso à máquina e controle do painel.
+
+**Agents pick their own tools** controla as ferramentas de configuração separadamente. O agente precisa de Admin para alterar as opções.
 
 ## Escopo
 

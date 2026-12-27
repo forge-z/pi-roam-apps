@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
   type Ctx,
   type NativeWatchable,
@@ -13,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { action, Continuous, Gate, Review, snapshot } from "./contract.ts";
-import { health } from "./plugin.ts";
+import { health, prefRows } from "./plugin.ts";
 import { requirePrivate } from "./private.ts";
 import { type Cursor, watches } from "./watch.ts";
 
@@ -79,7 +80,8 @@ const Store = health.local("watches", {
   },
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefRows]);
   host.serve(
     Store,
     (_, self) => {

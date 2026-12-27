@@ -31,7 +31,10 @@ function setup(t) {
     });
   }
   const read = (s, person = "owner") =>
-    resolve(db, s, person, links.get(s), ++now);
+    resolve(db, s, person, () => links.get(s), ++now, [
+      { workspace: "root", label: "Global", inherit: true },
+      { workspace: s, label: "This chat", inherit: true },
+    ]);
   const apply = (s, action, source, mode, live = read(s)) =>
     configure(
       db,
@@ -133,10 +136,13 @@ test("suspended, paused, wrong target, wrong account, malformed or stale setting
   f.add("paused", { paused: true });
   assert.equal(f.read("paused").d.tasks, false);
   assert.ok(f.apply("paused", "universal", "goals", "on"));
-  assert.ok(f.apply("A", "universal", "tasks", "default"));
+  assert.ok(f.apply("A", "universal", "returns", "default"));
   f.add("older");
   delete f.links.get("older").defaultsScope;
-  assert.equal(f.read("older").settings, undefined);
+  assert.deepEqual(
+    f.read("older").settings.rows.map((r) => r.source),
+    ["tasks", "goals"],
+  );
   assert.equal(f.read("older").d.tasks, false);
   assert.equal(f.read("B").d.goals, undefined);
 });
@@ -164,4 +170,28 @@ test("no stale watch after disabled interval, local opt-out or pairing removal",
   f.add("noFollow");
   delete f.links.get("noFollow").returns;
   assert.equal(f.read("noFollow").d.returnsSince, undefined);
+});
+
+test("one effective rule across place, Telegram, chat and bot opt-out, never a grant", (t) => {
+  const f = setup(t);
+  f.db.put("web", "owner", empty());
+  f.change("A", "universal", "tasks", "off");
+  f.change("B", "override", "tasks", "off");
+  f.change("web", "place", "tasks", "on");
+  assert.equal(f.read("A").d.tasks, false);
+  assert.equal(f.read("web").d.tasks, true);
+  assert.equal(f.read("web").d.pin, "");
+  assert.ok(f.apply("web", "override", "tasks", "on"));
+  assert.ok(f.apply("web", "universal", "goals", "on"));
+  assert.ok(f.apply("web", "chat", "returns", "on"));
+  f.change("A", "universal", "tasks", "default");
+  f.change("B", "chat", "tasks", "on");
+  f.restart();
+  assert.equal(f.read("A").d.tasks, true);
+  assert.equal(f.read("B").d.tasks, false);
+  f.change("B", "override", "tasks", "default");
+  f.change("web", "place", "tasks", "default");
+  assert.equal(f.read("web").d.tasks, false);
+  assert.equal(f.read("B").d.tasks, true);
+  assert.equal(f.read("A").d.tasks, false);
 });

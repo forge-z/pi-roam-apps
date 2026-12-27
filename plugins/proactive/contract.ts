@@ -15,11 +15,15 @@ import { proactive } from "./plugin.ts";
 const topic = oneOf("deadline", "reply");
 const source = oneOf("returns", "tasks", "goals");
 const mode = oneOf("default", "on", "off");
+const level = obj({
+  label: str(),
+  mode,
+  action: oneOf("place", "chat", "universal", "override"),
+  index: int(),
+});
 const settings = obj({
   version: str(),
-  rows: arr(
-    obj({ source, universal: oneOf("unset", "on", "off"), local: mode }),
-  ),
+  rows: arr(obj({ source, levels: arr(level), origin: str(), on: bool() })),
 });
 export type Source = Static<typeof source>;
 export type Mode = Static<typeof mode>;
@@ -27,6 +31,8 @@ export type Settings = Static<typeof settings>;
 const command = obj({
   action: oneOf(
     "get",
+    "place",
+    "chat",
     "universal",
     "override",
     "enable",
@@ -49,6 +55,7 @@ const command = obj({
   ),
   revision: opt(int({ min: 0 })),
   source: opt(source),
+  index: opt(int({ min: 0 })),
   mode: opt(mode),
   expected: opt(str({ max: 64 })),
   id: opt(str({ max: 128 })),
@@ -96,7 +103,7 @@ const state = obj({
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = proactive.remote("review", {
-  version: 6,
+  version: 7,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

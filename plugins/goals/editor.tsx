@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Command, State, Budget } from "./contract.ts";
-import { defaults, expires, validObjective } from "./core.ts";
+import { expires, validObjective } from "./core.ts";
 import css from "./web.module.css";
-export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
+export function Editor({
+  send,
+  suggested,
+}: {
+  suggested: Budget;
+  send: (c: Command) => Promise<State>;
+}) {
   const [state, set] = useState<State>(),
-    [limits, change] = useState<Budget>(defaults),
+    [edited, change] = useState<Partial<Budget>>({}),
     [selected, selectReview] = useState(false),
     [criterion, setCriterion] = useState(""),
     [due, setDue] = useState(""),
@@ -17,6 +23,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     lock = useRef(false),
     latest = useRef(send);
   latest.current = send;
+  const limits = { ...suggested, ...edited };
   const review = state?.review;
   const notify = !selected && !!state?.telegram && optIn === state.revision;
   async function act(action: Command["action"] = "get") {
@@ -298,7 +305,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                     required
                     value={limits[k] || ""}
                     onChange={(e) =>
-                      change({ ...limits, [k]: Number(e.target.value) })
+                      change({ ...edited, [k]: Number(e.target.value) })
                     }
                   />
                 </label>

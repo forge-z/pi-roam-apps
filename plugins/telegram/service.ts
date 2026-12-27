@@ -1,7 +1,12 @@
 import { followups } from "./follow.ts";
 import { channel } from "node:diagnostics_channel";
 import { reminders } from "./agenda.ts";
-import { checkOptions, resolveBindings } from "./options.ts";
+import {
+  checkOptions,
+  resolveBindings,
+  uuid,
+  validAccount,
+} from "./options.ts";
 import { cleanup } from "./media.ts";
 import { startTyping } from "./feedback.ts";
 import { constants } from "node:fs";
@@ -16,16 +21,12 @@ export function validate(input: unknown): BridgeConfig[] {
     throw Error("Expected an array");
   const bots = new Set(),
     sessions = new Set();
-  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   for (const c of input) {
     if (
       !c ||
       typeof c.token !== "string" ||
       !/^\d{4,16}:[A-Za-z0-9_-]{24,128}$/.test(c.token) ||
-      typeof c.user !== "string" ||
-      !/^\d{1,16}$/.test(c.user) ||
-      typeof c.person !== "string" ||
-      !uuid.test(c.person) ||
+      !validAccount(c) ||
       typeof c.session !== "string" ||
       !uuid.test(c.session) ||
       (c.topic !== undefined && (!Number.isSafeInteger(c.topic) || c.topic < 1))
@@ -40,7 +41,29 @@ export function validate(input: unknown): BridgeConfig[] {
   }
   return input;
 }
-async function config(file: string) {
+// The setup helper appends to the original file shape. Resolve a separate
+// copy for validation so mounted credentials and inherited values stay out.
+export async function appendBinding(
+  file: unknown,
+  binding: BridgeConfig,
+  read: (name: string) => Promise<string>,
+) {
+  let raw: string;
+  if (Array.isArray(file)) raw = JSON.stringify([...file, binding]);
+  else if (
+    file &&
+    typeof file === "object" &&
+    "bots" in file &&
+    Array.isArray(file.bots)
+  )
+    raw = JSON.stringify({ ...file, bots: [...file.bots, binding] });
+  else throw Error("Invalid configuration");
+  if (Buffer.byteLength(raw) > 65536) throw Error("Configuration too large");
+  validate(await resolveBindings(raw, read));
+  return raw;
+}
+
+export async function config(file: string) {
   const handle = await open(
     file,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,

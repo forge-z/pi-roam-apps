@@ -36,78 +36,135 @@ export function detach(d: Data, now: number) {
   if (!Object.keys(prefs.modes).length) delete d.preferences;
 }
 
+type Path = Awaited<ReturnType<typeof import("./private.ts").privatePath>>;
+type Row = Settings["rows"][number];
+const asMode = (value: boolean | undefined): Mode =>
+  value === undefined ? "default" : value ? "on" : "off";
+
 export function resolve(
   db: DB,
   session: string,
   person: string,
-  link: Link | undefined,
+  getLink: () => Link | undefined,
   now: number,
+  path: Path,
 ) {
   const d = db.get(session, person);
-  if (!d?.pin) return { d };
-  const scope = link?.defaultsScope;
+  if (!d) return { d };
+  const link = d.pin ? getLink() : undefined;
   const prefs = d.preferences?.pin === d.pin ? d.preferences : undefined;
-  if (link?.target !== d.pin || (prefs && scope !== prefs.scope))
+  if (
+    d.pin &&
+    (link?.target !== d.pin || (prefs && link.defaultsScope !== prefs.scope))
+  )
     return { d, suspended: true };
-  // Older Telegram versions have no stable scope. Preserve per-session mode.
-  if (!scope || !/^[a-f0-9]{64}$/.test(scope)) return { d };
-  const policy = db.policy(person, scope);
+  const scope =
+    d.pin && link?.defaultsScope && /^[a-f0-9]{64}$/.test(link.defaultsScope)
+      ? link.defaultsScope
+      : undefined;
+  const policy = scope ? db.policy(person, scope) : undefined;
+  // Only "Inherit things" cuts configuration. Private controls access, not
+  // configuration. Include even the cut portion in the optimistic version.
+  const start = Math.max(
+    0,
+    path.findLastIndex((p) => !p.inherit),
+  );
+  const places = path.slice(start, -1).map(({ workspace, label }) => {
+    const key = `place:${workspace}`;
+    return { label, key, policy: db.policy(person, key) };
+  });
   const revision = d.revision;
   const modes = prefs?.modes ?? {};
-  if (!d.paused) {
-    for (const key of sources) {
-      if (policy[key] === undefined && !modes[key]) continue;
-      if (!modes[key]) {
-        modes[key] = "default";
-        d.preferences = { scope, pin: d.pin, modes };
+  const rows: Row[] = [];
+  for (const source of sources) {
+    const returns = source === "returns";
+    if (returns && !policy) continue;
+    const levels: Row["levels"] = [];
+    const push = (
+      label: string,
+      action: Row["levels"][number]["action"],
+      mode: Mode,
+      index = 0,
+    ) => levels.push({ label, action, mode, index });
+    const place = (i: number) => {
+      const p = places[i]!;
+      push(p.label, "place", asMode(p.policy[source]), i);
+    };
+    if (!returns && !start) place(0);
+    if (policy) push("Telegram account", "universal", asMode(policy[source]));
+    if (!returns) {
+      for (let i = start ? 0 : 1; i < places.length; i++) place(i);
+      push("This chat", "chat", d.chat?.[source] ?? "default");
+    }
+    if (policy) push("This bot", "override", modes[source] ?? "default");
+    const winner = levels.findLast((l) => l.mode !== "default");
+    const managed =
+      !!winner || !!modes[source] || (!returns && !!d.chat?.[source]);
+    const on = managed
+      ? winner?.mode === "on"
+      : returns
+        ? !!d.returnsSince
+        : !!d[source];
+    rows.push({
+      source,
+      levels,
+      origin: winner?.label ?? (on ? "Earlier setting" : "Built-in"),
+      on,
+    });
+    if (d.paused || !managed) continue;
+    if (scope && policy?.[source] !== undefined && !modes[source]) {
+      modes[source] = "default";
+      d.preferences = { scope, pin: d.pin, modes };
+      d.revision++;
+    }
+    if (!returns) {
+      // Mark a source once it follows a place. Never persist a copy of the
+      // inherited choice as a local exception (including after a move).
+      if (winner?.action === "place" && !d.chat?.[source]) {
+        (d.chat ??= {})[source] = "default";
         d.revision++;
       }
-      const inherited = modes[key] === "default";
-      const enabled = inherited ? policy[key] === true : modes[key] === "on";
-      if (key === "returns" && enabled) {
-        // Even when no tick ran between Off and On, skip watches from the gap.
-        if (
-          inherited &&
-          d.returnsSince &&
-          policy.lastOff &&
-          d.returnsSince <= policy.lastOff
-        )
-          set(d, key, false, now);
-        if (!d.returnsSince && typeof link.returns === "function") {
-          const start = inherited
-            ? Math.max(
-                d.pinnedAt ?? 0,
-                policy.returnsFrom ?? now,
-                (policy.lastOff ?? 0) + 1,
-              )
-            : now;
-          set(d, key, true, start);
-        }
-      } else set(d, key, enabled, now);
-    }
-    if (d.revision !== revision) db.put(session, person, d);
+      set(d, source, on, now);
+    } else if (on && policy) {
+      const inherited = modes.returns === "default";
+      if (
+        inherited &&
+        d.returnsSince &&
+        policy.lastOff &&
+        d.returnsSince <= policy.lastOff
+      )
+        set(d, source, false, now);
+      if (!d.returnsSince && typeof link?.returns === "function") {
+        const since = inherited
+          ? Math.max(
+              d.pinnedAt ?? 0,
+              policy.returnsFrom ?? now,
+              (policy.lastOff ?? 0) + 1,
+            )
+          : now;
+        set(d, source, true, since);
+      }
+    } else set(d, source, false, now);
   }
+  if (revision !== d.revision) db.put(session, person, d);
   const settings: Settings = {
     version: createHash("sha256")
       .update(
         JSON.stringify([
           person,
           session,
-          scope,
+          path,
           d.pin,
           d.revision,
-          policy.version,
+          scope,
+          policy?.version,
+          places.map((p) => p.policy.version),
         ]),
       )
       .digest("hex"),
-    rows: sources.map((source) => ({
-      source,
-      universal:
-        policy[source] === undefined ? "unset" : policy[source] ? "on" : "off",
-      local: modes[source] ?? "default",
-    })),
+    rows,
   };
-  return { d, settings, scope, policy };
+  return { d, settings, scope, policy, places };
 }
 
 export function configure(
@@ -118,50 +175,52 @@ export function configure(
   input: Command,
   now: number,
 ) {
-  const { d, settings, scope, policy } = live;
-  const { source, mode, action } = input;
+  const { d, settings, scope, policy, places } = live;
+  const { source, mode, action, index = 0 } = input;
+  const level = settings?.rows
+    .find((r) => r.source === source)
+    ?.levels.find((l) => l.action === action && l.index === index);
   if (
     !d ||
     d.paused ||
-    !scope ||
     !settings ||
-    !policy ||
+    !level ||
     !source ||
     !mode ||
     input.revision !== d.revision ||
     input.expected !== settings.version
   )
     return stale;
-  if (action === "universal" && mode !== "default") {
-    const on = mode === "on";
-    if (policy[source] === on) return "";
-    const next = { ...policy, version: randomUUID(), [source]: on };
+  if (action === "universal" || action === "place") {
+    const place = action === "place" ? places[index] : undefined;
+    const key = place?.key ?? scope;
+    const current = place?.policy ?? policy;
+    if (!current || !key || (source === "returns" && mode === "default"))
+      return stale;
+    if (level.mode === mode) return "";
+    const next = { ...current, version: randomUUID() };
+    if (mode === "default") delete next[source];
+    else next[source] = mode === "on";
     if (source === "returns") {
-      if (on) next.returnsFrom = now;
+      if (mode === "on") next.returnsFrom = now;
       else next.lastOff = now;
     }
-    // One CAS, no enumeration and no writes to other bots.
-    return db.replace(person, scope, policy.version, next) ? "" : stale;
+    return db.replace(person, key, current.version, next) ? "" : stale;
   }
-  if (action !== "override") return stale;
-  const modes: Partial<Record<Source, Mode>> =
-    d.preferences?.pin === d.pin ? d.preferences.modes : {};
-  if (mode === "default" && policy[source] === undefined) {
-    delete modes[source];
-    set(d, source, false, now);
-  } else {
+  if (action === "chat" && source !== "returns") {
+    (d.chat ??= {})[source] = mode;
+  } else if (action === "override" && scope && policy) {
+    const modes = d.preferences?.pin === d.pin ? d.preferences.modes : {};
     if (
       source === "returns" &&
       mode === "default" &&
       !d.returnsSince &&
       policy.returns
-    ) {
-      // Returning from an opt-out cannot expose old watches.
+    )
       d.pinnedAt = now;
-    }
     modes[source] = mode;
-  }
-  d.preferences = { scope, pin: d.pin, modes };
+    d.preferences = { scope, pin: d.pin, modes };
+  } else return stale;
   d.revision++;
   db.put(session, person, d);
   return "";

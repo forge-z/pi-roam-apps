@@ -1,11 +1,13 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { channel } from "node:diagnostics_channel";
 import { defineFacet, contribute } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
-import { usage } from "./plugin.ts";
+import { usage, prefQuotas } from "./plugin.ts";
 import { Quotas } from "./contract.ts";
 import { source } from "./source.ts";
 import { status } from "./official.ts";
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefQuotas]);
   const read = source();
   host.serve(
     Quotas,

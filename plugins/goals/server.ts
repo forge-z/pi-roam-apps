@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { channel } from "node:diagnostics_channel";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -17,7 +18,7 @@ import {
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveReviews, Store, type Assessment } from "./reviews.ts";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { goals } from "./plugin.ts";
+import { goals, prefTurns, prefMinutes, prefTokens } from "./plugin.ts";
 import { Gate, Review, type State } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 import {
@@ -100,7 +101,8 @@ function pending(j: Job): Assessment | undefined {
     match: "",
   };
 }
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefTurns, prefMinutes, prefTokens]);
   serveReviews(host);
   const starting = new Set<SessionId>();
   const jobs = new Map<SessionId, Job>();

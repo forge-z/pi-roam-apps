@@ -1,20 +1,52 @@
 import { useState } from "react";
-import { defineFacet, type SessionId } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld, useMe } from "@earendil-works/pi-roam/v1/web";
+import {
+  defineFacet,
+  type SessionId,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
+import {
+  ChatBubbleIcon,
+  CheckRow,
+  useAction,
+  useHeld,
+  useMe,
+} from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
   composerPart,
   type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ask } from "./plugin.ts";
-import { Panel } from "./contract.ts";
+import { names, Panel, Tools } from "./contract.ts";
 import css from "./web.module.css";
-export default defineFacet((_, self) =>
+
+const labels = ask.messages({
+  en: {
+    title: "Ask",
+    note: "Agents can ask the owner to clarify a choice in a private main conversation. A choice never grants approval.",
+    choose: "Ask a question with buttons",
+    hidden:
+      "Agents here and below can’t use Ask to show questions with buttons.",
+  },
+});
+
+export default defineFacet((_, self) => {
+  self.contribute(Translations, labels.translations);
+  switchesPage(self, Tools, {
+    title: labels.message("title"),
+    icon: ChatBubbleIcon,
+    makeRow: CheckRow,
+    note: labels.message("note"),
+    hiddenLine: labels.message("hidden"),
+    switches: names,
+    labels: { choose: { label: labels.message("choose") } },
+  });
   composerPart(self, {
     slot: "below",
     part: ask.id("question"),
     component: Question,
-  }),
-);
+  });
+});
 function Question({ where }: ComposerButtonProps) {
   const me = useMe();
   return me?.kind === "person" &&

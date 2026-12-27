@@ -1,8 +1,16 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.5 · Pi Roam 1.12.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.6 · Pi Roam 1.12.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
+
+## Agent tools · 0.4.6
+
+Set the default in **Global → Settings → Agent tools → Office**. For an exception, open the project or session (chat) **Settings** and choose **⋯ → Override here** on **Office**. The local copy starts with the inherited switches. From the next request, the nearest set wins; later changes above don’t merge into it. Delete only the local copy to inherit again.
+
+**Preview documents and create or edit copies** (`document`) controls the agent’s document tool, not the owner’s panel or other file tools. Private session, machine access and control checks still apply.
+
+**Agents pick their own tools** controls the configuration tools separately. Agents still need Admin to change switches.
 
 ## Scope
 

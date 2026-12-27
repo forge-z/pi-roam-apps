@@ -1,12 +1,14 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { mkdir, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { requirePrivate } from "./private.ts";
-import { skills } from "./plugin.ts";
+import { skills, prefSort } from "./plugin.ts";
 import { Library } from "./contract.ts";
 import { store } from "./store.ts";
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefSort]);
   let db: ReturnType<typeof store> | undefined;
   host.serve(
     Library,

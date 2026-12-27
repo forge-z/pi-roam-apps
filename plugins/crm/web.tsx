@@ -1,3 +1,4 @@
+import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
@@ -21,19 +22,37 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { crm } from "./plugin.ts";
+import { crm, prefFirst } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.crm").sidePart<string | undefined>("pane");
 const labels = crm.messages({
-  en: { title: "CRM", open: "Open CRM" },
+  en: {
+    displayGroup: "Chat & project defaults",
+    prefFirst: "CRM · opening tab",
+    title: "CRM",
+    open: "Open CRM",
+  },
 });
 const show = {
   id: crm.id("open"),
   title: labels.message("open"),
   icon: GroupIcon,
 };
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefFirst,
+    labels.message("displayGroup"),
+    labels.message("prefFirst"),
+    {
+      Pipeline: "Pipeline",
+      "Follow-ups": "Follow-ups",
+      Companies: "Companies",
+      Contacts: "Contacts",
+    },
+  );
   self.contribute(Translations, labels.translations);
   self.contribute(SessionParts, [
     sidePart({
@@ -87,10 +106,12 @@ function View({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Review, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
+  const first = useDisplay(prefFirst);
   if (!api) return <p>Open CRM in an owner-only session.</p>;
   return (
     <Editor
       key={session}
+      first={first}
       send={async (input: Command) => {
         const result = await act.overlap((ctx) => api.change(input, ctx));
         if (result.kind !== "done") throw Error("Unavailable");

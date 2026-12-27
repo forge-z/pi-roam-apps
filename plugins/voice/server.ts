@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { LIVE, liveSession } from "./live.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -19,7 +20,7 @@ import {
   ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { voice } from "./plugin.ts";
+import { voice, prefMic } from "./plugin.ts";
 import { Review, Cabinet, type State } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 import { catalog, stream } from "./providers.ts";
@@ -74,7 +75,8 @@ type Turn = {
     | "rendering";
   timer?: ReturnType<typeof setTimeout>;
 };
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  facet.contribute(Preferences, [prefMic]);
   // A live writer pins its fresh, never-reused Secrets token. Correctness
   // doesn't depend on the pin: publishing must consume Staged atomically,
   // so a late commit cannot resurrect a token already claimed for removal.

@@ -1,5 +1,5 @@
 import { randomUUID, randomInt } from "node:crypto";
-import type { Command, State } from "./contract.ts";
+import type { Command, State, Mode, Source } from "./contract.ts";
 export const hour = 3600000,
   day = 24 * hour;
 export const zone = "America/Sao_Paulo";
@@ -24,6 +24,12 @@ type ReturnItem = ReturnStatus & {
   hidden: boolean;
 };
 export type Data = {
+  preferences?: {
+    pin: string;
+    scope: string;
+    modes: Partial<Record<Source, Mode>>;
+  };
+  pinnedAt?: number;
   returnsSince?: number;
   returnsUnavailable?: boolean;
   returns?: ReturnItem[];
@@ -238,13 +244,17 @@ export function change(
       break;
     case "alertsOn":
       if (!pin) return "Exactly one verified Telegram pairing is required.";
-      if (d.pin !== pin) disconnectReturns(d);
+      if (d.pin !== pin) {
+        disconnectReturns(d);
+        d.pinnedAt = now;
+      }
       if (d.pin !== pin) for (const i of d.items) i.overdueAlert = false;
       d.pin = pin;
       break;
     case "alertsOff":
       disconnectReturns(d);
       d.pin = "";
+      delete d.pinnedAt;
       for (const i of d.items) i.overdueAlert = false;
       break;
     case "add": {

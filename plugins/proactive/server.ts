@@ -23,12 +23,12 @@ import {
   observeReturns,
   type ReturnStatus,
 } from "./core.ts";
-import { batchControl } from "./batch.ts";
+import { configure, resolve, detach } from "./defaults.ts";
 import { store } from "./store.ts";
 type Context = Ctx<PiRoamPrincipal>;
 type Target = {
   target: string;
-  account?: string;
+  defaultsScope?: string;
   returns?: () => Promise<ReturnStatus[] | undefined>;
   deliver: (claim: () => Promise<number>) => Promise<void>;
 };
@@ -84,21 +84,32 @@ async function objective(
 }
 export default defineFacet((host) => {
   let db: ReturnType<typeof store> | undefined;
+  function current(session: SessionId, person: PersonId) {
+    if (!db) throw Error("Unavailable");
+    return resolve(db, session, person, target(session, person), Date.now());
+  }
   async function sample(session: SessionId, person: PersonId, ctx: Context) {
     await requirePrivate(session, ctx);
-    const before = db?.get(session, person);
-    const task =
-      before?.tasks && !before.paused ? await tasks(session, ctx) : undefined;
+    const first = current(session, person),
+      before = first.d;
+    if (!before || before.paused || first.suspended) return;
+    const task = before.tasks ? await tasks(session, ctx) : undefined;
     let returns: ReturnStatus[] | undefined;
-    if (before?.returnsSince && !before.paused && before.pin) {
+    if (before.returnsSince && before.pin) {
       const source = target(session, person);
       if (source?.target === before.pin)
         returns = await source.returns?.().catch(() => undefined);
-      if (target(session, person)?.target !== before.pin) returns = undefined;
     }
     await requirePrivate(session, ctx);
-    const d = db?.get(session, person);
-    if (d && before?.revision === d.revision && !d.paused) {
+    const latest = current(session, person),
+      d = latest.d;
+    if (
+      !latest.suspended &&
+      d &&
+      before.revision === d.revision &&
+      !d.paused &&
+      latest.settings?.version === first.settings?.version
+    ) {
       observe(d, task, Date.now());
       observeReturns(d, returns, Date.now());
       if (d.revision !== before.revision) db?.put(session, person, d);
@@ -106,29 +117,57 @@ export default defineFacet((host) => {
     }
     return undefined;
   }
-  const batch = batchControl(() => db, target, requirePrivate);
   host.serve(
     Review,
     ({ session }, principal) => ({
-      batch: async (input, ctx) => {
-        if (principal.kind !== "person" || !db) throw Error("Unavailable");
-        return batch(session, principal.person, input, ctx);
-      },
       change: async (input, ctx) => {
         if (principal.kind !== "person" || !db) throw Error("Unavailable");
         const person = principal.person;
-        const t = (await sample(session, person, ctx))?.task;
-        let d = db.get(session, person);
+        const configuring =
+          input.action === "universal" || input.action === "override";
+        // Check the rendered version before sampling. A fresh observation can
+        // itself change the session revision, even when settings did not change.
+        let result = "";
+        if (configuring) {
+          await requirePrivate(session, ctx);
+          result = configure(
+            db,
+            session,
+            person,
+            current(session, person),
+            input,
+            Date.now(),
+          );
+        }
+        const observed = await sample(session, person, ctx);
+        const live = current(session, person),
+          d = live.d;
+        const t =
+          observed?.revision === d?.revision ? observed?.task : undefined;
         const now = Date.now();
-        const panel = async (message = "") => {
-          const state = view(d, t, now, message);
+        const panel = async (message = "", fresh = live) => {
+          const row = fresh.d;
+          const state = view(
+            fresh.suspended && row
+              ? { ...row, tasks: false, goals: false, returnsUnavailable: true }
+              : row,
+            t,
+            now,
+            message,
+          );
+          if (fresh.settings) state.settings = fresh.settings;
+          if (fresh.suspended) state.suspended = true;
           if (state.goals && !state.paused) {
             const result = await objective(session, ctx);
             await requirePrivate(session, ctx);
-            const latest = db?.get(session, person);
-            if (latest?.revision !== state.revision)
+            const latest = current(session, person);
+            if (
+              latest.suspended ||
+              latest.d?.revision !== state.revision ||
+              latest.settings?.version !== state.settings?.version
+            )
               return view(
-                latest,
+                undefined,
                 undefined,
                 Date.now(),
                 "Refresh to see recent changes.",
@@ -137,26 +176,36 @@ export default defineFacet((host) => {
           }
           return state;
         };
-        if (input.action === "get") return panel();
+        if (input.action === "get" || configuring) return panel(result);
         if (input.revision !== (d?.revision ?? 0))
-          return view(d, t, now, "Refresh before making another change.");
+          return panel("Refresh before making another change.");
         if (input.action === "clear") {
           db.clear(session, person);
           return view(undefined, undefined, now);
         }
         if (!d) {
           if (input.action !== "enable") return view(undefined, undefined, now);
-          d = empty();
-          db.put(session, person, d);
-          return view(d, undefined, now);
+          const row = empty();
+          db.put(session, person, row);
+          return view(row, undefined, now);
         }
+        if (
+          (live.settings || live.suspended) &&
+          /^(tasks|returns|goals)(On|Off)$/.test(input.action)
+        )
+          return panel("Use the per-bot setting in Universal settings.");
         const link =
           input.action === "alertsOn" || input.action === "returnsOn"
             ? target(session, person)
             : undefined;
+        if (input.action === "alertsOn" && d.pin)
+          return panel("Disconnect the previous pairing first.");
+        if (input.action === "alertsOn" && d.preferences?.pin !== link?.target)
+          delete d.preferences;
+        if (input.action === "alertsOff") detach(d, now);
         const message = change(
           d,
-          input,
+          { ...input, revision: d.revision },
           t,
           now,
           input.action === "returnsOn" && !link?.returns
@@ -164,7 +213,7 @@ export default defineFacet((host) => {
             : link?.target,
         );
         if (!message) db.put(session, person, d);
-        return panel(message);
+        return panel(message, current(session, person));
       },
     }),
     { admit: admitOwner, untraced: true },
@@ -196,8 +245,10 @@ export default defineFacet((host) => {
                 async (root) => {
                   const observed = await sample(session, person, root);
                   if (db !== local) return;
-                  const d = local.get(session, person);
+                  const checked = current(session, person),
+                    d = checked.d;
                   if (
+                    checked.suspended ||
                     !d?.pin ||
                     d.paused ||
                     observed?.revision !== d.revision ||
@@ -207,19 +258,24 @@ export default defineFacet((host) => {
                   const offer = target(session, person);
                   if (!offer || offer.target !== d.pin) return;
                   await offer.deliver(async () => {
-                    const current = await sample(session, person, root);
+                    const observedAgain = await sample(session, person, root);
                     if (
                       db !== local ||
                       ctx.abortSignal?.aborted ||
                       target(session, person)?.target !== offer.target
                     )
                       return 0;
-                    const fresh = local.get(session, person);
-                    if (!fresh || current?.revision !== fresh.revision)
+                    const latest = current(session, person),
+                      fresh = latest.d;
+                    if (
+                      latest.suspended ||
+                      !fresh ||
+                      observedAgain?.revision !== fresh.revision
+                    )
                       return 0;
                     const count = claim(
                       fresh,
-                      current.task,
+                      observedAgain.task,
                       offer.target,
                       Date.now(),
                     );

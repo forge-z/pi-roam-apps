@@ -78,3 +78,8 @@
   display: block;
   margin: 4px 0;
 }
+.panel .sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+}

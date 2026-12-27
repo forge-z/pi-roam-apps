@@ -193,7 +193,10 @@ export function adapter(
         }
         if (
           closed ||
-          !(await remote.arm({ main: before.main, tag }, deadline())) ||
+          !(await remote.arm(
+            { main: before.main, tag, rounds: cfg.followupRounds === true },
+            deadline(),
+          )) ||
           !(await matches())
         ) {
           close();
@@ -201,6 +204,15 @@ export function adapter(
         }
         return {
           close,
+          async extend(next) {
+            return (
+              cfg.followupRounds === true &&
+              next.conversation === before.main &&
+              (await matches()) &&
+              (await remote.extend({ tag: next.tag }, deadline())) &&
+              (await matches())
+            );
+          },
           async check() {
             const no = { kind: "skip" as const, text: "" };
             if (!(await matches())) return no;

@@ -10,6 +10,7 @@ import { quiet } from "./options.ts";
 
 export type Watch = {
   check(): Promise<{ kind: "skip" | "wait" | "reply"; text: string }>;
+  extend?(request: Request): Promise<boolean>;
   close(): void;
 };
 
@@ -26,14 +27,69 @@ export function followups(
   now = Date.now,
 ) {
   let live:
-    { watch: Watch; offset: number; current: () => boolean } | undefined;
+    | {
+        watch: Watch;
+        offset: number;
+        started: number;
+        joinable: boolean;
+        current: () => boolean;
+      }
+    | undefined;
   function cancel() {
     const old = live;
     live = undefined;
     old?.watch.close();
   }
-  async function arm(request: Request, offset: number) {
+  function interrupt(state: Checkpoint) {
+    if (state.watching) {
+      state.issue = { started: state.watching, kind: "interrupted" };
+      delete state.watching;
+    }
     cancel();
+  }
+  function eligible(state: Checkpoint) {
+    return (
+      !!live &&
+      live.current() &&
+      !state.pending &&
+      state.offset === live.offset &&
+      ["sent", "sent-silent", "superseded"].includes(state.delivery ?? "")
+    );
+  }
+  // Never join just because a message arrived. Only the authenticated bridge
+  // can subsequently move the offset or register the next exact input tag.
+  async function before(state: Checkpoint) {
+    const item = live;
+    if (!item || !eligible(state)) return interrupt(state);
+    const result = await item.watch.check().catch(() => undefined);
+    if (live !== item || !item.current() || !result || result.kind === "skip")
+      return interrupt(state);
+    state.watching = item.started;
+    item.joinable = result.kind === "wait";
+    if (!cfg.followupRounds) interrupt(state);
+  }
+  function move(state: Checkpoint, offset: number) {
+    if (live && cfg.followupRounds && eligible(state)) live.offset = offset;
+  }
+  function settle(state: Checkpoint, offset: number) {
+    if (live?.offset !== offset) interrupt(state);
+  }
+  async function arm(request: Request, offset: number, state: Checkpoint) {
+    const item = live;
+    if (
+      item?.joinable &&
+      item.watch.extend &&
+      cfg.followupRounds &&
+      eligible(state) &&
+      (await item.watch.extend(request).catch(() => false)) &&
+      item === live &&
+      item.current()
+    ) {
+      item.offset = offset;
+      item.joinable = false;
+      return;
+    }
+    interrupt(state);
     if (
       !cfg.followups ||
       !pi.watch ||
@@ -43,12 +99,13 @@ export function followups(
       signal.aborted
     )
       return;
-    const { token, user, person, topic, session } = cfg,
+    const { token, user, person, topic, session, followupRounds } = cfg,
       { started } = request;
     const current = () =>
       !signal.aborted &&
       verified() &&
       cfg.followups === true &&
+      cfg.followupRounds === followupRounds &&
       cfg.token === token &&
       cfg.user === user &&
       cfg.person === person &&
@@ -58,24 +115,24 @@ export function followups(
       now() - started < 3600000;
     const watch = await pi.watch(request).catch(() => undefined);
     if (!watch) return;
-    live = { watch, offset, current };
+    live = { watch, offset, current, started, joinable: false };
     if (!current()) cancel();
   }
   async function tick(state: Checkpoint) {
     const item = live;
-    if (!item) return;
-    // A report may overtake the first poll. The ordinary final() guard then
-    // supersedes that reply. Only the separately verified completion qualifies.
-    if (
-      !item.current() ||
-      state.pending ||
-      state.offset !== item.offset ||
-      !["sent", "sent-silent", "superseded"].includes(state.delivery ?? "")
-    )
-      return cancel();
+    if (!item || !eligible(state)) {
+      const changed = !!state.watching;
+      interrupt(state);
+      if (changed) await save(state);
+      return;
+    }
     const result = await item.watch.check().catch(() => undefined);
     if (live !== item) return;
-    if (result?.kind === "wait" && item.current()) return;
+    if (result?.kind === "wait" && item.current()) {
+      if (!state.watching) await save({ ...state, watching: item.started });
+      return;
+    }
+    let reserved = false;
     try {
       if (
         result?.kind !== "reply" ||
@@ -95,7 +152,15 @@ export function followups(
         live !== item
       )
         return;
-      await save({ ...state, delivery: "follow-up dispatching" });
+      reserved = true;
+      const issue = { started: item.started, kind: "uncertain" as const };
+      await save({
+        ...state,
+        watching: undefined,
+        issue,
+        returnAttempt: now(),
+        delivery: "follow-up dispatching",
+      });
       const fresh = await item.watch.check().catch(() => undefined);
       if (
         fresh?.kind !== "reply" ||
@@ -103,7 +168,12 @@ export function followups(
         !item.current() ||
         live !== item
       ) {
-        await save({ ...state, delivery: "follow-up suppressed" });
+        await save({
+          ...state,
+          watching: undefined,
+          issue: { ...issue, kind: "interrupted" },
+          delivery: "follow-up suppressed",
+        });
         return;
       }
       live = undefined;
@@ -113,14 +183,25 @@ export function followups(
           state.muted === true || quiet(cfg, now()),
         );
       } catch (error) {
-        await save({ ...state, delivery: "follow-up uncertain" });
+        await save({
+          ...state,
+          watching: undefined,
+          issue,
+          delivery: "follow-up uncertain",
+        });
         throw error;
       }
-      await save({ ...state, delivery: "follow-up sent" });
+      await save({ ...state, watching: undefined, delivery: "follow-up sent" });
     } finally {
       if (live === item) live = undefined;
       item.watch.close();
+      if (!reserved && (state.watching || result?.kind === "reply"))
+        await save({
+          ...state,
+          watching: undefined,
+          issue: { started: item.started, kind: "interrupted" },
+        });
     }
   }
-  return { cancel, arm, tick };
+  return { cancel, arm, tick, before, move, settle };
 }

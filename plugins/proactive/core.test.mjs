@@ -224,3 +224,48 @@ test("a rejected owner mismatch cannot appear to save a new review", () => {
     db.close();
   }
 });
+
+test("private return signal: opt-in, 15-minute threshold, uncertain outcome and no replay", async () => {
+  const { observeReturns } = await import("./core.ts");
+  const d = empty();
+  const act = (action, id, pin = "pin") =>
+    change(d, { action, id, revision: d.revision }, null, now, pin);
+  const rows = [{ started: now, kind: "waiting", body: "not stored" }];
+  observeReturns(d, rows, now);
+  assert.equal(d.returns, undefined);
+  assert.ok(act("returnsOn"));
+  act("alertsOn");
+  assert.ok(act("returnsOn", undefined, "other"));
+  assert.equal(act("returnsOn"), "");
+  observeReturns(d, [{ started: now - 10, kind: "interrupted" }], now);
+  assert.equal(view(d, null, now).items.length, 0);
+  observeReturns(d, rows, now);
+  assert.ok(!JSON.stringify(d).includes("not stored"));
+  assert.equal(claim(d, null, "pin", now + hour / 4 - 1), 0);
+  assert.equal(claim(d, null, "pin", now + hour / 4), 1);
+  observeReturns(d, rows, now);
+  assert.equal(claim(d, null, "pin", now + 5 * hour), 0);
+  observeReturns(d, [{ started: now, kind: "uncertain" }], now + hour);
+  assert.equal(claim(d, null, "pin", now + hour), 0);
+  assert.equal(claim(d, null, "other", now + 5 * hour), 0);
+  assert.equal(claim(d, null, "pin", now + 5 * hour), 1);
+  const id = view(d, null, now).items[0].id;
+  assert.ok(act("done", id));
+  assert.equal(act("dismiss", id), "");
+  observeReturns(d, undefined, now);
+  assert.equal(view(d, null, now).returnSource, "Unavailable");
+  observeReturns(d, [{ started: now, kind: "uncertain" }], now);
+  assert.equal(view(d, null, now).items.length, 0);
+  for (const bad of [
+    [{ started: now, kind: "other" }],
+    [null],
+    rows.concat(rows),
+  ]) {
+    observeReturns(d, bad, now);
+    assert.equal(view(d, null, now).returnSource, "Unavailable");
+  }
+  observeReturns(d, [], now);
+  assert.equal(d.returns.length, 0);
+  act("alertsOn", undefined, "new");
+  assert.equal(d.returnsSince, undefined);
+});

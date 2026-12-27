@@ -272,3 +272,69 @@ test(
     }
   },
 );
+
+test("rounds require opt-in and a private verified input, never restart the original clock", async () => {
+  assert.throws(() => checkOptions({ followupRounds: true }));
+  assert.throws(() => checkOptions({ followups: true, followupRounds: "yes" }));
+  for (const mode of [
+    "off",
+    "owner",
+    "quote",
+    "forward",
+    "bot",
+    "wrong-topic",
+    "expired",
+    "restart",
+  ]) {
+    const f = fixture();
+    f.cfg.followupRounds = mode !== "off";
+    let joined = 0;
+    f.pi.watch = async () => ({
+      check: async () => ({ kind: "wait", text: "" }),
+      extend: async () => {
+        joined++;
+        return true;
+      },
+      close() {},
+    });
+    await f.run();
+    await f.run();
+    assert.equal(f.s.state.watching, 1000);
+    if (mode === "restart") await f.run(f.make());
+    else {
+      const m = structuredClone(f.message);
+      if (mode === "quote") m.quote = { text: "x", position: 0 };
+      if (mode === "forward") m.forward_origin = {};
+      if (mode === "wrong-topic") m.message_thread_id = 3;
+      if (mode === "bot") m.from.is_bot = true;
+      if (mode === "expired") f.s.at += 3600000;
+      f.api.next = async () => ({ message: m, update_id: 6 });
+      await f.run();
+    }
+    assert.equal(joined, mode === "owner" ? 1 : 0, mode);
+    if (mode === "owner") {
+      f.api.next = async () => undefined;
+      f.s.at = 3601000;
+      await f.run();
+    }
+    assert.equal(f.s.state.issue?.kind, "interrupted", mode);
+    assert.deepEqual(f.sent, []);
+  }
+});
+
+test("only verified status and sound commands keep a pending group; muted follow-up sends once", async () => {
+  const f = fixture();
+  f.cfg.followupRounds = true;
+  await f.run();
+  f.api.next = async () => ({
+    message: { ...f.message, text: "/quiet" },
+    update_id: 5,
+  });
+  f.api.send = async () => {};
+  await f.run();
+  f.api.next = async () => undefined;
+  await f.run();
+  await f.run();
+  assert.deepEqual(f.sent, [{ text: "Completed", silent: true }]);
+  assert.equal(f.s.state.watching, undefined);
+});

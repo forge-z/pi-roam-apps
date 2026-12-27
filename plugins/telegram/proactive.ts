@@ -23,6 +23,27 @@ export function offerProactive(
       return;
     q.offers.push({
       target,
+      // No content, token, conversation identity or chat history crosses this boundary.
+      returns: c.followups
+        ? async () => {
+            if (!live() || !c.followups) return;
+            const { watching, issue, delivery, returnAttempt } = await read();
+            if (
+              !live() ||
+              (watching !== undefined && !Number.isSafeInteger(watching)) ||
+              (issue !== undefined &&
+                (!Number.isSafeInteger(issue?.started) ||
+                  !["uncertain", "interrupted"].includes(issue?.kind))) ||
+              (delivery === "follow-up dispatching" &&
+                Date.now() - (returnAttempt ?? 0) < 60000)
+            )
+              return;
+            return [
+              ...(watching ? [{ started: watching, kind: "waiting" }] : []),
+              ...(issue ? [{ started: issue.started, kind: issue.kind }] : []),
+            ];
+          }
+        : undefined,
       deliver: async (claim: () => Promise<number>) => {
         if (
           !live() ||
@@ -38,11 +59,14 @@ export function offerProactive(
         if (
           !Number.isSafeInteger(count) ||
           count < 1 ||
-          count > 13 ||
+          count > 15 ||
           !live() ||
           quiet(c, Date.now()) ||
           (await read()).muted ||
-          !live()
+          !live() ||
+          !(await pi.taskState()).idle ||
+          !live() ||
+          quiet(c, Date.now())
         )
           return;
         await api.send(

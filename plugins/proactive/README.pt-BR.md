@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.3.0 · Pi Roam 1.12.0
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.0 · Pi Roam 1.12.0
 
 Abra **Proactive** na barra da sessão ou use **Open Proactive**. Só o dono, em sessão privada, pode selecionar **Enable for this session**. As conexões opcionais em **Sources & alerts** vêm desligadas. Não lê conversas nem caixa de entrada, não aciona IA, não fornece ferramenta ao agente, não cria rascunhos e não realiza ações externas por conta própria.
 
@@ -18,3 +18,9 @@ Com alertas ativos, ao criar uma pendência manual com revisão antecipada, voc�
 **0.2.3** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
 
 **0.3.0 · Connect Goals** em **Sources & alerts** é uma opção independente, desligada por padrão. Com Pi Goals 0.3+, consulte a última revisão em memória nesta sessão: pendente, concluída sem verificação, verificada pelo dono, desconhecida ou sem objetivo registrado. O prazo aparece na hora de São Paulo, com indicação de vencimento ou confirmação tardia. Ausência de dados não é sucesso. Confira as evidências em Goals. Só a preferência de conexão é salva aqui. Não solicita critério, lista ou evidência ao Goals. Essa fonte não gera consultas em segundo plano, contagem de alertas, mensagens ou retomada. Pause oculta o estado; Disconnect Goals não interrompe uma execução.
+
+### Retornos de subagentes · 0.4.0
+
+Com alertas privados verificados e o acompanhamento no Pi Telegram 0.24.0, o dono pode escolher **Sources & alerts → Connect returns**. Vem desligado e independe das rodadas adicionais. Só considera acompanhamentos iniciados após a conexão. Lê o horário e o estado do grupo pendente observado e do último problema registrado, sem respostas, histórico ou identificadores do chat. Após 15 minutos de espera, o retorno entra em revisão, mas o trabalho pode continuar em andamento. Uma interrupção ou entrega incerta entra na próxima verificação. Uma falha anterior à primeira observação pode não aparecer. Não é um histórico de entregas.
+
+Valem as mesmas regras de contagem, vínculo privado, silêncio e sessão ociosa. Não há garantia de aviso imediato. O painel guarda localmente horários, estado e marcações de revisão. **Dismiss** dispensa apenas aquele sinal; uma mudança de estado pode exigir nova revisão. A confirmação do envio remove a espera na próxima consulta. Desconectar a fonte ou desligar os alertas limpa esses dados do Proactive, não o registro do Telegram. Sem IA, retomada ou reenvio.

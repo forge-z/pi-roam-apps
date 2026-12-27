@@ -27,22 +27,23 @@ export function observe(host: FacetHost<PiRoamPrincipal>) {
         settings = self.registry(SessionSettings);
       let check: (() => void) | undefined;
       let follow: ((ctx: Context) => ReturnType<typeof completion>) | undefined;
+      let extend: ((tag: string) => boolean) | undefined;
       let detach: (() => void) | undefined;
       const stop = () => {
         detach?.();
-        detach = follow = check = undefined;
+        extend = detach = follow = check = undefined;
       };
       self.open(async () => null, stop);
       self.on(settings, () => check?.());
       return {
-        arm: async ({ main, tag }, ctx) => {
+        arm: async ({ main, tag, rounds }, ctx) => {
           const opened = await until(harness, (h) => h !== undefined, ctx);
           if (!opened || opened.closing || follow) return false;
           await opened.ready(ctx);
           const known = settings.value;
           if (!known?.known || known.ended || known.main !== main) return false;
           const id = conversationId(main);
-          const { chain, advance } = receipts(id);
+          const { chain, advance, join } = receipts(id, rounds);
           const observer = opened.durable.observeCommits({
             advance,
             end: stop,
@@ -89,6 +90,7 @@ export function observe(host: FacetHost<PiRoamPrincipal>) {
             stop();
             return false;
           }
+          extend = (next) => join(tag, next);
           follow = async (context) => {
             check?.();
             const current = settings.value;
@@ -102,6 +104,7 @@ export function observe(host: FacetHost<PiRoamPrincipal>) {
           };
           return true;
         },
+        extend: async ({ tag }) => extend?.(tag) ?? false,
         check: async (_, ctx) => (follow ? follow(ctx) : skip),
       };
     },

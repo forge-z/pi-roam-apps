@@ -13,11 +13,21 @@ import { ServerRuntime, admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { requirePrivate } from "./private.ts";
 import { proactive } from "./plugin.ts";
 import { Review, type State } from "./contract.ts";
-import { claim, change, empty, observe, view, type Task } from "./core.ts";
+import {
+  claim,
+  change,
+  empty,
+  observe,
+  view,
+  type Task,
+  observeReturns,
+  type ReturnStatus,
+} from "./core.ts";
 import { store } from "./store.ts";
 type Context = Ctx<PiRoamPrincipal>;
 type Target = {
   target: string;
+  returns?: () => Promise<ReturnStatus[] | undefined>;
   deliver: (claim: () => Promise<number>) => Promise<void>;
 };
 function target(session: string, person: string) {
@@ -77,12 +87,20 @@ export default defineFacet((host) => {
     const before = db?.get(session, person);
     const task =
       before?.tasks && !before.paused ? await tasks(session, ctx) : undefined;
+    let returns: ReturnStatus[] | undefined;
+    if (before?.returnsSince && !before.paused && before.pin) {
+      const source = target(session, person);
+      if (source?.target === before.pin)
+        returns = await source.returns?.().catch(() => undefined);
+      if (target(session, person)?.target !== before.pin) returns = undefined;
+    }
     await requirePrivate(session, ctx);
     const d = db?.get(session, person);
     if (d && before?.revision === d.revision && !d.paused) {
       observe(d, task, Date.now());
+      observeReturns(d, returns, Date.now());
       if (d.revision !== before.revision) db?.put(session, person, d);
-      return task;
+      return { task, revision: d.revision };
     }
     return undefined;
   }
@@ -92,7 +110,7 @@ export default defineFacet((host) => {
       change: async (input, ctx) => {
         if (principal.kind !== "person" || !db) throw Error("Unavailable");
         const person = principal.person;
-        const t = await sample(session, person, ctx);
+        const t = (await sample(session, person, ctx))?.task;
         let d = db.get(session, person);
         const now = Date.now();
         const panel = async (message = "") => {
@@ -125,14 +143,18 @@ export default defineFacet((host) => {
           db.put(session, person, d);
           return view(d, undefined, now);
         }
+        const link =
+          input.action === "alertsOn" || input.action === "returnsOn"
+            ? target(session, person)
+            : undefined;
         const message = change(
           d,
           input,
           t,
           now,
-          input.action === "alertsOn"
-            ? target(session, person)?.target
-            : undefined,
+          input.action === "returnsOn" && !link?.returns
+            ? undefined
+            : link?.target,
         );
         if (!message) db.put(session, person, d);
         return panel(message);
@@ -171,7 +193,8 @@ export default defineFacet((host) => {
                   if (
                     !d?.pin ||
                     d.paused ||
-                    !claim(structuredClone(d), observed, d.pin, Date.now())
+                    observed?.revision !== d.revision ||
+                    !claim(structuredClone(d), observed.task, d.pin, Date.now())
                   )
                     return;
                   const offer = target(session, person);
@@ -185,10 +208,11 @@ export default defineFacet((host) => {
                     )
                       return 0;
                     const fresh = local.get(session, person);
-                    if (!fresh) return 0;
+                    if (!fresh || current?.revision !== fresh.revision)
+                      return 0;
                     const count = claim(
                       fresh,
-                      current,
+                      current.task,
                       offer.target,
                       Date.now(),
                     );

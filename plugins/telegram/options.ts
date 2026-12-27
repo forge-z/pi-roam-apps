@@ -4,6 +4,7 @@ export type Options = {
   media?: boolean;
   zip?: boolean;
   followups?: boolean;
+  followupRounds?: boolean;
   progress?: boolean;
   receipts?: boolean;
   quiet?: { start: number; end: number; zone: string };
@@ -16,12 +17,15 @@ export function checkOptions(c: Options) {
     c.media,
     c.zip,
     c.followups,
+    c.followupRounds,
     c.progress,
     c.memory,
     c.receipts,
   ])
     if (flag !== undefined && typeof flag !== "boolean")
       throw Error("Invalid option");
+  if (c.followupRounds && !c.followups)
+    throw Error("Rounds require follow-ups");
   if (c.quiet !== undefined) {
     const { start, end, zone } = c.quiet;
     if (

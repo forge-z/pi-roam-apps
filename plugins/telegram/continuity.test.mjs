@@ -18,11 +18,18 @@ import { step } from "./bridge.ts";
 import { followups } from "./follow.ts";
 
 // Offline Pi test host. All conversations use only scripted faux responses.
-for (const parallel of [false, true])
+for (const mode of ["single", "parallel", "repeat", "extra"]) {
+  const parallel = mode === "parallel";
+  const repeat = mode === "repeat",
+    extra = mode === "extra";
   test(
-    parallel
-      ? "two concurrent native spawns in one script → only last main synthesis"
-      : "native spawn → first reply closes pending → verified main completion only",
+    repeat
+      ? "native second assignment to the same fresh child → final synthesis"
+      : extra
+        ? "native second verified Telegram request while child is working → final synthesis"
+        : parallel
+          ? "two concurrent native spawns in one script → only last main synthesis"
+          : "native spawn → first reply closes pending → verified main completion only",
     { timeout: 45000 },
     async (t) => {
       const server = await testServer(
@@ -46,7 +53,7 @@ for (const parallel of [false, true])
         thinking: "off",
       });
       const children = [];
-      for (const rounds of parallel ? [5, 15] : [5]) {
+      for (const rounds of parallel ? [5, 15] : extra ? [32, 5] : [5]) {
         const child = await testModelProvider(
           server,
           {
@@ -58,6 +65,7 @@ for (const parallel of [false, true])
                 callAnswer("codemode", { code: "return 1" }),
               ),
               "raw fixture " + rounds,
+              ...(repeat || extra ? ["new child output"] : []),
             ],
           },
           ctx,
@@ -76,10 +84,31 @@ for (const parallel of [false, true])
           by,
           script: [
             callAnswer("codemode", {
-              code: `return Promise.all(${JSON.stringify(children)}.map(args => tools.pi__subagents__tools__spawn(args)))`,
+              code: `return Promise.all(${JSON.stringify(extra ? children.slice(0, 1) : children)}.map(args => tools.pi__subagents__tools__spawn(args)))`,
             }),
             "Started",
             ...(parallel ? ["Partial answer"] : []),
+            ...(repeat
+              ? [
+                  callAnswer("codemode", {
+                    code: 'return tools.pi__subagents__tools__send({to:"helper-5",message:"review once more"})',
+                  }),
+                  "Reviewing",
+                ]
+              : []),
+            ...(extra
+              ? [
+                  callAnswer("codemode", {
+                    code: `return tools.pi__subagents__tools__spawn(${JSON.stringify(children[1])})`,
+                  }),
+                  "Acknowledged",
+                  callAnswer("codemode", {
+                    code: 'return tools.pi__subagents__tools__send({to:"helper-5",message:"review once more"})',
+                  }),
+                  "Reviewing",
+                  "Partial answer",
+                ]
+              : []),
             "Finished by main",
           ],
         },
@@ -106,6 +135,7 @@ for (const parallel of [false, true])
         user: "42",
         token: "123456:synthetic",
         followups: true,
+        followupRounds: repeat || extra,
       };
       const pi = adapter(server.host, cfg, ctx);
       let state = { since: 1, offset: 0 };
@@ -149,16 +179,31 @@ for (const parallel of [false, true])
       }
       assert.equal(state.pending, undefined);
       assert.deepEqual(sent, ["Started"]);
-      for (let i = 0; i < 100 && sent.length < 2; i++) {
+      if (extra) {
+        const next = api.next;
+        api.next = async () => ({ ...(await next(0)), update_id: 10 });
+        const second = await turn();
+        api.next = next;
+        for (let i = 0; i < 200; i++) {
+          if (await second.poll()) break;
+          await delay(30);
+        }
+        assert.deepEqual(sent, ["Started", "Acknowledged"]);
+      }
+      for (let i = 0; i < 100 && sent.length < (extra ? 3 : 2); i++) {
         await delay(100);
         await turn();
       }
-      assert.deepEqual(sent, ["Started", "Finished by main"]);
+      assert.deepEqual(
+        sent,
+        ["Started", ...(extra ? ["Acknowledged"] : []), "Finished by main"],
+        JSON.stringify([state.delivery, state.issue?.kind, sent]),
+      );
       await turn();
-      assert.equal(sent.length, 2);
+      assert.equal(sent.length, extra ? 3 : 2);
     },
   );
-
+}
 // Exercise the server checks independently of the worker: even an apparent
 // success from the latter must not cross a changed privacy or plan boundary.
 test("revoked grants, changed task plan, workspace, owner or main suppress a verified worker result", async (t) => {

@@ -22,6 +22,8 @@ const command = obj({
     "resume",
     "goalsOn",
     "goalsOff",
+    "returnsOn",
+    "returnsOff",
     "tasksOn",
     "tasksOff",
     "alertsOn",
@@ -46,6 +48,8 @@ const state = obj({
   enabled: bool(),
   paused: bool(),
   alerts: bool(),
+  returns: bool(),
+  returnSource: str(),
   tasks: bool(),
   goals: bool(),
   objective: opt(
@@ -74,7 +78,7 @@ const state = obj({
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = proactive.remote("review", {
-  version: 3,
+  version: 4,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),

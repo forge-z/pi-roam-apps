@@ -88,6 +88,10 @@ export type Update = {
 export type Checkpoint = {
   offset: number;
   delivery?: string;
+  // Metadata only; never enough to reconstruct a watch or replay a message.
+  watching?: number;
+  returnAttempt?: number;
+  issue?: { started: number; kind: "interrupted" | "uncertain" };
   // Last interactive turn only. No Telegram identifiers, message bodies or errors.
   edits?: { attempted: number; confirmed: number };
   muted?: boolean;
@@ -145,7 +149,7 @@ export async function step(
     await follow?.tick(current);
     return;
   }
-  follow?.cancel();
+  await follow?.before(current);
   const n = update.update_id;
   if (!Number.isSafeInteger(n) || n <= 0 || n < current.offset)
     throw Error("Invalid update sequence");
@@ -158,7 +162,10 @@ export async function step(
       ? { ...current.edits }
       : { attempted: 0, confirmed: 0 };
   const done = async (delivery = "ignored") => {
+    follow?.settle(current, last + 1);
     await save({
+      ...(current.watching ? { watching: current.watching } : {}),
+      ...(current.issue ? { issue: current.issue } : {}),
       offset: last + 1,
       since: current.since,
       delivery,
@@ -278,6 +285,14 @@ export async function step(
       "/file",
     ].includes(cmd)
   ) {
+    if (
+      !isReply(m) &&
+      !m.via_bot &&
+      !m.sender_chat &&
+      !m.is_automatic_forward &&
+      ["/status", "/menu", "/quiet", "/sound", "/help"].includes(cmd)
+    )
+      follow?.move(current, n + 1);
     if (cmd === "/quiet" || cmd === "/sound") muted = cmd === "/quiet";
     await done(current.delivery);
     await panel(
@@ -424,7 +439,7 @@ export async function step(
       !m.sender_chat &&
       !m.is_automatic_forward
     )
-      await follow?.arm(request, last + 1);
+      await follow?.arm(request, last + 1, current);
     await pi.send({ ...request, text });
     await save({ ...current, pending: { ...pending, sent: true } });
   }

@@ -21,10 +21,11 @@ const pulse = obj({
   pr: int({ min: 0, max: 9999999 }),
   stage: oneOf("none", "pr", "tests", "review"),
   event: int({ min: 0 }),
+  update: opt(obj({ event: int({ min: 1 }), text: str({ min: 1, max: 700 }) })),
 });
 export type Pulse = Static<typeof pulse>;
 export const Lane = telegram.remote("scheduled-turn", {
-  version: 4,
+  version: 5,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
@@ -34,7 +35,11 @@ export const Lane = telegram.remote("scheduled-turn", {
       obj({ kind: oneOf("wait", "skip", "reply"), text: str() }),
     ),
     progress: method(
-      obj({ main: ConversationKey, tag: str({ max: 150 }) }),
+      obj({
+        main: ConversationKey,
+        tag: str({ max: 150 }),
+        after: opt(int({ min: 0 })),
+      }),
       pulse,
     ),
     launch: method(

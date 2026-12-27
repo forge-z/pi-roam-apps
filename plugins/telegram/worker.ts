@@ -56,7 +56,7 @@ export default defineFacet((host) => {
             return result;
           }, ctx);
         },
-        progress: async ({ main, tag }, ctx) => {
+        progress: async ({ main, tag, after }, ctx) => {
           const opened = harness.value;
           const active = () =>
             !opened?.closing &&
@@ -71,7 +71,7 @@ export default defineFacet((host) => {
           if (!conv) throw Error("Unavailable");
           return conv.commit(async (tx) => {
             const live = await tx.doc(LiveDoc, conv.id);
-            const result = await pulse(tx, conv.id, live.run, tag);
+            const result = await pulse(tx, conv.id, live.run, tag, after);
             return active() ? result : summarize([], tag);
           }, ctx);
         },

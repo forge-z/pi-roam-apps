@@ -367,3 +367,92 @@ test("an uncertain edit is counted, never replaced or marked confirmed", async (
   assert.equal(h.sent.length, 2);
   assert.equal(h.sent[1][0], "Final");
 });
+
+test("private commentary: silent, bounded, reserved once and independent of the final", async () => {
+  const h = setup({ commentary: true });
+  const updates = [];
+  h.pi.progress = async (_, after) => ({
+    matched: true,
+    tools: 1,
+    reads: 1,
+    changes: 0,
+    errors: 0,
+    event: 0,
+    stage: "none",
+    ...(after !== undefined
+      ? { update: { event: after + 1, text: "Public update " + (after + 1) } }
+      : {}),
+  });
+  h.api.completion = async (text, silent) => {
+    assert.equal(silent, true);
+    assert.equal(h.read().pending.updateCount, updates.length + 1);
+    updates.push(text);
+    if (updates.length === 1) throw Error("uncertain");
+  };
+  const t = await h.start();
+  h.advance(3000);
+  await t.poll();
+  for (let i = 0; i < 6; i++) {
+    h.advance(12000);
+    await t.poll();
+  }
+  assert.deepEqual(updates, [
+    "Public update 1",
+    "Public update 2",
+    "Public update 3",
+    "Public update 4",
+  ]);
+  assert.doesNotMatch(JSON.stringify(h.read()), /Public update/);
+  assert.equal(h.sent.length, 1);
+  assert.match(h.sent[0][0], /1 min/);
+  h.finish();
+  await t.poll();
+  assert.deepEqual(h.sent.at(-1), ["Final", false, "main"]);
+  assert.deepEqual(h.removed, [81]);
+  assert.deepEqual(h.read().updates, { reserved: 4, confirmed: 3 });
+});
+test("no commentary on opt-out, recovery, changed proof or access, mute or quiet hours", async () => {
+  for (const mode of [
+    "off",
+    "progress",
+    "recovery",
+    "changed",
+    "private",
+    "mute",
+    "quiet",
+    "unmatched",
+  ]) {
+    const h = setup(
+      {
+        commentary: mode !== "off",
+        progress: mode !== "progress",
+        ...(mode === "quiet"
+          ? { quiet: { start: 23, end: 6, zone: "UTC" } }
+          : {}),
+      },
+      mode === "mute",
+    );
+    let calls = 0,
+      attempts = 0;
+    h.api.completion = async () => {
+      attempts++;
+    };
+    h.pi.progress = async () => ({
+      matched: mode !== "unmatched",
+      event: 0,
+      update: {
+        event: 2,
+        text: mode === "changed" ? String(++calls) : "Public note.",
+      },
+    });
+    if (mode === "private") h.pi.privateMain = async () => "different";
+    let t = await h.start();
+    if (mode === "recovery") t = await h.start();
+    h.advance(12000);
+    await t.poll();
+    assert.equal(attempts, 0, mode);
+    h.finish();
+    await t.poll();
+    assert.equal(h.sent.at(-1)[0], "Final");
+  }
+});

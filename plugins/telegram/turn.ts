@@ -10,7 +10,7 @@ import type {
   LiveState,
 } from "@earendil-works/pi-roam/v1/worker";
 import { telegram } from "./plugin.ts";
-import { summarize } from "./progress.ts";
+import { summarize, publicUpdate } from "./progress.ts";
 
 // Pi Roam 1.12 SessionControl.send namespaces the request by plugin.
 // Its answer() attributes a final to the nearest user-role entry, which can
@@ -40,6 +40,7 @@ export async function pulse(
   conversationId: ConversationId,
   run: LiveState["run"],
   tag: string,
+  after?: number,
 ) {
   const no = () => summarize([], tag);
   if (!run || run.inputs.length !== 1) return no();
@@ -57,7 +58,24 @@ export async function pulse(
   );
   // If the window is full, the one active submission still identifies the
   // turn. Counts in that case describe only the most recent 200 entries.
-  return summarize([...page.items, b.entry], tag);
+  const result = summarize([...page.items, b.entry], tag);
+  // Counts can be partial. For actual text require the exact input inside
+  // the bounded window, with no intervening user, reset or foreign entry.
+  if (
+    result.matched &&
+    after !== undefined &&
+    !page.next &&
+    page.items.at(-1)?.id === b.entry.id &&
+    page.items.every(
+      (e) =>
+        e.conversationId === conversationId &&
+        (e.id === b.entry.id || CompactionEntry.is(e) || !inputAuthor(e)),
+    )
+  ) {
+    const update = publicUpdate(page.items, Math.max(b.entry.id, after));
+    if (update) result.update = update;
+  }
+  return result;
 }
 const skip = { kind: "skip", text: "" } as const;
 export async function final(

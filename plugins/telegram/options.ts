@@ -6,6 +6,7 @@ export type Options = {
   followups?: boolean;
   followupRounds?: boolean;
   progress?: boolean;
+  commentary?: boolean;
   receipts?: boolean;
   quiet?: { start: number; end: number; zone: string };
   memory?: boolean;
@@ -19,6 +20,7 @@ export function checkOptions(c: Options) {
     c.followups,
     c.followupRounds,
     c.progress,
+    c.commentary,
     c.memory,
     c.receipts,
   ])

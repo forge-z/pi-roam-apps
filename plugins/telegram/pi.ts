@@ -237,14 +237,22 @@ export function adapter(
         if (lane === main) throw Error("Invalid lane");
         return lane;
       }),
-    progress: ({ conversation, tag }) =>
+    progress: ({ conversation, tag }, after) =>
       access(async (root, main) => {
         if (main !== conversation) return;
         await privateSession(root);
         const remote = await root.get(Lane, { session });
         const timeout = AbortSignal.timeout(2500);
         const result = await remote.progress(
-          { main, tag },
+          {
+            main,
+            tag,
+            ...(cfg.commentary === true &&
+            cfg.progress !== false &&
+            after !== undefined
+              ? { after }
+              : {}),
+          },
           withAbortSignal(
             root.abortSignal
               ? AbortSignal.any([root.abortSignal, timeout])

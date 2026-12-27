@@ -9,8 +9,7 @@ import { telegram } from "./plugin.ts";
 import type { Pulse } from "./contract.ts";
 
 type Entry = NonNullable<Parameters<typeof AssistantEntry.is>[0]>;
-// Only fixed categories may cross the worker boundary. Never copy output,
-// model reasoning, commands, arguments, binding identifiers or raw assistant text.
+// Default projection: only counts and fixed categories cross the worker boundary.
 function stage(line: string): Pulse["stage"] {
   const s = line.trim().replace(/^(?:📍|✅|🔄)\s*/u, "");
   if (
@@ -81,6 +80,53 @@ export function summarize(entries: readonly Entry[], tag: string): Pulse {
   }
   return no;
 }
+// Separate, explicitly enabled projection. pi-ai's provider-supplied phase
+// metadata identifies public commentary. Never infer it from prose or tags
+// in the text. Do not copy unsigned drafts, reasoning or tool blocks.
+export function publicUpdate(
+  entries: readonly Entry[],
+  after: number,
+): Pulse["update"] {
+  for (const entry of [...entries].reverse()) {
+    if (
+      !AssistantEntry.is(entry) ||
+      !Number.isSafeInteger(entry.id) ||
+      entry.id <= after ||
+      entry.model?.length !== 1
+    )
+      continue;
+    const msg = entry.model[0];
+    if (msg?.role !== "assistant" || msg.stopReason !== "toolUse") continue;
+    const parts = msg.content.filter((p) => p.type === "text");
+    if (parts.length !== 1) continue;
+    const { text: raw, textSignature } = parts[0]!;
+    if (!textSignature || textSignature.length > 512 || raw.length > 700)
+      continue;
+    try {
+      const sig = JSON.parse(textSignature);
+      if (
+        sig?.v !== 1 ||
+        typeof sig.id !== "string" ||
+        !sig.id.trim() ||
+        sig.phase !== "commentary"
+      )
+        continue;
+    } catch {
+      continue;
+    }
+    const text = raw.trim();
+    if (
+      !text ||
+      stage(text) !== "none" ||
+      !text.isWellFormed() ||
+      sensitive.test(text)
+    )
+      continue;
+    return { event: Number(entry.id), text };
+  }
+}
+const sensitive =
+  /(?:[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]|-----BEGIN|bearer\s+|(?:token|senha|password|secret|api[-_ ]?key)\s*[:=]|sk-[\w-]{12}|gh[pousr]_|\d{4,16}:[\w-]{24,}|https?:\/\/\S*[?@]|\/home\/|\/root\/|\/opt\/|\/etc\/|\x60{3}|<\/?(?:thinking|analysis|tool_call)\b)/iu;
 export const minute = 60000;
 export function notice(
   p: Pulse,

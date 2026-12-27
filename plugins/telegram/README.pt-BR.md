@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.24.0
+# Pi Telegram 0.25.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -135,13 +135,13 @@ Com o [Pi Ask](../ask/README.pt-BR.md) instalado, uma pergunta durante o turno d
 
 A revisão privada mostra a faixa, o intervalo, o máximo diário, o fuso, o início e o total de horários. Só é possível aprovar em conversa separada. Cada execução pode gerar custos mesmo sem notificação. Horários tradicionais e lembretes não mudam.
 
-### Monitoramento de entregas · Telegram 0.24.0 + Scheduler 0.8.2
+### Monitoramento de entregas · Telegram 0.25.0 + Scheduler 0.8.2
 
 Desligado por padrão. Peça um **novo monitoramento de entregas** com faixa diária e número total de consultas (`watch`, não `propose`, sem texto de tarefa). No chat privado do proprietário, confira **Tools → Crons → Pending → escolha o monitoramento → Enable delivery watch** antes do primeiro horário. Não altera aprovações anteriores. Pause ou exclua para parar e descartar eventos pendentes.
 
 Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram novas falhas de envio de lembretes ou entregas incertas de relatórios de IA agendados neste vínculo. Um diagnóstico em conversa nova, sem ferramentas, recebe até oito ocorrências com número do cron, estado e horário da reserva, sem conteúdo. Sem contexto de relatórios nem repetição automática. No máximo uma grade diária, três turnos e 24 horas a partir da proposta. Valem as instruções da sessão, os custos, a vaga compartilhada de execução e o histórico do Pi. `diagnostic claimed` não confirma entrega. Atualize as duas pastas juntas. Bot Inbox e consultas MCP remotas exigem acesso próprio autorizado no servidor e não estão incluídos.
 
-### Retorno opcional de subagente · 0.24.0
+### Retorno opcional de subagente · 0.25.0
 
 **Desativado por padrão.** Com autorização do dono, defina `"followups":true` no vínculo do bot privado escolhido. Confira **Status → Subagent follow-ups** antes de começar. A opção só muda a entrega. Não inicia agentes, não altera ferramentas nem autoriza ações. Para tarefas curtas, prefira `wait: true` na chamada nativa para receber o resultado no turno original.
 
@@ -160,3 +160,11 @@ Com autorização específica do dono, adicione `"followupRounds":true` junto de
 Continuam valendo os 60 minutos do pedido original e as verificações de privacidade, acesso, plano, modelo e tamanho. A ponte pode entregar uma única síntese final, sem repetir respostas já enviadas. Os comandos digitados `/status`, `/menu`, `/help`, `/quiet` e `/sound` podem manter o acompanhamento. Outros comandos, botões, entradas não comprovadas ou ambíguas ainda podem interrompê-lo. Uma nova mensagem depois de o resultado já estar pronto pode substituí-lo. Não há reenvio após recarga. **Status** mostra o estado registrado e o último problema, não uma confirmação de leitura.
 
 O registro privado guarda o horário de início do retorno pendente observado e o problema mais recente de interrupção ou entrega incerta, sem respostas nem títulos. Esses dados não permitem retomar o envio. O Pi Proactive 0.4.0 pode consultar os sinais com autorização separada. Se a interrupção ocorrer antes de a ponte identificar uma pendência, pode não haver registro.
+
+### Atualizações públicas durante o pedido · 0.25.0
+
+Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Durante um novo pedido individual de texto simples pelo Telegram, as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
+
+Só entram etapas concluídas do assistente antes de ferramentas, com um único bloco de texto marcado pelo provedor como `phase: commentary` no formato v1 do pi-ai. O worker confere a entrada ativa entre até 200 registros. Não encaminha rascunhos sem marcação, raciocínio, dados de ferramentas, respostas de subagentes, outras atividades da web, pedidos recuperados, lotes, citações ou anexos. Os marcos reconhecidos mantêm o formato atual. Provedores sem essa marcação seguem com o comportamento anterior. Alguns padrões sensíveis são bloqueados, sem garantia de detectar todos os segredos. Use apenas um chat pessoal de confiança.
+
+A primeira verificação ocorre a partir de três segundos e as seguintes a cada 12 segundos enquanto o turno está ativo. Até quatro reservas por turno, com no máximo 700 unidades UTF-16 por aviso. Turnos curtos e avisos entre a última verificação e a resposta final podem ficar sem mensagem separada. Silêncio, modo mudo e `"progress":false` suspendem os avisos. O registro guarda a reserva antes da única tentativa de envio e os contadores, sem texto. Sem reenvios, recuperação retroativa ou chamadas extras de IA.

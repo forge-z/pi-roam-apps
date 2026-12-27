@@ -31,7 +31,7 @@ export type Request = {
 export type Pi = {
   watch?(req: Request): Promise<Watch | undefined>;
   launch?(req: Request & { text: string }): Promise<string>;
-  progress?(req: Request): Promise<Pulse | undefined>;
+  progress?(req: Request, after?: number): Promise<Pulse | undefined>;
   privateMain?(): Promise<string>;
   taskState?(): Promise<{ main: string; idle: boolean }>;
   models?(pick?: Selection): Promise<Catalog | string>;
@@ -93,6 +93,7 @@ export type Checkpoint = {
   returnAttempt?: number;
   issue?: { started: number; kind: "interrupted" | "uncertain" };
   // Last interactive turn only. No Telegram identifiers, message bodies or errors.
+  updates?: { reserved: number; confirmed: number };
   edits?: { attempted: number; confirmed: number };
   muted?: boolean;
   since: number;
@@ -107,6 +108,9 @@ export type Checkpoint = {
     // Zero reserves an unconfirmed send. Never create a replacement for it.
     progressId?: number;
     milestone?: number;
+    updateAfter?: number;
+    updateCount?: number;
+    updatesConfirmed?: number;
   };
 };
 export type Transport = {
@@ -170,6 +174,7 @@ export async function step(
       since: current.since,
       delivery,
       muted,
+      ...(current.updates ? { updates: current.updates } : {}),
       ...(edits.attempted ? { edits } : {}),
     });
     // Never put a network operation between reserving and sending the final reply.
@@ -445,7 +450,22 @@ export async function step(
   }
   // A receipt means accepted, not successful. Never replay one on journal recovery.
   let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
-  let nextSample = started + 12000;
+  // New, single, plain owner text only. A recovered turn never backfills
+  // commentary. The normal final and the minute counter remain independent.
+  let publicUpdates =
+    cfg.commentary === true &&
+    !!api.completion &&
+    !current.pending &&
+    !reaction &&
+    !media &&
+    !quoted &&
+    !m.via_bot &&
+    !m.sender_chat &&
+    !m.is_automatic_forward &&
+    last === n &&
+    !muted &&
+    !quiet(cfg, started);
+  let nextSample = started + (publicUpdates ? 3000 : 12000);
   const prompts = questions(cfg, api, pi, conversation, n, last);
   const notify = async (text: string) => {
     await api.send(text, true).catch(() => {});
@@ -472,6 +492,7 @@ export async function step(
             await api.react?.(replyTo, "👀").catch(() => false);
         }
         const at = now();
+        if (publicUpdates && quiet(cfg, at)) publicUpdates = false;
         if (
           cfg.progress !== false &&
           pi.progress &&
@@ -482,7 +503,64 @@ export async function step(
           !quiet(cfg, at)
         ) {
           nextSample = at + 12000;
-          const p = await pi.progress(request).catch(() => undefined);
+          const after =
+            publicUpdates && (pending!.updateCount ?? 0) < 4
+              ? (pending!.updateAfter ?? 0)
+              : undefined;
+          const p = await pi.progress(request, after).catch(() => undefined);
+          const update = p?.update;
+          if (
+            after !== undefined &&
+            p?.matched &&
+            update &&
+            Number.isSafeInteger(update.event) &&
+            update.event > after &&
+            update.text.trim() &&
+            update.text.length <= 700 &&
+            api.completion &&
+            cfg.commentary === true
+          ) {
+            // Reserve this entry before sending, with no text in the journal.
+            pending = {
+              ...pending!,
+              sent: true,
+              updateAfter: update.event,
+              updateCount: (pending!.updateCount ?? 0) + 1,
+            };
+            current.updates = {
+              reserved: pending.updateCount!,
+              confirmed: pending.updatesConfirmed ?? 0,
+            };
+            await save({ ...current, pending, edits });
+            const check = await pi
+              .progress(request, after)
+              .catch(() => undefined);
+            if (
+              check?.matched &&
+              check.update?.event === update.event &&
+              check.update.text === update.text &&
+              (await pi.privateMain().catch(() => undefined)) ===
+                conversation &&
+              cfg.commentary === true &&
+              !quiet(cfg, now())
+            ) {
+              const confirmed = await api.completion(update.text, true).then(
+                () => true,
+                () => false,
+              );
+              if (confirmed) {
+                pending = {
+                  ...pending,
+                  updatesConfirmed: (pending.updatesConfirmed ?? 0) + 1,
+                };
+                current.updates = {
+                  reserved: pending.updateCount!,
+                  confirmed: pending.updatesConfirmed!,
+                };
+                await save({ ...current, pending, edits });
+              }
+            }
+          }
           const previous = pending!.progressAt;
           const fresh = !!p?.event && p.event > (pending!.milestone ?? 0);
           // Anchor updates to the turn, not to incidental milestones or poll latency.

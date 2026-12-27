@@ -8,7 +8,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 // Separate facet bundles have no shared module state. Only stub the host's
 // session context and icons; render the actual disclosure and Elanor button.
-const names = ["browser", "exa", "office", "proactive", "voice", "goals", "fallback"];
+const names = [
+  "browser", "exa", "office", "proactive", "voice", "goals", "fallback",
+  "stats", "skills", "health", "crm",
+];
 const fixture =
   "data:text/javascript," +
   encodeURIComponent(`

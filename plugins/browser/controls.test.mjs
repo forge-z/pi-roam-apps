@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { BrowserHost } from "./host.ts";
 import { SessionBrowser } from "./session-browser.ts";
 import { Tab } from "./tab.ts";
+import { snapshot } from "./snapshot.ts";
 import { BROWSER_SWITCHES } from "./contract.ts";
 import { Diagnostics } from "./diagnostics.ts";
 import { addressOf } from "./address-text.ts";
@@ -38,6 +39,21 @@ test("takeover drops in-flight reads and blocks new tools until explicit release
 	browser.control(false);
 	assert.equal(await op(async () => 1), 1);
 });
+test("snapshot counts newlines only between lines, including at the exact limit", async () => {
+	const nodes = [
+		{ nodeId: "1", role: { value: "heading" }, childIds: ["2"] },
+		{ nodeId: "2", parentId: "1", role: { value: "StaticText" }, name: { value: "Sample" } },
+	];
+	const source = { send: async () => ({ nodes }), frameIn: assert.fail };
+	const read = (max) => snapshot(source, { frame: "f", session: "s" }, max);
+	const text = "- heading\n  text: Sample";
+	assert.deepEqual(await read(text.length), { text, cut: false });
+	assert.deepEqual(await read(text.length - 1), { text: "- heading", cut: true });
+	assert.deepEqual(await read(0), { text: "", cut: true });
+	nodes[1].role.value = "Iframe";
+	assert.deepEqual(await read("- heading".length), { text: "- heading", cut: true });
+});
+
 test("diagnostics have fixed labels, no request or exception content", () => {
 	const log = new Diagnostics();
 	log.error("Uncaught", "sensitive", 2);

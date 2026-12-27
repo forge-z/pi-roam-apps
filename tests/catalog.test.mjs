@@ -31,6 +31,14 @@ test("every independent plugin has matching release metadata, local documentatio
       "@earendil-works/pi-roam/tsconfig.plugin.json",
       dir,
     );
+    for (const file of ["README.md", "README.pt-BR.md", "SKILL.md"]) {
+      const versions = read(dir + file).match(/\d+\.\d+\.\d+/g) ?? [];
+      assert.ok(
+        versions.includes(manifest.version),
+        dir + file + ": plugin version",
+      );
+      assert.ok(versions.includes(pi), dir + file + ": Pi Roam version");
+    }
     const skill = read(dir + "SKILL.md").match(
       /^---\r?\nname: ([\w-]+)\r?\ndescription: .+\r?\n---/,
     );
@@ -38,7 +46,6 @@ test("every independent plugin has matching release metadata, local documentatio
     skills.add(skill[1]);
     for (const [i, rows] of catalogs.entries()) {
       const file = i ? "README.pt-BR.md" : "README.md";
-      assert.ok(read(dir + file).trim(), dir + file);
       const matches = rows.filter((l) =>
         l.includes(`](${dir}${i ? file : ""})`),
       );

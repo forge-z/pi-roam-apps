@@ -32,12 +32,15 @@ import { audit, consolidate } from "./curate.ts";
 test("review flags duplicates and topic conflicts, never merges automatically", () => {
   const data = JSON.stringify([
     note("a", "DB: Redis"),
-    note("b", "DB: Redis"),
+    note("b", "db:   Redis"),
     note("c", "Editor: Vim"),
-    note("d", "Editor: Code"),
+    note("d", "EDITOR = Code"),
     note("memory.ai", "DB: Redis"),
   ]);
-  assert.equal(audit(data).length, 2);
+  assert.deepEqual(audit(data), [
+    { keep: "a", drop: "b", reason: "duplicate" },
+    { keep: "c", drop: "d", reason: "possible conflict" },
+  ]);
   const m = {
     keep: "a",
     drop: "b",

@@ -38,14 +38,13 @@ export async function snapshot(
 	const lines: string[] = [];
 	let size = 0;
 	const put = (depth: number, line: string) => {
-		size += line.length + depth * 2 + 1;
+		size += line.length + depth * 2 + (lines.length ? 1 : 0);
 		if (size <= max) lines.push("  ".repeat(depth) + line);
 	};
 	const document = async (frame: Frame, depth: number, nested: number): Promise<void> => {
 		const { nodes } = await source.send("Accessibility.getFullAXTree", { frameId: frame.frame }, frame.session);
 		const byId = new Map<string, Cdp>(nodes.map((node: Cdp) => [node.nodeId, node]));
 		const walk = async (node: Cdp, at: number, parentName: string): Promise<void> => {
-			if (size > max) return;
 			const role = String(node.role?.value ?? "");
 			const name = clean(node.name?.value);
 			const here = { ...frame, node: node.backendDOMNodeId as number };
@@ -78,6 +77,7 @@ export async function snapshot(
 				put(at, line);
 				next = at + 1;
 				said = name;
+				if (size > max) return;
 				if (role === "Iframe") {
 					const child = nested < FRAMES_DEEP ? await source.frameIn(here).catch(() => undefined) : undefined;
 					if (child !== undefined) await document(child, next, nested + 1).catch(() => {});
@@ -86,6 +86,7 @@ export async function snapshot(
 			}
 			if (inside)
 				for (const id of node.childIds ?? []) {
+					if (size > max) break;
 					const child = byId.get(id);
 					if (child !== undefined) await walk(child, next, said);
 				}

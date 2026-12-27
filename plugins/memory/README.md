@@ -88,11 +88,11 @@ BM25 counts terms in keys and text, not how often you read a note. The last writ
 
 Open the book in Pi Roam to search, inspect review candidates and history, or download the current manual keys and text as JSON. Editors can add and edit manual notes, restore revisions, delete notes, toggle local capture and weekly review, and paste JSON to import. Model selection still requires a direct chat command in the target session; the page shows the setting and command syntax. Re-enabling capture can resume previously configured AI and project links. Use only in a trusted session.
 
-Import format: `{"version":1,"notes":[{"key":"demo.note","text":"Example"}]}`. All keys must be new. One invalid entry rejects the batch. Limit: 100,000 characters and 100 notes including existing ones. Export is not a backup: it excludes reserved namespaces, sources and history. Files are plaintext. Only import trusted data; notes may reach a model. On a revision conflict reload the note and compare before saving.
+Import format: `{"version":1,"notes":[{"key":"demo.note","text":"Example"}]}`. All keys must be new. One invalid entry rejects the batch. Limit: 320,000 UTF-16 units (preserves export order) and 100 notes including existing ones. Export is not a backup: it excludes reserved namespaces, sources and history. Files are plaintext. Only import trusted data; notes may reach a model. On a revision conflict reload the note and compare before saving.
 
 ## Optional Telegram link (1.1)
 
-See [Pi Telegram 0.7](../telegram/README.md#07-controls-and-optional-binding-fields). Both the bridge flag and a direct Pi Roam opt-in are required. Only single original messages can trigger local preference rules and local recall. Model-based review and project recall remain disabled for plugin input. Anyone with the paired account can interact with the agent.
+See [Pi Telegram options](../telegram/README.md#09-controls-and-optional-binding-fields). Both the bridge flag and a direct Pi Roam opt-in are required. Only single original messages can trigger local preference rules and local recall. Model-based review and project recall remain disabled for plugin input. Anyone with the paired account can interact with the agent.
 
 ## Resume a single chat
 
@@ -132,10 +132,12 @@ Guided Dream can flag opposite states (such as required versus optional) and cha
 
 **1.6.2** · Optional AI review excludes Telegram memory consent commands and rechecks the notebook before model dispatch.
 
-## Private decisions · 1.7.0
+## Private decisions · 1.7.1
 
 In a notebook created in your **private session**, open **Decisions → New decision** as the Pi owner. Enter a short key (e.g. `storage`), the choice, your rationale, alternatives you rejected (or “None”) and an evidence or source label. Select **Review… → Confirm save**. The server stamps the date and revision; sources are your claims, not verified citations. Never include secrets. Memory does not extract these records from conversations, reasoning, notes or external sources.
 
 - Search in **Decisions** without enabling capture. The separate table is bound to this owner, session and book. Sharing the session, agent or book blocks access; moving the book does not transfer the records. No generic note tools, JSON transfer, Dream, project promotion or Telegram retrieval.
 - To recall after compaction, with local capture enabled for you in exactly this one local notebook, send **`Pi Memory: decision storage`** as a standalone message in the private Pi Roam main chat. Only the current active record is included in that model request as untrusted historical data (JSON up to 1,200 UTF-16 units), never a rule or authorization. No extra model call. The provider can see it and the answer may quote it. Turning capture off stops chat retrieval. Nothing here changes consent.
 - Up to 24 records including archived ones; no automatic eviction. Key: 1–36 lowercase ASCII letters, digits, `-` or `_`, starting alphanumeric. Single-line choice / rationale / alternatives / source: 160 / 200 / 120 / 120 characters, draft JSON up to 1,000 units. **Edit → Archive** pauses recall. Clear the checkbox to resume. **History → Restore as draft** lets you review and save one of up to three prior versions. Refresh before editing; concurrent changes invalidate stale saves and erasures. Leaving the tab loses drafts. **Erase** permanently removes the record and its history. Deleting the notebook clears its records, not backups or chat history.
+
+**1.7.1** · Import preserves note order and accepts full escaped exports.

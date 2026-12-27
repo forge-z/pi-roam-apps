@@ -2,6 +2,6 @@
   "name": "forge.backups",
   "title": "Pi Backups",
   "description": "Owner-only file checks and offline encrypted recovery for Scheduler, Proactive, Telegram and optional Pi Skills drafts.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "requires": ["pi.things"]
 }

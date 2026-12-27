@@ -1,6 +1,6 @@
 # Tasks
 
-O Pi Tasks acompanha um objetivo com até 20 etapas em ordem por sessão. Não inicia trabalho em segundo plano, não agenda tarefas e não precisa de outro serviço. [English](README.md) · [Instalação](SKILL.md)
+O Pi Tasks acompanha um objetivo com até 20 etapas em ordem por sessão do Pi Roam 1.12.0. Não inicia trabalho em segundo plano, não agenda tarefas e não precisa de outro serviço. [English](README.md) · [Instalação](SKILL.md)
 
 Peça: “Acompanhe a preparação do relatório em três etapas: roteiro, redação e revisão.” O agente cria o painel **Tasks** na sessão quando necessário. Abaixo do campo de mensagem aparecem a contagem e a próxima etapa. Expanda para ver a lista, a última nota e **Draft continuation**, que insere um pedido de retomada para você revisar, sem enviar. O painel mostra também o estado final. Pelo Telegram já vinculado à mesma sessão, peça o progresso ou a retomada em linguagem natural. Não há novos menus nem mensagens automáticas.
 

@@ -1,6 +1,6 @@
 # Tasks
 
-Pi Tasks tracks one goal and up to 20 ordered steps in a Pi Roam session. It does not start a background job, schedule work or require a separate service. [Português](README.pt-BR.md) · [Install](SKILL.md)
+Pi Tasks tracks one goal and up to 20 ordered steps in a Pi Roam 1.12.0 session. It does not start a background job, schedule work or require a separate service. [Português](README.pt-BR.md) · [Install](SKILL.md)
 
 Ask “Track preparing a report in three steps: outline, draft, review.” The agent creates a **Tasks** board here when needed. Active work shows a compact count and the next step below the composer. Expand it for the checklist, the last note and **Draft continuation**, which inserts a request for review without sending. Open the board for the full plan, including the final state. In a Telegram chat already paired to this session, ask for progress or continuation in ordinary language. No Telegram menu changes or automatic messages.
 

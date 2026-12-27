@@ -225,7 +225,10 @@ for (const included of [false, true]) {
       );
       const log = result.stdout + result.stderr;
       assert.ok(!log.includes(dirname(f.root)));
-      assert.doesNotMatch(log, /Private example|sqlite|synthetic|mock-reference/i);
+      assert.doesNotMatch(
+        log,
+        /Private example|sqlite|synthetic|mock-reference/i,
+      );
     }
     const failed = call("verify", f.archive, f.stage);
     assert.notEqual(failed.status, 0);
@@ -254,7 +257,9 @@ test("populated Skills library: isolated private restore keeps owner boundaries 
   assert.deepEqual(readFileSync(restored), original);
   const db = new DatabaseSync(restored);
   try {
-    const find = db.prepare("SELECT versions FROM drafts WHERE owner=? AND id=?");
+    const find = db.prepare(
+      "SELECT versions FROM drafts WHERE owner=? AND id=?",
+    );
     assert.equal(find.get("unknown", "same-id"), undefined);
     for (const owner of ["first", "second"]) {
       const rows = JSON.parse(find.get(owner, "same-id").versions);
@@ -406,4 +411,28 @@ test("authenticated but invalid Skills archives fail before staging", (t) => {
   oldEnvelope(f, names);
   assert.throws(f.extract);
   assert.ok(!existsSync(f.stage));
+});
+
+test("reject incomplete Skills revisions, including a damaged older version", (t) => {
+  const f = fixture(t);
+  const file = addLibrary(f);
+  for (const bad of [
+    null,
+    {},
+    { revision: 1, at: 100, draft: { name: "name" } },
+  ]) {
+    const db = new DatabaseSync(file);
+    try {
+      const [head] = JSON.parse(
+        db.prepare("SELECT versions FROM drafts LIMIT 1").get().versions,
+      );
+      db.prepare("UPDATE drafts SET versions=?").run(
+        JSON.stringify([head, bad]),
+      );
+    } finally {
+      db.close();
+    }
+    assert.throws(f.create);
+    assert.ok(!existsSync(f.archive));
+  }
 });

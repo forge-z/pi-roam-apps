@@ -97,7 +97,9 @@ export function keygen(path: string) {
   }
 }
 function validateSkills(db: DatabaseSync) {
-  check(db.prepare("PRAGMA integrity_check(1)").get()?.integrity_check === "ok");
+  check(
+    db.prepare("PRAGMA integrity_check(1)").get()?.integrity_check === "ok",
+  );
   const columns = db.prepare("PRAGMA table_info(drafts)").all();
   const expected = ["owner", "id", "versions"];
   check(
@@ -111,10 +113,24 @@ function validateSkills(db: DatabaseSync) {
       ),
   );
   // A structurally sound database can still have unreadable revision lists.
-  const invalid = db.prepare(`SELECT 1 FROM drafts WHERE
-    typeof(versions) != 'text' OR NOT json_valid(versions)
-    OR json_array_length(versions) < 1 LIMIT 1`);
-  check(!invalid.get());
+  for (const row of db.prepare("SELECT versions FROM drafts").iterate()) {
+    check(typeof row.versions === "string");
+    const versions: unknown = JSON.parse(String(row.versions));
+    check(
+      Array.isArray(versions) && versions.length > 0 && versions.length <= 20,
+    );
+    for (const v of versions) {
+      check(
+        Number.isSafeInteger(v?.revision) &&
+          v.revision > 0 &&
+          Number.isSafeInteger(v.at),
+      );
+      if (v.restoredFrom !== undefined)
+        check(Number.isSafeInteger(v.restoredFrom));
+      for (const key of ["name", "description", "triggers", "body"])
+        check(typeof v.draft?.[key] === "string");
+    }
+  }
 }
 function validate(entries: Entry[]) {
   const names = new Set<string>();
@@ -145,7 +161,9 @@ function validate(entries: Entry[]) {
           check(has.get("drafts"));
           validateSkills(db);
         } else {
-          check(db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok");
+          check(
+            db.prepare("PRAGMA quick_check(1)").get()?.quick_check === "ok",
+          );
           for (const table of name === sources.scheduler
             ? ["reminders", "history", "reports", "receipts"]
             : ["reviews"])

@@ -243,7 +243,10 @@ export function transport(
     },
     async send(text, silent = false, conversation) {
       if (conversation) recent = undefined;
+      if (!text.trim()) throw new ApiError(0);
       for (const part of split(text)) {
+        // A trailing newline can land in its own chunk. Keep the original for /file.
+        if (!part.trim()) continue;
         const formatted =
           text.length <= 4000 ? format(part) : { text: part, entities: [] };
         let rich = formatted.entities.length > 0;

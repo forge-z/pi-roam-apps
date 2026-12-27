@@ -4,7 +4,7 @@ import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
 import { useState, useMemo, useRef } from "react";
 import { useMe, useAction } from "@earendil-works/pi-roam/v1/web";
-import { exportNotes } from "./transfer.ts";
+import { exportNotes, transferLimit } from "./transfer.ts";
 import { history, manualKey, recall, type Note } from "./core.ts";
 import { audit, stale } from "./curate.ts";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -376,7 +376,7 @@ function Notebook({ held, workspace, thing }: Props) {
                 <>
                   <textarea
                     rows={4}
-                    maxLength={100000}
+                    maxLength={transferLimit}
                     placeholder="Paste JSON"
                     aria-label="Paste JSON"
                     value={json}

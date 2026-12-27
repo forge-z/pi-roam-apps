@@ -333,6 +333,11 @@ export function Editor({
           {taken ? "Give control back" : "Take control"}
         </button>
       </div>
+      {files.length >= 200 && (
+        <small>
+          The file picker is limited to the first 200 files by name.
+        </small>
+      )}
       <div className={css.actions}>
         <select
           disabled={busy || !taken}

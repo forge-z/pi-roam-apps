@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.22.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.23.1 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -44,11 +44,11 @@ As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matc
 
 One proposal, one agenda slot. Example: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Both endpoints count. Starting at 07:00 this covers a full day; if approved mid-day it starts at the next slot and the remaining count carries into the following day. Choose 30, 60 or 120 minutes, aligned endpoints on the same day. Local clocks skip missing times and run a repeated time only once.
 
-`runs` is the explicit **total**, not a daily count. Maximum: 30 × slots per full day, capped at 930. No automatic renewal. Each slot can start a separate AI conversation and incur charges, even if no message is sent. Windows require Pi Telegram 0.21.0 and owner approval in separate mode. Never authorize via a clarification button. Fixed schedules keep the 30-run cap. Literal reminders do not accept windows.
+`runs` is the explicit **total**, not a daily count. Maximum: 30 × slots per full day, capped at 930. No automatic renewal. Each slot can start a separate AI conversation and incur charges, even if no message is sent. Windows require Pi Telegram 0.21.0 or later and owner approval in separate mode. Never authorize via a clarification button. Fixed schedules keep the 30-run cap. Literal reminders do not accept windows.
 
 Only the scheduled minute is eligible. Missed slots consume the count without replay. A late poll combines missed slots into one claim; only a current slot may start. Pause revokes authorization; reviewing again schedules the remaining count from the next future slot. Delete window tasks before downgrading; older releases do not understand this clock format.
 
-## Delivery watch · Scheduler 0.8.0 + Telegram 0.22.0
+## Delivery watch · Scheduler 0.8.2 + Telegram 0.23.1
 
 **Off by default.** To check this pairing’s scheduled deliveries without paying for an AI turn on every check, ask for a **new delivery watch**. For example: “Check for failed scheduled deliveries every 30 minutes from 07:00 to 22:00, São Paulo time, 31 checks total.” The reminders tool uses `action: "watch"`, `when: "daily 07:00-22:00/30m"`, `zone: "America/Sao_Paulo"`, `runs: 31`. No `text`, arbitrary conditions or external access. Normal `propose` windows remain unconditional. Nothing converts, cancels or approves an existing schedule.
 
@@ -59,7 +59,7 @@ In the owner’s paired private Telegram chat, open **Tools → Crons → Pendin
 - At most one full grid of checks (up to 48), three diagnostic turns and 24 hours from proposal, whichever runs out first. Other due AI tasks take priority. Late checks consume slots without replay. Unclaimed evidence can reach a later eligible check before expiry. A diagnostic shares the scheduled turn slot and may delay other tasks.
 - The slot, consumed evidence, budget and History claim commit together **before** launch. A crash may leave `diagnostic claimed` with unknown outcome. No automatic retry or refund. Revocation cannot recall a claim. Keep the clock accurate and do not roll back permissions or cursors from backups. Remove watches before downgrading.
 
-## Bot Inbox · Scheduler 0.8.1 · offline adapter only
+## Bot Inbox · Scheduler 0.8.2 · offline adapter only
 
 **No live polling or delivery.** Installation changes no schedules, permissions, model calls or agenda tables. Neither plugin facet loads `inbox.ts`. It has no tool, endpoint, activation button or timer. `watch` still checks local delivery failures only. Run `node --test inbox.test.mjs` in this folder for a synthetic demonstration.
 
@@ -72,3 +72,5 @@ The session’s MCP tools are not a scoped server grant. Pi Roam 1.12.0 document
 3. A private SQLite connection and clock. The adapter takes one baseline, then at most one daily grid (48 checks), three fixed notices and 24 hours from proposal. Each check reads at most one page with a five-second timeout. Missed slots are spent, not replayed. Empty or duplicate pages return nothing. New IDs yield only a fixed English notice, never instructions or a model turn. A future sender must verify the same private destination and grant again immediately before sending.
 
 The local table stores binding/review and event ID hashes, scheduling state and cursors, not credentials or bodies. Slots commit before reads; cursor, deduplication and notice budget commit together before returning a notice. An interruption can lose a notice. No retries of claimed notices or automatic renewal. Revocation and completion remove state; expiry is cleaned on check or a new start. Protect backups and never restore stale grants or cursors into service.
+
+**0.8.2** · Resuming an active recurring reminder leaves its next delivery unchanged.

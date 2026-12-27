@@ -1,10 +1,14 @@
 # Pi Voice
 
-0.3 · Web beta
+0.4.0 · Web beta
 
 [Português](README.pt-BR.md) · [Installation](SKILL.md) · Pi Roam 1.12.0
 
-Talk to the **current main agent**, not a second assistant. In an owner-only private session, open **Voice** or **Open Voice** over HTTPS. No Telegram, separate service, background microphone, worker tools or automatic connection. The pane needs read and send access. One active turn per installation.
+Talk to the **current main agent**, not a second assistant. In the main conversation of a private owner session, tap the microphone beside **Send** in the web app over HTTPS. No Telegram, separate service, background microphone, worker tools or automatic connection. The pane needs read and send access. One active turn per installation.
+
+**Open Voice** brings up the same panel as **Tools → Voice**. It leaves the typed draft alone. Opening the panel does not request microphone access, start a call, send a message or contact a speech provider. Choose **Record & review** for manual input or **Start call** for hands-free mode.
+
+On a phone with several extra buttons, look under **More (⋯)** beside Send. The shortcut needs the session's native side area and private access on both the session and its agent. It stays hidden on the new-session screen, in subagent tabs and while access is unresolved. The **Open Voice** command remains available in session frames.
 
 **Test mic & speaker · local** asks to record three seconds of your own voice and replay it on the device. No provider call, transcript, upload or save. If you hear nothing, check microphone permission, media volume and Bluetooth before starting a paid turn.
 
@@ -22,7 +26,7 @@ Outside the local test, audio streams through Pi Roam to the selected service as
 - [OpenAI transcription](https://developers.openai.com/api/docs/guides/realtime-transcription): `gpt-live-transcribe`, `gpt-realtime-whisper`.
 - [Mistral realtime STT](https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-in-realtime): `voxtral-mini-transcribe-realtime-3`.
 
-Only the listed adapters are supported. The main agent writes the answer. The UI and access checks follow Pi Browser (MIT notices included).
+Only the listed adapters are supported. The main agent writes the answer. The UI and access checks follow Pi Browser (MIT notices included). The shortcut placement is inspired by [Voice mode](https://github.com/badlogic/pi-roam-voice/tree/3f6ba0f8657dcfe75f9c5135968b4db49070acfe). It uses Pi Roam’s native composer slot and the existing Pi Voice panel; no additional speech service or model download.
 
 ## Realtime Voice · OpenAI GPT-Live 1.2
 

@@ -5,7 +5,6 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-  plugin,
   useAction,
   useHeld,
   usePageView,
@@ -15,6 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import {
+  composerPart,
   SessionParts,
   sidePart,
   type SideCommandsProps,
@@ -23,24 +23,7 @@ import {
 import { voice } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
-function MicIcon() {
-  return (
-    <svg
-      width="1em"
-      height="1em"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <rect x="9" y="2" width="6" height="13" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
-    </svg>
-  );
-}
-const pane = plugin("forge.voice").sidePart<string | undefined>("pane");
+import { MicIcon, Microphone, pane } from "./microphone.tsx";
 const labels = voice.messages({
   en: { title: "Voice", open: "Open Voice" },
 });
@@ -51,6 +34,11 @@ const show = {
 };
 export default defineFacet((_, self) => {
   self.contribute(Translations, labels.translations);
+  composerPart(self, {
+    slot: "controls",
+    part: voice.id("microphone"),
+    component: Microphone,
+  });
   self.contribute(SessionParts, [
     sidePart({
       token: pane,

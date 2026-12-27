@@ -23,10 +23,12 @@ import {
   observeReturns,
   type ReturnStatus,
 } from "./core.ts";
+import { batchControl } from "./batch.ts";
 import { store } from "./store.ts";
 type Context = Ctx<PiRoamPrincipal>;
 type Target = {
   target: string;
+  account?: string;
   returns?: () => Promise<ReturnStatus[] | undefined>;
   deliver: (claim: () => Promise<number>) => Promise<void>;
 };
@@ -104,9 +106,14 @@ export default defineFacet((host) => {
     }
     return undefined;
   }
+  const batch = batchControl(() => db, target, requirePrivate);
   host.serve(
     Review,
     ({ session }, principal) => ({
+      batch: async (input, ctx) => {
+        if (principal.kind !== "person" || !db) throw Error("Unavailable");
+        return batch(session, principal.person, input, ctx);
+      },
       change: async (input, ctx) => {
         if (principal.kind !== "person" || !db) throw Error("Unavailable");
         const person = principal.person;

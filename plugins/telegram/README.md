@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.25.0 — Optional Pi Scheduler 0.8.2: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.25.1 — Optional Pi Scheduler 0.8.2: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -139,13 +139,13 @@ With [Pi Ask](../ask/) installed, a clarification during a Telegram turn can sho
 
 The private review shows both endpoints, interval, daily maximum, zone, start and total slots. Only separate mode can be approved. Each run may cost money even without a notification. Standard schedules and reminders are unchanged.
 
-### Delivery watch · Telegram 0.25.0 + Scheduler 0.8.2
+### Delivery watch · Telegram 0.25.1 + Scheduler 0.8.2
 
 Off by default. Ask for a **new delivery watch** with a daily window and a total check count (`watch`, not `propose`; no task text). In the owner’s paired private chat, review **Tools → Crons → Pending → select the watch → Enable delivery watch** before the first slot. No change to existing approvals. Pause or delete to stop and discard pending evidence.
 
 Empty checks cost a slot but send nothing and use no AI. Only new failed reminder sends or uncertain scheduled AI report deliveries in this pairing qualify. One fresh tool-free diagnostic gets up to eight cron IDs, statuses and claim times, no bodies. No report context or automatic retry. At most one daily grid, three turns and 24h from proposal. Session instructions, model charges, shared scheduled turn capacity and Pi history apply. `diagnostic claimed` does not confirm delivery. Upgrade both folders together. Bot Inbox and remote MCP checks are not included; they require separately authorized server-side event access.
 
-### Optional subagent follow-ups · 0.25.0
+### Optional subagent follow-ups · 0.25.1
 
 **Off by default.** With owner approval, set `"followups":true` on the intended private bot binding. Check **Status → Subagent follow-ups** before starting work. This switch only changes delivery. It does not start an agent, change tools or authorize actions. For short tasks prefer native `wait: true` so the result stays in the original turn.
 
@@ -172,3 +172,5 @@ Off by default. With separate owner approval, set `"commentary":true` on a priva
 Only completed assistant steps before tools with a single text block carrying pi-ai v1 `phase: commentary` qualify. The worker checks the active input within 200 entries. No unmarked drafts, reasoning, tool payloads, child replies, other web activity, recovered requests, batches, quotes or attachments. Recognized milestones use their existing templates. Providers without phase metadata keep the existing behavior. Some sensitive patterns are excluded; this is not a complete secret filter. Only pair a trusted personal chat.
 
 The first sample is due after three seconds, then every 12 seconds while the turn remains active. At most four slots per turn and 700 UTF-16 units each. Short turns or updates between the last sample and the final reply may produce no separate notice. Quiet hours, mute and `"progress":false` suppress these messages. The checkpoint reserves an entry before the one send attempt and records counters, not the text. No retry or backlog. No additional model calls.
+
+**0.25.1** · For the optional Pi Proactive 0.5.0 **All bots** owner panel, verified private alert offers include an in-memory account comparison value. No account identifier goes to the panel. No new setting, grant or automatic action on upgrade.

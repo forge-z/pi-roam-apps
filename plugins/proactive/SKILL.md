@@ -3,7 +3,7 @@ name: install-pi-proactive
 description: Install private follow-ups without enabling sources or notices.
 ---
 
-# Install Pi Proactive 0.4.0
+# Install Pi Proactive 0.5.0
 
 1. Ask before installation, upgrades or any restart. Review `plugins/proactive` at a trusted revision. Verify Pi Roam 1.12.0 and Node 26.15 with Temporal and SQLite. Run `node --test *.test.mjs`, strict TypeScript and `pi-roam plugin check . --json` in this folder with matching dependencies. Stop on failure.
 2. Install only this folder via native controls. Optional integrations are separate: Tasks 0.1.1+ for task signals, Scheduler 0.3.1+ for background checks, Telegram 0.11.1+ for count-only alerts. Ask before reloading the bridge. Check loaded state and errors. No agent tools are added.
@@ -18,3 +18,5 @@ Verify the 0.2.3 session shortcut on desktop and phone: direct when installed al
 0.3.0: Goals 0.3+ is an optional panel-only source. Leave it disconnected. Verify with synthetic fixtures that missing data is not success, pause stops checks, only status and deadline information appear and no Goals signal enters background claims or alerts. No new delivery permission is needed.
 
 0.4.0: leave **Connect returns** off. Explain private count-only alerts, one pending watch and the last recorded issue, the 15-minute threshold and no retry. Requires explicitly enabled Pi Telegram 0.24.0 follow-ups and alerts on the same pairing. Use synthetic checkpoints to check the time boundary, dismissal, pause, unavailability and revocation. No real messages or grants.
+
+0.5.0: show the owner **All bots → Review all bots** (Telegram 0.25.1+). One source, active private verified alerts, same owner and account, current bots only. A preview is not permission to apply. Never approve a batch on the person's behalf. Explain the reset of local observations on disconnect. Run the batch and server tests with synthetic data, including stale selections, lost access, changed pairings, expiration and atomic rollback. Do not enable sources or alerts during installation.

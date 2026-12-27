@@ -162,3 +162,65 @@ test(
     }
   },
 );
+
+test(
+  "All bots: native owner review from one session updates both private sessions only on confirmation",
+  { timeout: 45000 },
+  async (t) => {
+    const dir = fileURLToPath(new URL("./", import.meta.url));
+    const server = await testServer(
+      { plugins: [dir, TEST_MODEL_PROVIDER] },
+      ctx,
+    );
+    const sessions = [];
+    t.after(async () => {
+      for (const h of sessions) await h.close(ctx);
+      await server.close(ctx);
+    });
+    for (let i = 0; i < 2; i++)
+      sessions.push(
+        await testHarness(
+          server,
+          { plugins: [], settings: "agent thing" },
+          ctx,
+        ),
+      );
+    const admin = await owner(server, ctx),
+      guest = await person(server, { name: "Guest" }, ctx);
+    const bus = channel("forge.proactive.telegram.v1");
+    const offer = (q) => {
+      const i = sessions.findIndex((h) => h.session === q.session);
+      if (i >= 0)
+        q.offers.push({
+          account: "same",
+          target: "sample-" + i,
+          returns: async () => [],
+        });
+    };
+    bus.subscribe(offer);
+    t.after(() => bus.unsubscribe(offer));
+    const call = async (i, method, input, by = admin) =>
+      (await server.client(by, ctx)).root(
+        async (root) =>
+          (await root.get(Review, { session: sessions[i].session }))[method](
+            input,
+            root,
+          ),
+        ctx,
+      );
+    for (const i of [0, 1]) {
+      const s = await call(i, "change", { action: "enable", revision: 0 });
+      await call(i, "change", { action: "alertsOn", revision: s.revision });
+    }
+    const action = "returnsOn";
+    await assert.rejects(call(0, "batch", { action }, guest));
+    const preview = await call(0, "batch", { action });
+    assert.equal(preview.count, 2, preview.message);
+    assert.ok(preview.ticket);
+    assert.equal((await call(1, "change", { action: "get" })).returns, false);
+    const applied = await call(0, "batch", { action, ticket: preview.ticket });
+    assert.equal(applied.count, 2, applied.message);
+    for (const i of [0, 1])
+      assert.equal((await call(i, "change", { action: "get" })).returns, true);
+  },
+);

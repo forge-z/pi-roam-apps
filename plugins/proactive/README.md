@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.0 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.5.0 · Pi Roam 1.12.0
 
 Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 
@@ -24,3 +24,9 @@ With alerts enabled, a new manual follow-up with an advance review can opt into 
 With verified private Telegram alerts and Pi Telegram 0.24.0 follow-ups, the owner can choose **Sources & alerts → Connect returns**. Off by default, independent of extended rounds. Only watches started after connection qualify. The source reads timestamps and status for the observed pending group and the latest recorded interruption or uncertain dispatch, never answers, transcripts or chat identifiers. A pending return is ready for review after 15 minutes; work may still be running. Interruptions and uncertainty qualify on the next check. Early failures before observation may be invisible. This is not a delivery log.
 
 The usual count-only limits, private pairing, quiet hours and idle checks apply. No immediate message is guaranteed. The panel stores timestamps, outcome and review flags locally. **Dismiss** affects this signal only; a change of outcome can qualify again. A confirmed return clears its pending review on refresh. Disconnecting returns or turning alerts off clears the source's local review state, not the Telegram checkpoint. No AI, restart or resend.
+
+### All bots · 0.5.0
+
+In one private session, open **Tools → Proactive → All bots**. Choose **Connect** or **Disconnect** for returns, Tasks or Goals, then **Review all bots**. The owner sees how many bots qualify and how many would change. Cancel to leave everything unchanged, or confirm once within two minutes. If the selection changes, review again. The operation applies to the entire reviewed selection or none. To exclude an individual bot, use the ordinary per-session controls instead.
+
+Requires Pi Telegram 0.25.1 or later for account matching. Only current private sessions of this owner on the same Telegram account with active Proactive and already verified alerts qualify. Connecting returns also requires follow-ups. No paused sessions, new alert destinations, automatic defaults for future bots, shared notes, copied tasks or changes to other sources. A connection is a preference, not proof that the underlying plugin is available. Disconnecting Tasks forgets its local observation; disconnecting returns removes its local review state, not the Telegram checkpoint. Existing count-only alerts can include new eligible reviews. Goals stays panel-only. No background agent starts.

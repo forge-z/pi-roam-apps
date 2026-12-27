@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.0 · Pi Roam 1.12.0
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.5.0 · Pi Roam 1.12.0
 
 Abra **Proactive** na barra da sessão ou use **Open Proactive**. Só o dono, em sessão privada, pode selecionar **Enable for this session**. As conexões opcionais em **Sources & alerts** vêm desligadas. Não lê conversas nem caixa de entrada, não aciona IA, não fornece ferramenta ao agente, não cria rascunhos e não realiza ações externas por conta própria.
 
@@ -24,3 +24,9 @@ Com alertas ativos, ao criar uma pendência manual com revisão antecipada, voc�
 Com alertas privados verificados e o acompanhamento no Pi Telegram 0.24.0, o dono pode escolher **Sources & alerts → Connect returns**. Vem desligado e independe das rodadas adicionais. Só considera acompanhamentos iniciados após a conexão. Lê o horário e o estado do grupo pendente observado e do último problema registrado, sem respostas, histórico ou identificadores do chat. Após 15 minutos de espera, o retorno entra em revisão, mas o trabalho pode continuar em andamento. Uma interrupção ou entrega incerta entra na próxima verificação. Uma falha anterior à primeira observação pode não aparecer. Não é um histórico de entregas.
 
 Valem as mesmas regras de contagem, vínculo privado, silêncio e sessão ociosa. Não há garantia de aviso imediato. O painel guarda localmente horários, estado e marcações de revisão. **Dismiss** dispensa apenas aquele sinal; uma mudança de estado pode exigir nova revisão. A confirmação do envio remove a espera na próxima consulta. Desconectar a fonte ou desligar os alertas limpa esses dados do Proactive, não o registro do Telegram. Sem IA, retomada ou reenvio.
+
+### All bots · 0.5.0
+
+Em uma sessão privada, abra **Tools → Proactive → All bots**. Escolha conectar ou desconectar retornos, Tasks ou Goals e toque em **Review all bots**. O dono vê quantos bots podem participar e quantos serão alterados. Cancele para não alterar nada ou confirme uma vez em até dois minutos. Se a seleção mudar, faça uma nova revisão. A alteração vale para todo o conjunto revisado ou para nenhum bot. Para fazer exceções, use os controles individuais.
+
+O Pi Telegram 0.25.1 ou posterior identifica a mesma conta. Só participam sessões privadas atuais do mesmo dono, na mesma conta do Telegram, com Proactive ativo e alertas previamente verificados. Conectar retornos também exige acompanhamento de subagentes. Não inclui sessões pausadas, não autoriza novos destinos de alerta, não cria padrões para bots futuros, não compartilha notas nem copia tarefas. A conexão registra uma preferência e não garante que o plugin esteja disponível. Desconectar Tasks apaga a observação local; desconectar retornos limpa a revisão local, não o registro do Telegram. Novas pendências podem entrar nos avisos de contagem já autorizados. Goals continua só no painel. Nenhum agente é iniciado.

@@ -26,6 +26,34 @@ export function store(file: string) {
         person,
       );
     },
+    // No task titles or review data in a batch preview.
+    paired(person: string) {
+      return db
+        .prepare(
+          `SELECT session,json_extract(data,'$.pin') AS pin,
+        json_extract(data,'$.revision') AS revision,json_extract(data,'$.returnsSince') IS NOT NULL AS returnsActive,
+        json_extract(data,'$.tasks') AS tasks,json_extract(data,'$.goals') AS goals
+        FROM reviews WHERE person=? AND json_extract(data,'$.paused')=0 AND json_extract(data,'$.pin')!='' ORDER BY session`,
+        )
+        .all(person) as {
+        session: string;
+        pin: string;
+        revision: number;
+        returnsActive: number;
+        tasks: number;
+        goals: number | null;
+      }[];
+    },
+    atomic(fn: () => void) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        fn();
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
     enabled() {
       return db
         .prepare(

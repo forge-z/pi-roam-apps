@@ -1,6 +1,6 @@
 {
   "name": "forge-voice",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "type": "module",
   "private": true,
   "description": "Live transcription and local playback for the current main agent.",

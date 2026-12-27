@@ -7,7 +7,6 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const health = plugin("forge.health");
 
@@ -38,18 +37,13 @@ export function available(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
 }
 
-const prefRowsValue = oneOf("5", "10", "30");
-const prefRowsSchema = obj({
-  base: prefRowsValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefRowsValue }), {
-    max: 256,
+export const rowsOptions = ["5", "10", "30"] as const;
+const value = oneOf(...rowsOptions);
+export const prefRows = health.preference("display-rows", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "30", overrides: [] },
 });
-export const prefRows = health.preference<Static<typeof prefRowsSchema>>(
-  "display-rows",
-  {
-    version: 1,
-    schema: prefRowsSchema,
-    default: { base: "30", overrides: [] },
-  },
-);

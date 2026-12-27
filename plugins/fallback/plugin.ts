@@ -4,6 +4,7 @@ import {
   viewer,
   obj,
   ThingsList,
+  until,
   type ThingListRow,
   type Ctx,
   type WorkspaceId,
@@ -44,8 +45,6 @@ export async function available(workspace: WorkspaceId, ctx: Ctx) {
     kind: Availability.name,
     from: "",
   });
-  const watch = await list.list.watch(ctx);
-  const rows = watch.value.rows;
-  await watch.stop();
+  const { rows } = await until(list.list, () => true, ctx);
   return rows.some(visible);
 }

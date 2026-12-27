@@ -2,11 +2,11 @@ import {
   plugin,
   admin,
   viewer,
+  type ThingListRow,
   WorkspaceId,
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const crm = plugin("forge.crm");
 export const labels = crm.messages({
@@ -29,19 +29,22 @@ export const Availability = crm.thing("availability", {
     read: { atLeast: viewer, label: labels.message("access"), gives: [] },
   },
 });
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 
-const prefFirstValue = oneOf("Pipeline", "Follow-ups", "Companies", "Contacts");
-const prefFirstSchema = obj({
-  base: prefFirstValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefFirstValue }), {
-    max: 256,
+export const firstOptions = [
+  "Pipeline",
+  "Follow-ups",
+  "Companies",
+  "Contacts",
+] as const;
+const value = oneOf(...firstOptions);
+export const prefFirst = crm.preference("display-first", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "Pipeline", overrides: [] },
 });
-export const prefFirst = crm.preference<Static<typeof prefFirstSchema>>(
-  "display-first",
-  {
-    version: 1,
-    schema: prefFirstSchema,
-    default: { base: "Pipeline", overrides: [] },
-  },
-);

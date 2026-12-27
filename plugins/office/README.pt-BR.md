@@ -1,10 +1,10 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.7 · Pi Roam 1.12.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.8 · Pi Roam 1.12.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
-## Ferramentas do agente · 0.4.7
+## Ferramentas do agente · 0.4.8
 
 Instale uma vez em **Global**. Chats e projetos atuais e novos herdam Office, salvo quando **Inherit things** está desligado. Para desativar em um chat (inclusive na sessão de um bot) ou em um projeto e nos chats que herdam dele, abra **Settings → Agent tools → Office** nesse local e escolha **Disable here** na opção herdada. Use **Enable** no mesmo local para reativar. Nada muda nos demais locais. O painel e a ferramenta de documentos ficam indisponíveis. Salve os rascunhos antes. Os arquivos e o controle manual são mantidos. Reativar o Office não devolve o controle ao agente.
 

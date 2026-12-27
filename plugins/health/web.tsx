@@ -5,6 +5,7 @@ import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
   ThingsList,
+  type SessionId,
   type WorkspaceId,
   Translations,
   uuidv7,
@@ -27,14 +28,19 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import {
   SessionParts,
   sidePart,
-  type SideCommandsProps,
-  type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Availability, available, labels, health, prefRows } from "./plugin.ts";
+import {
+  Availability,
+  available,
+  labels,
+  health,
+  prefRows,
+  rowsOptions,
+} from "./plugin.ts";
 import { Continuous, Review } from "./contract.ts";
 import { Panel } from "./editor.tsx";
 import { useState } from "react";
-const pane = plugin("forge.health").sidePart<string | undefined>("pane");
+const pane = plugin("forge.health").sidePart<undefined>("pane");
 const show = {
   id: health.id("open"),
   title: labels.message("open"),
@@ -47,7 +53,7 @@ export default defineFacet((_host, self) => {
     prefRows,
     labels.message("displayGroup"),
     labels.message("prefRows"),
-    { "5": "5", "10": "10", "30": "30" },
+    rowsOptions,
   );
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {
@@ -62,12 +68,12 @@ export default defineFacet((_host, self) => {
       token: pane,
       title: labels.message("title"),
       icon: MonitoringIcon,
-      component: View,
-      commands: Commands,
-      route: {
-        parse: (segments) =>
-          segments.length === 0 ? { value: undefined, inner: [] } : undefined,
-        format: () => [],
+      component: function View({ session }) {
+        return useAvailable(session) ? <Enabled session={session} /> : null;
+      },
+      commands: function Commands({ open, session }) {
+        useCommand(show, useAvailable(session) ? () => open() : undefined);
+        return null;
       },
     }),
   ]);
@@ -84,44 +90,32 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return found.kind === "ready" && found.held.data.list.rows.some(available);
 }
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
-  useCommand(show, useAvailable(session) ? () => open() : undefined);
-  return null;
-}
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
+  const here = page.kind === "app" ? page.path.at(-1) : undefined;
   if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
+    !useAvailable(here?.workspace) ||
+    here?.kind !== SessionWorkspace.name ||
     page.kind !== "app" ||
-    page.focus?.kind !== "workspace" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
+    page.focus?.kind !== "workspace"
   )
     return null;
   const place = page.focus;
+  const open = () =>
+    links.open(place, {
+      kind: "app",
+      app: CodingApp,
+      piece: ["~side", pane.part],
+    });
   return (
-    <Button
-      hierarchy="tertiary"
-      iconStart={<MonitoringIcon />}
-      onClick={() =>
-        links.open(place, {
-          kind: "app",
-          app: CodingApp,
-          piece: ["~side", pane.part],
-        })
-      }
-    >
+    <Button hierarchy="tertiary" iconStart={<MonitoringIcon />} onClick={open}>
       Health
     </Button>
   );
 }
 const none = [] as const;
-function View(props: SidePartProps<string | undefined>) {
-  return useAvailable(props.session) ? <Enabled {...props} /> : null;
-}
-function Enabled({ session }: SidePartProps<string | undefined>) {
+function Enabled({ session }: { session: SessionId }) {
   const [panel] = useState(() => uuidv7());
   const hold = useHeld(Review, { session, panel }, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;

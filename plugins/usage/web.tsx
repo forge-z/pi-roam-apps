@@ -22,6 +22,7 @@ import {
   visible,
   usage,
   prefQuotas,
+  quotasOptions,
 } from "./plugin.ts";
 import { Quotas } from "./contract.ts";
 import type { Group } from "./source.ts";
@@ -192,7 +193,7 @@ export default defineFacet((_host, self) => {
     prefQuotas,
     appearance.message("displayGroup"),
     appearance.message("prefQuotas"),
-    { Show: "Show", Hide: "Hide" },
+    quotasOptions,
   );
   self.contribute(SessionParts, [
     { slot: "header", part: usage.id("monitor"), component: VisibleMonitor },

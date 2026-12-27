@@ -7,7 +7,6 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const usage = plugin("forge.usage");
 export const appearance = usage.messages({
@@ -31,18 +30,13 @@ export const Availability = usage.thing("availability", {
 export const visible = (row: ThingListRow) =>
   row.available && row.letIn && !row.hidden && !row.blocked;
 
-const prefQuotasValue = oneOf("Show", "Hide");
-const prefQuotasSchema = obj({
-  base: prefQuotasValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefQuotasValue }), {
-    max: 256,
+export const quotasOptions = ["Show", "Hide"] as const;
+const value = oneOf(...quotasOptions);
+export const prefQuotas = usage.preference("display-quotas", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "Show", overrides: [] },
 });
-export const prefQuotas = usage.preference<Static<typeof prefQuotasSchema>>(
-  "display-quotas",
-  {
-    version: 1,
-    schema: prefQuotasSchema,
-    default: { base: "Show", overrides: [] },
-  },
-);

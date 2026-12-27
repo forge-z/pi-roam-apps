@@ -5,6 +5,7 @@ import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
   ThingsList,
+  type SessionId,
   type WorkspaceId,
   Translations,
 } from "@earendil-works/pi-roam/v1";
@@ -25,8 +26,6 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import {
   SessionParts,
   sidePart,
-  type SideCommandsProps,
-  type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
   Availability,
@@ -34,12 +33,15 @@ import {
   labels,
   goals,
   prefTurns,
+  turnsOptions,
   prefMinutes,
+  minutesOptions,
   prefTokens,
+  tokensOptions,
 } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
-const pane = plugin("forge.goals").sidePart<string | undefined>("pane");
+const pane = plugin("forge.goals").sidePart<undefined>("pane");
 const show = {
   id: goals.id("open"),
   title: labels.message("open"),
@@ -52,27 +54,21 @@ export default defineFacet((_host, self) => {
     prefTurns,
     labels.message("displayGroup"),
     labels.message("prefTurns"),
-    { "1": "1", "2": "2", "3": "3", "5": "5", "10": "10" },
+    turnsOptions,
   );
   display(
     self,
     prefMinutes,
     labels.message("displayGroup"),
     labels.message("prefMinutes"),
-    { "5": "5", "10": "10", "15": "15", "30": "30", "60": "60" },
+    minutesOptions,
   );
   display(
     self,
     prefTokens,
     labels.message("displayGroup"),
     labels.message("prefTokens"),
-    {
-      "10000": "10000",
-      "30000": "30000",
-      "60000": "60000",
-      "100000": "100000",
-      "200000": "200000",
-    },
+    tokensOptions,
   );
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {
@@ -87,12 +83,12 @@ export default defineFacet((_host, self) => {
       token: pane,
       title: labels.message("title"),
       icon: TaskAltIcon,
-      component: View,
-      commands: Commands,
-      route: {
-        parse: (segments) =>
-          segments.length === 0 ? { value: undefined, inner: [] } : undefined,
-        format: () => [],
+      component: function View({ session }) {
+        return useAvailable(session) ? <Enabled session={session} /> : null;
+      },
+      commands: function Commands({ open, session }) {
+        useCommand(show, useAvailable(session) ? () => open() : undefined);
+        return null;
       },
     }),
   ]);
@@ -109,44 +105,32 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return found.kind === "ready" && found.held.data.list.rows.some(available);
 }
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
-  useCommand(show, useAvailable(session) ? () => open() : undefined);
-  return null;
-}
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
+  const here = page.kind === "app" ? page.path.at(-1) : undefined;
   if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
+    !useAvailable(here?.workspace) ||
+    here?.kind !== SessionWorkspace.name ||
     page.kind !== "app" ||
-    page.focus?.kind !== "workspace" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
+    page.focus?.kind !== "workspace"
   )
     return null;
   const place = page.focus;
+  const open = () =>
+    links.open(place, {
+      kind: "app",
+      app: CodingApp,
+      piece: ["~side", pane.part],
+    });
   return (
-    <Button
-      hierarchy="tertiary"
-      iconStart={<TaskAltIcon />}
-      onClick={() =>
-        links.open(place, {
-          kind: "app",
-          app: CodingApp,
-          piece: ["~side", pane.part],
-        })
-      }
-    >
+    <Button hierarchy="tertiary" iconStart={<TaskAltIcon />} onClick={open}>
       Goals
     </Button>
   );
 }
 const none = [] as const;
-function View(props: SidePartProps<string | undefined>) {
-  return useAvailable(props.session) ? <Enabled {...props} /> : null;
-}
-function Enabled({ session }: SidePartProps<string | undefined>) {
+function Enabled({ session }: { session: SessionId }) {
   const hold = useHeld(Review, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

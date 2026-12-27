@@ -41,11 +41,6 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: PublicIcon,
 			component: BrowserPaneView,
-			// The browser is the session's one: the address says only that the pane shows.
-			route: {
-				parse: (segments) => (segments.length === 0 ? { value: undefined, inner: [] } : undefined),
-				format: () => [],
-			},
 			commands: Commands,
 		}),
 	]);
@@ -83,7 +78,7 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
+function Commands({ open, session }: SideCommandsProps<undefined>) {
 	useCommand(OpenBrowser, useBrowser(session) ? () => open() : undefined);
 	return null;
 }

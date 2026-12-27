@@ -5,6 +5,7 @@ import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
   ThingsList,
+  type SessionId,
   type WorkspaceId,
   Translations,
 } from "@earendil-works/pi-roam/v1";
@@ -24,10 +25,15 @@ import {
   composerPart,
   SessionParts,
   sidePart,
-  type SideCommandsProps,
-  type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Availability, available, labels, voice, prefMic } from "./plugin.ts";
+import {
+  Availability,
+  available,
+  labels,
+  voice,
+  prefMic,
+  micOptions,
+} from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 import { MicIcon, Microphone, pane } from "./microphone.tsx";
@@ -43,7 +49,7 @@ export default defineFacet((_host, self) => {
     prefMic,
     labels.message("displayGroup"),
     labels.message("prefMic"),
-    { Show: "Show", Hide: "Hide" },
+    micOptions,
   );
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {
@@ -63,12 +69,12 @@ export default defineFacet((_host, self) => {
       token: pane,
       title: labels.message("title"),
       icon: MicIcon,
-      component: View,
-      commands: Commands,
-      route: {
-        parse: (segments) =>
-          segments.length === 0 ? { value: undefined, inner: [] } : undefined,
-        format: () => [],
+      component: function View({ session }) {
+        return useAvailable(session) ? <Enabled session={session} /> : null;
+      },
+      commands: function Commands({ open, session }) {
+        useCommand(show, useAvailable(session) ? () => open() : undefined);
+        return null;
       },
     }),
   ]);
@@ -91,44 +97,32 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return found.kind === "ready" && found.held.data.list.rows.some(available);
 }
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
-  useCommand(show, useAvailable(session) ? () => open() : undefined);
-  return null;
-}
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
+  const here = page.kind === "app" ? page.path.at(-1) : undefined;
   if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
+    !useAvailable(here?.workspace) ||
+    here?.kind !== SessionWorkspace.name ||
     page.kind !== "app" ||
-    page.focus?.kind !== "workspace" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
+    page.focus?.kind !== "workspace"
   )
     return null;
   const place = page.focus;
+  const open = () =>
+    links.open(place, {
+      kind: "app",
+      app: CodingApp,
+      piece: ["~side", pane.part],
+    });
   return (
-    <Button
-      hierarchy="tertiary"
-      iconStart={<MicIcon />}
-      onClick={() =>
-        links.open(place, {
-          kind: "app",
-          app: CodingApp,
-          piece: ["~side", pane.part],
-        })
-      }
-    >
+    <Button hierarchy="tertiary" iconStart={<MicIcon />} onClick={open}>
       Voice
     </Button>
   );
 }
 const none = [] as const;
-function View(props: SidePartProps<string | undefined>) {
-  return useAvailable(props.session) ? <Enabled {...props} /> : null;
-}
-function Enabled({ session }: SidePartProps<string | undefined>) {
+function Enabled({ session }: { session: SessionId }) {
   const hold = useHeld(Review, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

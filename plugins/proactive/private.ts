@@ -44,10 +44,8 @@ export async function requirePrivate(
     kind: Availability.name,
     from: "",
   });
-  const watch = await marker.list.watch(ctx);
-  const visible = watch.value.rows.some(available);
-  await watch.stop();
-  if (!visible) throw denied();
+  const { rows } = await until(marker.list, () => true, ctx);
+  if (!rows.some(available)) throw denied();
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(principal),
@@ -77,21 +75,13 @@ export async function requirePrivate(
         if (end.kind !== "stopped") live.revoke();
       });
     }
-    const { rows } = current;
-    if (
-      !rows.some(
-        (row) =>
-          row.owner &&
-          row.party.kind === "person" &&
-          row.party.person === owner,
-      )
-    )
-      throw denied();
-    for (const { party } of rows) {
-      if (party.kind === "person" && party.person === owner) continue;
+    let hasOwner = false;
+    for (const { party, owner: isOwner } of current.rows) {
       if (party.kind === "agent" && party.session === session) continue;
-      throw denied();
+      if (party.kind !== "person" || party.person !== owner) throw denied();
+      if (isOwner) hasOwner = true;
     }
+    if (!hasOwner) throw denied();
   }
   ctx.abortSignal?.throwIfAborted();
   return answer;

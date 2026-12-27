@@ -7,7 +7,6 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const voice = plugin("forge.voice");
 
@@ -38,18 +37,13 @@ export function available(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
 }
 
-const prefMicValue = oneOf("Show", "Hide");
-const prefMicSchema = obj({
-  base: prefMicValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefMicValue }), {
-    max: 256,
+export const micOptions = ["Show", "Hide"] as const;
+const value = oneOf(...micOptions);
+export const prefMic = voice.preference("display-mic", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "Show", overrides: [] },
 });
-export const prefMic = voice.preference<Static<typeof prefMicSchema>>(
-  "display-mic",
-  {
-    version: 1,
-    schema: prefMicSchema,
-    default: { base: "Show", overrides: [] },
-  },
-);

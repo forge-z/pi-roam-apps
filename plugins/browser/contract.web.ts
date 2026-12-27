@@ -12,4 +12,4 @@ export function useBrowser(workspace: WorkspaceId | undefined) {
 }
 
 /** The Browser pane of a session. It shows the session's one browser, so its value says nothing. */
-export const BrowserPane = plugin("forge.browser").sidePart<string | undefined>("pane");
+export const BrowserPane = plugin("forge.browser").sidePart<undefined>("pane");

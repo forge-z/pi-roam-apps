@@ -27,7 +27,7 @@ import {
   view,
   type Plan,
 } from "./contract.ts";
-import { tasks, prefProgress } from "./plugin.ts";
+import { tasks, prefProgress, progressOptions } from "./plugin.ts";
 import { ongoing } from "./core.ts";
 import css from "./web.module.css";
 
@@ -37,7 +37,7 @@ export default defineFacet((_host, self) => {
     prefProgress,
     labels.message("displayGroup"),
     labels.message("prefProgress"),
-    { Show: "Show", Hide: "Hide" },
+    progressOptions,
   );
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {

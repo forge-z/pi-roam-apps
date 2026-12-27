@@ -1,6 +1,6 @@
 # Pi Voice
 
-0.4.2 · Beta web
+0.4.3 · Beta web
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 

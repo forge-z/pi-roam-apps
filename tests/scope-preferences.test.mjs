@@ -128,12 +128,16 @@ test("real picker callbacks: Global, nested projects, current and future chats, 
     };
   };
   env.settings = { base: "Show", overrides: [] };
-  display({}, {}, {}, {}, { Show: "Show", Hide: "Hide" });
+  display({}, {}, {}, {}, ["Show", "Hide"]);
   const pick = async (label, value) => {
-    const [, panel] = env.view.component({ label: "Example" }).props.children;
-    const row = panel.props.children
-      .flat()
-      .find((r) => r.props.label === label);
+    const [summary, rows] = env.view.component({ label: "Example" }).props
+      .children;
+    assert.equal(summary.props.value, useDisplay());
+    const row = rows.find((r) => r.props.label === label);
+    assert.equal(
+      row.props.options.some((o) => o.value === ""),
+      label !== "All chats",
+    );
     assert.ok(row.props.options.some((o) => o.value === value));
     await row.props.onPick(value, ctx);
   };
@@ -153,6 +157,13 @@ test("real picker callbacks: Global, nested projects, current and future chats, 
   assert.equal(useDisplay(), "Hide");
   page("Chat");
   assert.equal(useDisplay(), "Show");
+  env.page.kind = "target";
+  assert.equal(useDisplay(), "Show");
+  env.page.path.at(-1).present = false;
+  assert.equal(useDisplay(), "Hide");
+  env.page = { kind: "loading" };
+  assert.equal(useDisplay(), "Hide");
+  page("Chat");
   await pick("Chat", "");
   assert.deepEqual(env.settings, { base: "Hide", overrides: [] });
   page("New");
@@ -180,6 +191,7 @@ test(
       for (const [id, base] of Object.entries(defaults[name])) {
         const pref = module["pref" + id],
           key = pref.name;
+        assert.equal(key, `forge.${name}.display-${id.toLowerCase()}`);
         const initial = { version: 1, value: { base, overrides: [] } };
         await admin.root(async (root) => {
           const row = await root.get(MyPreferences, { key });
@@ -197,6 +209,11 @@ test(
               overrides: [{ workspace: crypto.randomUUID(), value: base }],
             },
           };
+          const setOverrides = (overrides) =>
+            row.set({ version: 1, value: { base, overrides } }, root);
+          const valid = next.value.overrides[0];
+          await assert.rejects(setOverrides([{ ...valid, value: "unknown" }]));
+          await assert.rejects(setOverrides(Array(257).fill(valid)));
           await row.set(next, root);
           await until(
             row.current,

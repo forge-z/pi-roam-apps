@@ -1,13 +1,18 @@
-import { ThingsList, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  ThingsList,
+  type SessionId,
+  type WorkspaceId,
+  defineFacet,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+  thingPage,
   plugin,
   MenuBookIcon,
   useAction,
@@ -21,13 +26,18 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import {
   SessionParts,
   sidePart,
-  type SideCommandsProps,
-  type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Availability, labels, skills, prefSort } from "./plugin.ts";
+import {
+  Availability,
+  available,
+  labels,
+  skills,
+  prefSort,
+  sortOptions,
+} from "./plugin.ts";
 import { Library, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
-const pane = plugin("forge.skills").sidePart<string | undefined>("pane");
+const pane = plugin("forge.skills").sidePart<undefined>("pane");
 
 const show = {
   id: skills.id("open"),
@@ -41,7 +51,7 @@ export default defineFacet((_host, self) => {
     prefSort,
     labels.message("displayGroup"),
     labels.message("prefSort"),
-    { Recent: "Recent", Name: "Name" },
+    sortOptions,
   );
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {
@@ -56,12 +66,12 @@ export default defineFacet((_host, self) => {
       token: pane,
       title: labels.message("title"),
       icon: MenuBookIcon,
-      component: View,
-      commands: Commands,
-      route: {
-        parse: (segments) =>
-          segments.length === 0 ? { value: undefined, inner: [] } : undefined,
-        format: () => [],
+      component: function View({ session }) {
+        return useAvailable(session) ? <Enabled session={session} /> : null;
+      },
+      commands: function Commands({ open, session }) {
+        useCommand(show, useAvailable(session) ? () => open() : undefined);
+        return null;
       },
     }),
   ]);
@@ -76,51 +86,34 @@ function useAvailable(workspace: WorkspaceId | undefined) {
     workspace ? { workspace, kind: Availability.name, from: "" } : undefined,
     ["list"],
   );
-  return (
-    found.kind === "ready" &&
-    found.held.data.list.rows.some(
-      (r) => r.available && r.letIn && !r.hidden && !r.blocked,
-    )
-  );
-}
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
-  useCommand(show, useAvailable(session) ? () => open() : undefined);
-  return null;
+  return found.kind === "ready" && found.held.data.list.rows.some(available);
 }
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
+  const here = page.kind === "app" ? page.path.at(-1) : undefined;
   if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
+    !useAvailable(here?.workspace) ||
+    here?.kind !== SessionWorkspace.name ||
     page.kind !== "app" ||
-    page.focus?.kind !== "workspace" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
+    page.focus?.kind !== "workspace"
   )
     return null;
   const place = page.focus;
+  const open = () =>
+    links.open(place, {
+      kind: "app",
+      app: CodingApp,
+      piece: ["~side", pane.part],
+    });
   return (
-    <Button
-      hierarchy="tertiary"
-      iconStart={<MenuBookIcon />}
-      onClick={() =>
-        links.open(place, {
-          kind: "app",
-          app: CodingApp,
-          piece: ["~side", pane.part],
-        })
-      }
-    >
+    <Button hierarchy="tertiary" iconStart={<MenuBookIcon />} onClick={open}>
       Skills
     </Button>
   );
 }
 const none = [] as const;
-function View(props: SidePartProps<string | undefined>) {
-  return useAvailable(props.session) ? <Enabled {...props} /> : null;
-}
-function Enabled({ session }: SidePartProps<string | undefined>) {
+function Enabled({ session }: { session: SessionId }) {
   const hold = useHeld(Library, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

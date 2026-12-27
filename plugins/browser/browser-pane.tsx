@@ -35,7 +35,7 @@ import { usePageInput } from "./page-input.ts";
 import { useView, type View } from "./use-view.ts";
 import type { BrowserState } from "./wire.ts";
 
-export function BrowserPaneView({ session }: SidePartProps<string | undefined>) {
+export function BrowserPaneView({ session }: SidePartProps<undefined>) {
 	return useBrowser(session) ? <SessionPane key={session} session={session} /> : null;
 }
 

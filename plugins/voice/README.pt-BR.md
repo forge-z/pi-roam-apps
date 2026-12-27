@@ -1,10 +1,14 @@
 # Pi Voice
 
-0.3 · Beta web
+0.4.0 · Beta web
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 
-Converse com o **mesmo agente principal**, sem um segundo assistente. Em sessão privada exclusiva do dono, abra **Voice** ou **Open Voice** por HTTPS. Sem Telegram, serviço extra, microfone em segundo plano, ferramentas para agentes ou conexão automática. Exige leitura e envio na sessão. Uma fala ativa por instalação.
+Converse com o **mesmo agente principal**, sem um segundo assistente. Na conversa principal de uma sessão privada exclusiva do dono, toque no microfone ao lado de **Send** na versão web por HTTPS. Sem Telegram, serviço extra, microfone em segundo plano, ferramentas para agentes ou conexão automática. Exige leitura e envio na sessão. Uma fala ativa por instalação.
+
+**Open Voice** abre o mesmo painel de **Tools → Voice** e mantém o rascunho digitado. Abrir o painel não pede acesso ao microfone, não inicia uma chamada, não envia mensagem nem contata o provedor de voz. Escolha **Record & review** para gravar e revisar ou **Start call** para conversar sem usar as mãos.
+
+No celular, se houver vários botões extras, procure em **More (⋯)** ao lado de Send. O atalho precisa da área lateral nativa da sessão e de acesso privado tanto na sessão quanto no agente. Não aparece na tela de nova sessão, nas abas de subagentes nem enquanto o acesso estiver em verificação. O comando **Open Voice** continua disponível na tela da sessão.
 
 **Test mic & speaker · local** pede para gravar três segundos da sua voz e reproduzi-los no próprio dispositivo. Sem chamadas ao provedor, transcrição, envio ou arquivo. Se não ouvir, confira a permissão do microfone, o volume de mídia e o Bluetooth antes de iniciar um turno pago.
 
@@ -22,7 +26,7 @@ Fora do teste local, o áudio passa pelo Pi Roam e segue para o provedor via Web
 - [OpenAI](https://developers.openai.com/api/docs/guides/realtime-transcription): `gpt-live-transcribe`, `gpt-realtime-whisper`.
 - [Mistral](https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-in-realtime): `voxtral-mini-transcribe-realtime-3`.
 
-Somente os adaptadores listados são compatíveis. O agente principal redige a resposta. Interface e verificações de acesso adaptadas do Pi Browser (licenças MIT incluídas).
+Somente os adaptadores listados são compatíveis. O agente principal redige a resposta. Interface e verificações de acesso adaptadas do Pi Browser (licenças MIT incluídas). A posição do atalho foi inspirada no [Voice mode](https://github.com/badlogic/pi-roam-voice/tree/3f6ba0f8657dcfe75f9c5135968b4db49070acfe). Ele usa o espaço nativo do Pi Roam e o painel do próprio Pi Voice, sem outro serviço de fala nem download de modelos.
 
 ## Realtime Voice · OpenAI GPT-Live 1.2
 

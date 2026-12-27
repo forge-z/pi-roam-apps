@@ -21,7 +21,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Fallback](plugins/fallback/) | Opt-in automatic routing for explicit usage limits in private chat, plus manual answer recovery. | 0.2.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Bounded checklist runs. Private evidence reviews and deadlines survive restarts; approval does not. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/) | Private follow-ups, local Goals status and optional count-only follow-up alerts. | 0.5.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
-| [Pi Voice](plugins/voice/) | Main-agent calls, local mic checks and optional verified Live playback. | 0.3.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
+| [Pi Voice](plugins/voice/) | Microphone beside Send, main-agent calls, local mic checks and optional verified Live playback. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
 | [Pi CRM](plugins/crm/) | Private session pipeline, companies, contacts and manual follow-ups. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/crm/SKILL.md) |
 | [Pi Office](plugins/office/) | Shared Office pane for people and agents, with visual previews, manual control and validated copies. Linux x64. | 0.4.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/office/SKILL.md) |
 | [Pi Skills](plugins/skills/) | Private skill drafts, trigger checks, revision history and text export for review. No installation of drafts. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/skills/SKILL.md) |

@@ -1,9 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
+import type { Policy } from "./defaults.ts";
 import type { Data } from "./core.ts";
 export function store(file: string) {
   const db = new DatabaseSync(file);
   db.exec(
     "CREATE TABLE IF NOT EXISTS reviews(session TEXT PRIMARY KEY, person TEXT NOT NULL, data TEXT NOT NULL)",
+  );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS defaults(person TEXT NOT NULL,scope TEXT NOT NULL,settings TEXT NOT NULL,PRIMARY KEY(person,scope))",
   );
   return {
     get(session: string, person: string): Data | undefined {
@@ -26,33 +30,25 @@ export function store(file: string) {
         person,
       );
     },
-    // No task titles or review data in a batch preview.
-    paired(person: string) {
-      return db
-        .prepare(
-          `SELECT session,json_extract(data,'$.pin') AS pin,
-        json_extract(data,'$.revision') AS revision,json_extract(data,'$.returnsSince') IS NOT NULL AS returnsActive,
-        json_extract(data,'$.tasks') AS tasks,json_extract(data,'$.goals') AS goals
-        FROM reviews WHERE person=? AND json_extract(data,'$.paused')=0 AND json_extract(data,'$.pin')!='' ORDER BY session`,
-        )
-        .all(person) as {
-        session: string;
-        pin: string;
-        revision: number;
-        returnsActive: number;
-        tasks: number;
-        goals: number | null;
-      }[];
+    policy(person: string, scope: string): Policy {
+      const row = db
+        .prepare("SELECT settings FROM defaults WHERE person=? AND scope=?")
+        .get(person, scope);
+      return row ? JSON.parse(String(row.settings)) : { version: "" };
     },
-    atomic(fn: () => void) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        fn();
-        db.exec("COMMIT");
-      } catch (error) {
-        db.exec("ROLLBACK");
-        throw error;
-      }
+    replace(person: string, scope: string, expected: string, policy: Policy) {
+      const value = JSON.stringify(policy);
+      return !!(
+        expected
+          ? db
+              .prepare(
+                "UPDATE defaults SET settings=? WHERE person=? AND scope=? AND json_extract(settings,'$.version')=?",
+              )
+              .run(value, person, scope, expected)
+          : db
+              .prepare("INSERT OR IGNORE INTO defaults VALUES(?,?,?)")
+              .run(person, scope, value)
+      ).changes;
     },
     enabled() {
       return db

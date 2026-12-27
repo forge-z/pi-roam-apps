@@ -1,9 +1,7 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { quiet } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
-// Equality only, within this running bridge. Never persist or show the account.
-const scopeKey = randomBytes(32);
 export function offerProactive(
   c: BridgeConfig,
   target: string,
@@ -14,9 +12,16 @@ export function offerProactive(
   verified: () => boolean,
 ) {
   const bus = channel("forge.proactive.telegram.v1");
-  const account = createHmac("sha256", scopeKey)
-    .update(JSON.stringify([c.person, c.user]))
-    .digest("hex");
+  // Stable across bridge reloads but scoped to one owner and Telegram account.
+  // Unlike the individual alert target this cannot authorize message delivery.
+  const defaultsScope =
+    c.person && c.user
+      ? createHash("sha256")
+          .update(
+            JSON.stringify(["forge.proactive.defaults.v1", c.person, c.user]),
+          )
+          .digest("hex")
+      : undefined;
   const live = () => !signal.aborted && verified();
   const offer = (input: unknown) => {
     const q = input as { session: string; person: string; offers: unknown[] };
@@ -29,7 +34,7 @@ export function offerProactive(
       return;
     q.offers.push({
       target,
-      account,
+      defaultsScope,
       // No content, token, conversation identity or chat history crosses this boundary.
       returns: c.followups
         ? async () => {

@@ -13,9 +13,22 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { proactive } from "./plugin.ts";
 const topic = oneOf("deadline", "reply");
+const source = oneOf("returns", "tasks", "goals");
+const mode = oneOf("default", "on", "off");
+const settings = obj({
+  version: str(),
+  rows: arr(
+    obj({ source, universal: oneOf("unset", "on", "off"), local: mode }),
+  ),
+});
+export type Source = Static<typeof source>;
+export type Mode = Static<typeof mode>;
+export type Settings = Static<typeof settings>;
 const command = obj({
   action: oneOf(
     "get",
+    "universal",
+    "override",
     "enable",
     "clear",
     "pause",
@@ -35,6 +48,9 @@ const command = obj({
     "cancelExtra",
   ),
   revision: opt(int({ min: 0 })),
+  source: opt(source),
+  mode: opt(mode),
+  expected: opt(str({ max: 64 })),
   id: opt(str({ max: 128 })),
   title: opt(str({ min: 1, max: 120 })),
   topic: opt(topic),
@@ -45,6 +61,8 @@ const command = obj({
 });
 const state = obj({
   revision: int(),
+  settings: opt(settings),
+  suspended: opt(bool()),
   enabled: bool(),
   paused: bool(),
   alerts: bool(),
@@ -75,32 +93,13 @@ const state = obj({
     }),
   ),
 });
-const batch = obj({
-  action: oneOf(
-    "returnsOn",
-    "returnsOff",
-    "tasksOn",
-    "tasksOff",
-    "goalsOn",
-    "goalsOff",
-  ),
-  ticket: opt(str({ min: 1, max: 40 })),
-});
-const outcome = obj({
-  count: int({ min: 0, max: 32 }),
-  eligible: int({ min: 0, max: 32 }),
-  message: str(),
-  ticket: opt(str({ max: 40 })),
-});
-export type Batch = Static<typeof batch>;
-export type Outcome = Static<typeof outcome>;
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = proactive.remote("review", {
-  version: 5,
+  version: 6,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),
   state: {},
-  methods: { change: method(command, state), batch: method(batch, outcome) },
+  methods: { change: method(command, state) },
 });

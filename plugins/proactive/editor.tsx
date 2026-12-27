@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Command, State, Batch, Outcome } from "./contract.ts";
+import type { Command, State, Mode, Source } from "./contract.ts";
 import css from "./web.module.css";
 const time = (s: string) =>
   new Date(s).toLocaleString(undefined, {
@@ -19,41 +19,16 @@ const hints: Record<string, string> = {
   blocked: "Check what is blocking this task in Tasks.",
   stalled: "No progress observed for 24h. Resume or pause it in Tasks.",
 };
-const choices = {
-  returnsOn: [
-    "Connect returns",
-    "Review pending, interrupted and uncertain returns. Eligible reviews can trigger count-only alerts.",
-  ],
-  returnsOff: [
-    "Disconnect returns",
-    "Clear the local return reviews. Keep other alerts and the Telegram checkpoint.",
-  ],
-  tasksOn: [
-    "Connect Tasks",
-    "Check local task status for blockers and stalls. These can trigger count-only alerts.",
-  ],
-  tasksOff: [
-    "Disconnect Tasks",
-    "Stop task checks and clear the local task observation. Do not edit tasks.",
-  ],
-  goalsOn: [
-    "Connect Goals",
-    "Show local goal review status only. No alerts or execution.",
-  ],
-  goalsOff: [
-    "Disconnect Goals",
-    "Hide the local goal review status. Do not stop or change any goal.",
-  ],
-} as const;
-export function Editor({
-  send,
-  batch,
-}: {
-  send: (c: Command) => Promise<State>;
-  batch: (c: Batch) => Promise<Outcome>;
-}) {
-  const [choice, choose] = useState<Batch["action"]>("returnsOn");
-  const [batchMessage, report] = useState("");
+const names = { returns: "Delegated returns", tasks: "Tasks", goals: "Goals" };
+const hintsBySource = {
+  returns:
+    "Review new pending returns after 15 minutes and interrupted or uncertain deliveries. Requires Telegram follow-ups. No replay.",
+  tasks:
+    "Review blocked tasks and those unchanged for 24 hours. No task edits.",
+  goals:
+    "Show this session’s latest owner review and deadline here only. No alerts or execution.",
+};
+export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const [s, set] = useState<State>(),
     [message, say] = useState("Loading…"),
     [title, label] = useState(""),
@@ -62,7 +37,6 @@ export function Editor({
     [lead, windowHours] = useState<NonNullable<Command["lead"]>>("24"),
     [extra, extraAlert] = useState(false),
     [busy, wait] = useState(false);
-  const mounted = useRef(false);
   const rpc = useRef(send);
   rpc.current = send;
   const lock = useRef(false);
@@ -70,6 +44,7 @@ export function Editor({
     action: Command["action"],
     id?: string,
     delay?: Command["delay"],
+    option?: { source: Source; mode: Mode; expected: string },
   ) {
     if (lock.current) return;
     lock.current = true;
@@ -78,6 +53,7 @@ export function Editor({
       const data = await rpc.current({
         action,
         ...(action !== "get" && s ? { revision: s.revision } : {}),
+        ...option,
         ...(delay ? { delay } : {}),
         ...(id ? { id } : {}),
         ...(action === "add"
@@ -108,55 +84,33 @@ export function Editor({
     }
   }
   useEffect(() => {
-    mounted.current = true;
     void act("get");
     const timer = setInterval(() => {
       if (!document.hidden) void act("get");
     }, 60000);
     return () => {
-      mounted.current = false;
       clearInterval(timer);
     };
   }, []);
-  async function allBots() {
-    if (lock.current) return;
-    lock.current = true;
-    wait(true);
-    report("");
-    try {
-      const preview = await batch({ action: choice });
-      if (!mounted.current) return;
-      if (!preview.ticket) {
-        report(
-          preview.message +
-            (preview.eligible ? " Eligible: " + preview.eligible + "." : ""),
-        );
-        return;
-      }
-      const [title, description] = choices[choice];
-      if (
-        !confirm(
-          `${title} for ${preview.count} of ${preview.eligible} eligible private bots on this Telegram account?\n\n${description}\n\nOnly current verified bots with active alerts. No future bots.`,
-        )
+  function setting(
+    action: "universal" | "override",
+    source: Source,
+    mode: Mode,
+  ) {
+    if (!s?.settings || s.paused || lock.current) return;
+    const name = names[source];
+    if (
+      action === "universal" &&
+      !confirm(
+        `Set ${name} to ${mode === "on" ? "On" : "Off"} for current and future private bots on this Telegram account? Only bots with verified Proactive alerts participate. This replaces previous settings for that source except explicit bot overrides.\n\n${hintsBySource[source]} ${mode === "off" ? "The local review for this source will be cleared." : source === "goals" ? "" : "Count-only alerts can include new reviews."}`,
       )
-        return;
-      const result = await batch({ action: choice, ticket: preview.ticket });
-      report(result.message);
-      say("");
-      try {
-        set(await rpc.current({ action: "get" }));
-      } catch {
-        set(undefined);
-        say("Refresh to check the current session.");
-      }
-    } catch {
-      report(
-        "Could not confirm the change. Refresh and check before trying again.",
-      );
-    } finally {
-      lock.current = false;
-      wait(false);
-    }
+    )
+      return;
+    void act(action, undefined, undefined, {
+      source,
+      mode,
+      expected: s.settings.version,
+    });
   }
   const ready = s?.items.filter((i) => i.ready) ?? [];
   function card(i: State["items"][number]) {
@@ -222,42 +176,101 @@ export function Editor({
               {s.paused ? "Checks paused" : `${ready.length} to review`} · São
               Paulo time
             </p>
-            <details>
-              <summary>All bots</summary>
-              <p>
-                Change one source across active private bots on this Telegram
-                account. Each must already have verified alerts. Paused or
-                shared sessions and future bots are excluded.
+            {s.settings && (
+              <details>
+                <summary>Universal settings</summary>
+                <p>
+                  One default per source for current and future private bots on
+                  this Telegram account with verified alerts. This bot can
+                  override each source independently.
+                </p>
+                <small>
+                  Not set keeps existing choices. Off clears the local review
+                  for that source. Tasks and returns may trigger count-only
+                  alerts.
+                </small>
+                {s.settings.rows.map(({ source, universal, local }) => {
+                  const name = names[source];
+                  const label =
+                    source === "goals"
+                      ? s.goals
+                        ? "Connected"
+                        : "Off"
+                      : source === "tasks"
+                        ? s.source
+                        : !s.returns &&
+                            (local === "on" ||
+                              (local === "default" && universal === "on"))
+                          ? "Waiting for follow-ups"
+                          : s.returnSource;
+                  return (
+                    <article key={source}>
+                      <strong>
+                        {name} · {s.paused ? "Paused" : label}
+                      </strong>
+                      <small>{hintsBySource[source]}</small>
+                      <div className={css.sources}>
+                        <label>
+                          Universal
+                          <select
+                            aria-label={`${name} · Universal`}
+                            disabled={s.paused}
+                            value={universal}
+                            onChange={(e) =>
+                              setting(
+                                "universal",
+                                source,
+                                e.target.value as Mode,
+                              )
+                            }
+                          >
+                            {universal === "unset" && (
+                              <option value="unset" disabled>
+                                Not set
+                              </option>
+                            )}
+                            <option value="on">On</option>
+                            <option value="off">Off</option>
+                          </select>
+                        </label>
+                        <label>
+                          This bot
+                          <select
+                            aria-label={`${name} · This bot`}
+                            disabled={s.paused}
+                            value={local}
+                            onChange={(e) =>
+                              setting(
+                                "override",
+                                source,
+                                e.target.value as Mode,
+                              )
+                            }
+                          >
+                            <option value="default">
+                              {universal === "unset"
+                                ? local === "default"
+                                  ? "Keep current"
+                                  : "Reset to Off"
+                                : "Use default"}
+                            </option>
+                            <option value="off">Off</option>
+                            <option value="on">On</option>
+                          </select>
+                        </label>
+                      </div>
+                    </article>
+                  );
+                })}
+                {s.paused && <p>Resume to change settings.</p>}
+              </details>
+            )}
+            {s.suspended && (
+              <p role="status">
+                Pairing unavailable or changed. Source checks are suspended.
+                Check Telegram before reconnecting alerts.
               </p>
-              <label>
-                Source setting
-                <select
-                  value={choice}
-                  onChange={(e) => {
-                    choose(e.target.value as Batch["action"]);
-                    report("");
-                  }}
-                >
-                  {Object.entries(choices).map(([id, [title]]) => (
-                    <option key={id} value={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <small>{choices[choice][1]}</small>
-              <br />
-              <button
-                disabled={s.paused || !s.alerts}
-                onClick={() => void allBots()}
-              >
-                Review all bots
-              </button>
-              {(!s.alerts || s.paused) && (
-                <p>Start in a session with active Telegram alerts.</p>
-              )}
-              <p role="status">{batchMessage}</p>
-            </details>
+            )}
             {s.goals && !s.paused && (
               <article>
                 <strong>
@@ -373,25 +386,29 @@ export function Editor({
             </details>
             <details>
               <summary>Sources & alerts</summary>
-              <p>Tasks · {s.source}</p>
-              <small>
-                Read this session’s current goal and status. Surface blockers
-                and tasks unchanged for 24 hours. Dismissing never changes
-                Tasks.
-              </small>
-              <br />
-              <button onClick={() => act(s.tasks ? "tasksOff" : "tasksOn")}>
-                {s.tasks ? "Disconnect Tasks" : "Connect Tasks"}
-              </button>
-              <p>Goals · {s.goals ? "Connected" : "Off"}</p>
-              <small>
-                Show the latest owner review status and deadline here only. Not
-                included in alerts or review counts.
-              </small>
-              <br />
-              <button onClick={() => act(s.goals ? "goalsOff" : "goalsOn")}>
-                {s.goals ? "Disconnect Goals" : "Connect Goals"}
-              </button>
+              {!s.settings && !s.suspended && (
+                <>
+                  <p>Tasks · {s.source}</p>
+                  <small>
+                    Read this session’s current goal and status. Surface
+                    blockers and tasks unchanged for 24 hours. Dismissing never
+                    changes Tasks.
+                  </small>
+                  <br />
+                  <button onClick={() => act(s.tasks ? "tasksOff" : "tasksOn")}>
+                    {s.tasks ? "Disconnect Tasks" : "Connect Tasks"}
+                  </button>
+                  <p>Goals · {s.goals ? "Connected" : "Off"}</p>
+                  <small>
+                    Show the latest owner review status and deadline here only.
+                    Not included in alerts or review counts.
+                  </small>
+                  <br />
+                  <button onClick={() => act(s.goals ? "goalsOff" : "goalsOn")}>
+                    {s.goals ? "Disconnect Goals" : "Connect Goals"}
+                  </button>
+                </>
+              )}
               <p>Telegram · {s.alerts ? "On" : "Off"}</p>
               <small>
                 Send a count only to the single verified private pairing,
@@ -404,7 +421,7 @@ export function Editor({
                   if (
                     s.alerts ||
                     confirm(
-                      "Allow count-only alerts to this session’s paired Telegram chat?",
+                      "Allow count-only alerts to this session’s paired Telegram chat and follow any universal source defaults for this account?",
                     )
                   )
                     void act(s.alerts ? "alertsOff" : "alertsOn");
@@ -412,19 +429,23 @@ export function Editor({
               >
                 {s.alerts ? "Turn off alerts" : "Enable alerts"}
               </button>
-              <p>Delegated returns · {s.returnSource}</p>
-              <small>
-                Review new pending returns after 15 minutes and interrupted or
-                uncertain deliveries. Includes count-only alerts. No replay or
-                conversation access.
-              </small>
-              <br />
-              <button
-                disabled={!s.returns && (!s.alerts || s.paused)}
-                onClick={() => act(s.returns ? "returnsOff" : "returnsOn")}
-              >
-                {s.returns ? "Disconnect returns" : "Connect returns"}
-              </button>
+              {!s.settings && !s.suspended && (
+                <>
+                  <p>Delegated returns · {s.returnSource}</p>
+                  <small>
+                    Review new pending returns after 15 minutes and interrupted
+                    or uncertain deliveries. Includes count-only alerts. No
+                    replay or conversation access.
+                  </small>
+                  <br />
+                  <button
+                    disabled={!s.returns && (!s.alerts || s.paused)}
+                    onClick={() => act(s.returns ? "returnsOff" : "returnsOn")}
+                  >
+                    {s.returns ? "Disconnect returns" : "Connect returns"}
+                  </button>
+                </>
+              )}
               <hr />
               <button
                 onClick={() => {

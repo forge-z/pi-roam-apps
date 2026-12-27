@@ -164,7 +164,7 @@ test(
 );
 
 test(
-  "All bots: native owner review from one session updates both private sessions only on confirmation",
+  "native owner default, independent opt-out, stale panel and later private bot",
   { timeout: 45000 },
   async (t) => {
     const dir = fileURLToPath(new URL("./", import.meta.url));
@@ -177,7 +177,7 @@ test(
       for (const h of sessions) await h.close(ctx);
       await server.close(ctx);
     });
-    for (let i = 0; i < 2; i++)
+    for (let i = 0; i < 3; i++)
       sessions.push(
         await testHarness(
           server,
@@ -188,13 +188,17 @@ test(
     const admin = await owner(server, ctx),
       guest = await person(server, { name: "Guest" }, ctx);
     const bus = channel("forge.proactive.telegram.v1");
+    let beforeClaim;
     const offer = (q) => {
       const i = sessions.findIndex((h) => h.session === q.session);
       if (i >= 0)
         q.offers.push({
-          account: "same",
+          defaultsScope: "a".repeat(64),
           target: "sample-" + i,
           returns: async () => [],
+          deliver: async (claim) => {
+            if (i === 2 && beforeClaim) await beforeClaim(claim);
+          },
         });
     };
     bus.subscribe(offer);
@@ -212,15 +216,103 @@ test(
       const s = await call(i, "change", { action: "enable", revision: 0 });
       await call(i, "change", { action: "alertsOn", revision: s.revision });
     }
-    const action = "returnsOn";
-    await assert.rejects(call(0, "batch", { action }, guest));
-    const preview = await call(0, "batch", { action });
-    assert.equal(preview.count, 2, preview.message);
-    assert.ok(preview.ticket);
-    assert.equal((await call(1, "change", { action: "get" })).returns, false);
-    const applied = await call(0, "batch", { action, ticket: preview.ticket });
-    assert.equal(applied.count, 2, applied.message);
-    for (const i of [0, 1])
-      assert.equal((await call(i, "change", { action: "get" })).returns, true);
+    const get = (i) => call(i, "change", { action: "get" });
+    const choice = (i, s, action, source, mode, who = admin) =>
+      call(
+        i,
+        "change",
+        {
+          action,
+          source,
+          mode,
+          revision: s.revision,
+          expected: s.settings.version,
+        },
+        who,
+      );
+    const a = await get(0),
+      b = await get(1);
+    assert.ok(a.settings);
+    assert.ok(!JSON.stringify(a.settings).includes("sample-"));
+    assert.ok(!JSON.stringify(a.settings).includes("a".repeat(64)));
+    assert.equal(a.settings.rows[0].universal, "unset");
+    await assert.rejects(choice(0, a, "universal", "returns", "on", guest));
+    const on = await choice(0, a, "universal", "returns", "on");
+    assert.equal(on.message, "");
+    assert.equal(on.returns, true);
+    const stale = await choice(1, b, "universal", "goals", "on");
+    assert.match(stale.message, /Refresh/);
+    assert.equal(stale.goals, false);
+    assert.equal((await get(1)).returns, true);
+    let one = await choice(1, await get(1), "override", "returns", "off");
+    assert.equal(one.returns, false);
+    assert.equal(one.settings.rows[0].local, "off");
+    assert.equal((await get(0)).returns, true);
+    assert.equal(
+      (await choice(0, await get(0), "universal", "goals", "on")).goals,
+      true,
+    );
+    one = await get(1);
+    assert.equal(one.goals, true);
+    assert.equal(one.returns, false);
+    const future = await call(2, "change", { action: "enable", revision: 0 });
+    assert.equal(future.alerts, false);
+    assert.equal(future.returns, false);
+    assert.equal(future.settings, undefined);
+    const paired = await call(2, "change", {
+      action: "alertsOn",
+      revision: future.revision,
+    });
+    assert.equal(paired.returns, true);
+    assert.equal(paired.goals, true);
+    assert.equal(
+      (await choice(1, one, "override", "returns", "default")).returns,
+      true,
+    );
+    const current = await get(1);
+    const bypass = await call(1, "change", {
+      action: "returnsOff",
+      revision: current.revision,
+    });
+    assert.ok(bypass.message);
+    assert.equal(bypass.returns, true);
+    const off = await call(1, "change", {
+      action: "alertsOff",
+      revision: bypass.revision,
+    });
+    assert.equal(off.settings, undefined);
+    assert.equal(off.returns, false);
+    assert.equal(off.goals, false);
+    assert.equal((await get(0)).returns, true);
+    await choice(0, await get(0), "universal", "returns", "off");
+    assert.equal((await get(2)).returns, false);
+    // A background tick resolves the universal policy without opening bot 3.
+    // Disable the source after the offer, before the claim. Nothing is sent.
+    const tasks = channel("forge.tasks.attention.v1");
+    const task = (q) =>
+      q.offers.push(async (session) =>
+        session === sessions[2].session
+          ? { key: "item", title: "Example", blocked: true }
+          : null,
+      );
+    tasks.subscribe(task);
+    t.after(() => tasks.unsubscribe(task));
+    const clock = t.mock.method(Date, "now", () =>
+      Date.parse("2030-01-01T13:00:00Z"),
+    );
+    try {
+      const saved = await choice(0, await get(0), "universal", "tasks", "on");
+      assert.ok(saved.tasks);
+      const { promise, resolve } = Promise.withResolvers();
+      beforeClaim = async (claim) => {
+        const off = await choice(0, saved, "universal", "tasks", "off");
+        resolve({ tasks: off.tasks, count: await claim() });
+      };
+      channel("forge.scheduler.maintenance.v1").publish(null);
+      assert.deepEqual(await promise, { tasks: false, count: 0 });
+      assert.equal((await get(2)).tasks, false);
+    } finally {
+      clock.mock.restore();
+    }
   },
 );

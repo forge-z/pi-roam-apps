@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.22.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.23.1 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -44,11 +44,11 @@ Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a res
 
 Uma proposta ocupa uma vaga. Exemplo: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Inclui as duas pontas. Começando às 7h são 31 horários no dia. Se a aprovação ocorrer no meio do dia, começa no próximo horário e o saldo continua no dia seguinte. Intervalos de 30, 60 ou 120 minutos com as pontas alinhadas no mesmo dia. Na mudança do relógio, pula horários inexistentes e usa apenas a primeira ocorrência dos repetidos.
 
-`runs` indica o **total**, não a quantidade diária. Máximo: 30 vezes os horários de um dia completo, limitado a 930. Sem renovação automática. Cada horário pode iniciar uma conversa separada e gerar custos, inclusive quando não houver mensagem. Exige Pi Telegram 0.21.0 e aprovação do dono no modo separado. Uma escolha de esclarecimento não autoriza a tarefa. Os horários tradicionais mantêm o limite de 30 execuções. Lembretes literais não aceitam faixas.
+`runs` indica o **total**, não a quantidade diária. Máximo: 30 vezes os horários de um dia completo, limitado a 930. Sem renovação automática. Cada horário pode iniciar uma conversa separada e gerar custos, inclusive quando não houver mensagem. Exige Pi Telegram 0.21.0 ou superior e aprovação do dono no modo separado. Uma escolha de esclarecimento não autoriza a tarefa. Os horários tradicionais mantêm o limite de 30 execuções. Lembretes literais não aceitam faixas.
 
 Só o minuto agendado permite iniciar a tarefa. Horários perdidos descontam do saldo sem reexecução. Uma consulta atrasada agrupa as perdas em um registro; somente um horário atual pode iniciar. Pausar revoga a autorização. Uma nova aprovação usa o saldo a partir do próximo horário futuro. Exclua tarefas em faixa antes de voltar a uma versão antiga, que não entende o formato.
 
-## Monitoramento de entregas · Scheduler 0.8.0 + Telegram 0.22.0
+## Monitoramento de entregas · Scheduler 0.8.2 + Telegram 0.23.1
 
 **Desligado por padrão.** Para acompanhar entregas agendadas deste vínculo sem pagar por IA a cada consulta, peça um **novo monitoramento de entregas**. Exemplo: “Verifique falhas de entrega dos agendamentos a cada 30 minutos das 07:00 às 22:00, horário de São Paulo, 31 consultas no total.” A ferramenta de lembretes usa `action: "watch"`, `when: "daily 07:00-22:00/30m"`, `zone: "America/Sao_Paulo"`, `runs: 31`. Não aceita `text`, condições arbitrárias ou acesso externo. As faixas normais de `propose` continuam chamando a IA em cada horário elegível. Nada converte, cancela ou aprova agendamentos anteriores.
 
@@ -59,7 +59,7 @@ No Telegram privado do proprietário, abra **Tools → Crons → Pending → esc
 - No máximo uma grade diária de consultas (até 48), três diagnósticos e 24 horas a partir da proposta. Vale o primeiro limite atingido. Tarefas de IA já vencidas têm prioridade. Atrasos consomem horários sem repetição. Eventos pendentes podem entrar na próxima consulta válida. O diagnóstico ocupa a vaga de execução e pode atrasar outras tarefas.
 - Horário, eventos consumidos, saldo e histórico são gravados juntos **antes** do despacho. Uma interrupção pode deixar `diagnostic claimed` com resultado desconhecido. Sem nova tentativa ou devolução. Revogar não cancela uma reserva já feita. Mantenha o relógio correto e não restaure autorizações ou cursores antigos de cópias de segurança. Remova os monitoramentos antes de voltar de versão.
 
-## Bot Inbox · Scheduler 0.8.1 · adaptador apenas para testes locais
+## Bot Inbox · Scheduler 0.8.2 · adaptador apenas para testes locais
 
 **Não há consulta nem envio real.** A instalação não altera agendamentos, permissões, chamadas à IA ou tabelas da agenda. Nem o servidor nem o worker carregam `inbox.ts`. Não há ferramenta, rota, botão de ativação ou temporizador para a caixa de entrada. `watch` continua verificando apenas falhas locais de entrega. Para uma demonstração com dados fictícios, rode `node --test inbox.test.mjs` nesta pasta.
 
@@ -72,3 +72,5 @@ As ferramentas MCP da sessão não dão ao servidor permissão específica de le
 3. Uma conexão SQLite privada e um relógio. O adaptador faz uma leitura inicial e limita o monitoramento a uma grade diária (até 48 consultas), três avisos fixos e 24 horas desde a proposta. Uma página por consulta, com limite de cinco segundos. Horários perdidos descontam do saldo sem repetição. Páginas vazias ou só com IDs repetidos não geram aviso. IDs novos geram apenas um aviso fixo em inglês, nunca instruções ou chamadas ao modelo. Um futuro envio exige nova verificação do mesmo destino privado e da autorização imediatamente antes de enviar.
 
 A tabela local guarda hashes do vínculo, da revisão e dos IDs, dados de agendamento e cursores, sem credenciais nem mensagens. O horário é consumido antes da leitura. Cursor, deduplicação e saldo de avisos são gravados juntos antes de devolver o aviso. Uma interrupção pode causar perda do aviso. Não há reenvio nem renovação automática. A revogação e a conclusão removem o registro. A expiração é tratada na consulta ou ao iniciar outro monitoramento. Proteja os backups e não restaure permissões ou cursores antigos em serviço.
+
+**0.8.2** · Retomar um lembrete recorrente já ativo não altera a próxima entrega.

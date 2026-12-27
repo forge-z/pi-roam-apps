@@ -42,3 +42,18 @@ test("full 100-note round trip; no writes over capacity", () => {
   assert.equal(JSON.parse(exportNotes(result.data)).notes.length, 100);
   assert.equal(importNotes(result.data, pack(a)).status, "full");
 });
+
+test("maximum escaped JSON export round-trips in the original order", () => {
+  const source = JSON.stringify(
+    Array.from({ length: 100 }, (_, i) => ({
+      key: `note.${i}`.padEnd(64, "a"),
+      text: "\u0001".repeat(500),
+    })),
+  );
+  const exported = exportNotes(source);
+  assert.ok(exported.length > 300000);
+  const restored = importNotes("[]", exported);
+  assert.equal(restored.status, "saved");
+  assert.equal(exportNotes(restored.data), exported);
+  assert.equal(importNotes("[]", " ".repeat(320001)).status, "too large");
+});

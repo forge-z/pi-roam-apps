@@ -2,7 +2,7 @@
 
 [English](README.md) · 0.1.0 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
 
-Quando uma escolha fizer diferença, o agente pode perguntar, por exemplo, “Qual formato? Lista / Tabela”. Na conversa principal privada, o dono escolhe ou toca em **Pular** abaixo do campo de mensagem. Se o pedido veio pelo Pi Telegram 0.20.3, a pergunta também pode aparecer com botões silenciosos no chat de origem. Um pedido pela web não gera cartão no Telegram. Sem bot, menu ou assistente adicional.
+Quando uma escolha fizer diferença, o agente pode perguntar, por exemplo, “Qual formato? Lista / Tabela”. Na conversa principal privada, o dono escolhe ou toca em **Pular** abaixo do campo de mensagem. Se o pedido veio pelo Pi Telegram 0.23.1, a pergunta também pode aparecer com botões silenciosos no chat de origem. Um pedido pela web não gera cartão no Telegram. Sem bot, menu ou assistente adicional.
 
 A ferramenta `forge__ask__tools__choose` recebe `question` (até 300 caracteres), `choices` (2 a 5 opções distintas de até 48 caracteres) e `language` (`pt-BR` ou `en`). Chame-a sozinha. Uma tentativa por pedido. Aguarda até dois minutos e devolve à mesma tarefa o número da primeira escolha, a partir de 1, e seu texto. O agente pode continuar com as ferramentas e o orçamento de modelo existentes. Pular, cancelar, perder acesso ou deixar expirar não concede permissão nem seleciona um padrão. Uma interrupção pode encerrar o turno sem resposta. Não reenviar automaticamente.
 

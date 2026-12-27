@@ -68,11 +68,11 @@ A frequência é a de termos na chave e no texto, não a de acesso. A data da ú
 
 Abra o caderno no Pi Roam para pesquisar, revisar sugestões, consultar o histórico ou baixar as notas manuais em JSON. Editores podem criar e editar notas manuais, restaurar versões, excluir notas, ativar ou remover a captura local e a revisão semanal e colar JSON para importar. A escolha do modelo continua exigindo um comando direto no chat da sessão; a tela mostra a configuração e o comando. Reativar a captura pode retomar a IA e os vínculos de projeto anteriores. Use somente em sessões de confiança.
 
-Formato: `{"version":1,"notes":[{"key":"demo.nota","text":"Exemplo"}]}`. Todas as chaves devem ser novas. Um item inválido cancela o lote. Limites: 100 mil caracteres e 100 notas contando as existentes. O arquivo não é um backup completo: contém apenas chaves e textos manuais atuais, sem histórico, origem ou configurações. O JSON não é criptografado. Importe apenas dados confiáveis. Em caso de conflito, confira a revisão atual antes de editar outra vez.
+Formato: `{"version":1,"notes":[{"key":"demo.nota","text":"Exemplo"}]}`. Todas as chaves devem ser novas. Um item inválido cancela o lote. Limites: 320 mil unidades UTF-16 (preserva a ordem da exportação) e 100 notas contando as existentes. O arquivo não é um backup completo: contém apenas chaves e textos manuais atuais, sem histórico, origem ou configurações. O JSON não é criptografado. Importe apenas dados confiáveis. Em caso de conflito, confira a revisão atual antes de editar outra vez.
 
 ## Telegram opcional (1.1)
 
-Veja [Pi Telegram 0.7](../telegram/README.pt-BR.md). É preciso ativar a opção no bot e autorizar diretamente no Pi Roam. Apenas textos individuais originais acionam regras de preferência e recuperação local. Sem revisão por IA ou recuperação automática do projeto para mensagens do plugin. Quem controla a conta vinculada pode interagir com o agente.
+Veja [opções do Pi Telegram](../telegram/README.pt-BR.md#controles-e-opções-da-versão-09). É preciso ativar a opção no bot e autorizar diretamente no Pi Roam. Apenas textos individuais originais acionam regras de preferência e recuperação local. Sem revisão por IA ou recuperação automática do projeto para mensagens do plugin. Quem controla a conta vinculada pode interagir com o agente.
 
 ## Retomar uma conversa
 
@@ -112,10 +112,12 @@ O Dream pode sinalizar estados opostos (como obrigatório e opcional) e mudança
 
 **1.6.2** · A revisão opcional por IA exclui comandos de consentimento da memória do Telegram e confere o caderno novamente antes de chamar o modelo.
 
-## Decisões privadas · 1.7.0
+## Decisões privadas · 1.7.1
 
 Como proprietário do Pi, abra um caderno criado na sua **sessão privada** e escolha **Decisions → New decision**. Informe uma chave curta (por exemplo, `storage`), a decisão, o motivo, as alternativas rejeitadas (ou “Nenhuma”) e uma evidência ou fonte. Confira em **Review… → Confirm save**. O servidor registra data e revisão. A fonte é declarada por você, não verificada. Não inclua segredos. O plugin não extrai esses registros de conversas, raciocínios, notas ou fontes externas.
 
 - Pesquise em **Decisions** sem ativar a captura. A tabela separada vincula os registros ao proprietário, à sessão e ao caderno. Compartilhar a sessão, o agente ou o caderno bloqueia o acesso. Mover o caderno não transfere os registros. Eles ficam fora das ferramentas de notas, transferência JSON, Dream, promoção ao projeto e consulta por Telegram.
 - Para consultar após uma compactação, com captura local ativa para você somente nesse caderno da sessão, envie **`Pi Memory: decisão storage`** como mensagem isolada no chat principal privado do Pi Roam. Só a versão ativa atual entra nessa solicitação ao modelo, como dado histórico não confiável (JSON de até 1.200 unidades UTF-16), nunca regra ou autorização. Não há chamada extra. O provedor pode ver o conteúdo e a resposta pode citá-lo. Desativar a captura interrompe a consulta pelo chat. Nenhum consentimento muda.
 - Até 24 registros, incluindo arquivados, sem exclusão automática. Chave de 1 a 36 letras ASCII minúsculas, dígitos, `-` ou `_`, começando por letra ou dígito. Uma linha por campo: decisão / motivo / alternativas / fonte de até 160 / 200 / 120 / 120 caracteres; JSON do rascunho até 1.000 unidades. **Edit → Archive** suspende a consulta; desmarque para retomar. **History → Restore as draft** permite revisar e salvar uma das três versões anteriores. Atualize antes de editar: alterações simultâneas invalidam gravações e exclusões desatualizadas. Sair da aba descarta rascunhos. **Erase** exclui o registro e o histórico em definitivo. Excluir o caderno remove os registros, não os backups ou o histórico do chat.
+
+**1.7.1** · A importação preserva a ordem das notas e aceita exportações completas com caracteres de escape.

@@ -110,7 +110,8 @@ export function ingest(feed: Feed, e: Event) {
     .slice(0, 8)
     .map((x: any) => ({
       title: short(x.title),
-      url: short(x.url, 650),
+      // A clipped URL may still open, but point to a different resource.
+      url: typeof x.url === "string" && x.url.length <= 650 ? x.url : "",
       excerpt: short(x.summary || x.highlights?.[0] || x.text || x.diff, 240),
     }));
   const content = d.output?.content;

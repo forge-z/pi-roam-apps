@@ -56,6 +56,24 @@ test("bounded history preserves status and suppresses URL baselines and retries"
   assert.equal(feed.target, "");
   assert.equal(ingest(feed, event(31)), false);
 });
+test("monitor previews never turn a truncated URL into a different link", () => {
+  const feed = initial({ id: "test" }, "");
+  const url = "https://example.invalid/".padEnd(650, "a");
+  const run = ingest(feed, {
+    monitor: "test",
+    id: "event",
+    type: "monitor.run.completed",
+    at: "2026-01-01T00:00:00Z",
+    data: {
+      id: "run",
+      output: { results: [{ url }, { url: url + "b", title: "Long" }] },
+    },
+  });
+  assert.equal(run.count, 2);
+  assert.equal(run.items[0].url, url);
+  assert.equal(run.items[1].url, "");
+  assert.equal(run.items[1].title, "Long");
+});
 test("untrusted traffic is throttled before a vault lookup", async () => {
   const handle = receiver();
   for (let i = 0; i < 241; i++)

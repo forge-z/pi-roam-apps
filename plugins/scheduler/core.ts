@@ -135,6 +135,8 @@ export function openAgenda(file: string) {
         return "Paused #" + r.id + ".";
       }
       if (r.mode === "em") return "One-time reminders cannot be paused.";
+      // Repeating resume must not move a due but unclaimed occurrence.
+      if (edit[1] === "retomar" && !r.paused) return describe(r);
       r.paused = Number(edit[1] === "pausar");
       if (!r.paused) r.due = next(now, r.mode, r.clock, r.zone);
       db.prepare(

@@ -2,7 +2,7 @@
 
 [Português](README.pt-BR.md) · 0.1.0 · Pi Roam 1.12.0 · [Installation](SKILL.md)
 
-Ask a short question when a choice matters: “Which format? List / Table”. In the private main conversation the owner can tap a choice or **Skip** below the web composer. A turn started via Pi Telegram 0.20.3 can also show the same question with silent buttons in its original chat. A web request never triggers a Telegram card. No new bot, menu or separate assistant.
+Ask a short question when a choice matters: “Which format? List / Table”. In the private main conversation the owner can tap a choice or **Skip** below the web composer. A turn started via Pi Telegram 0.23.1 can also show the same question with silent buttons in its original chat. A web request never triggers a Telegram card. No new bot, menu or separate assistant.
 
 The agent calls `forge__ask__tools__choose` with `question` (up to 300 characters), `choices` (2–5 distinct short labels, up to 48 characters each) and `language` (`en` or `pt-BR`). Call it alone. One attempt per input. It waits at most two minutes and returns the first selection as a one-based number and label to the same task. The agent may continue using its existing tools and model budget. Skip, cancellation, loss of access or expiry gives no permission and no default. An interrupted task may end without an answer. Do not resend automatically.
 

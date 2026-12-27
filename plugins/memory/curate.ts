@@ -5,28 +5,30 @@ const editable = (n: Note) => manualKey(n.key);
 export function audit(data: string, dream = false) {
   const notes = parse(data).filter(editable);
   const pairs = [];
-  const terms = notes.map(
-    (n) => new Set(normal(n.text).match(/\p{L}+|\d+/gu) ?? []),
+  // Normalize once per note, not for every pair (up to 4,950 per book).
+  const exact = notes.map((n) => normal(n.text));
+  const terms = exact.map((text) => new Set(text.match(/\p{L}+|\d+/gu) ?? []));
+  const topics = exact.map(
+    (text) => /^([^:=]{3,40})[:=]/.exec(text)?.[1].trim(),
+  );
+  const negative = terms.map((words) =>
+    ["never", "nunca", "não", "not"].some((w) => words.has(w)),
   );
   const signals = dream ? notes.map((n) => features(n.text)) : [];
-  const exact = notes.map((n) => normal(n.text));
   for (const [i, a] of notes.entries())
     for (let j = i + 1; j < notes.length; j++) {
       const b = notes[j];
-      const overlap = [...terms[i]].filter((t) => terms[j].has(t)).length;
+      let overlap = 0;
+      for (const word of terms[i]) if (terms[j].has(word)) overlap++;
       const similar =
         overlap >= 5 &&
         overlap / (terms[i].size + terms[j].size - overlap) >= 0.8;
       const same = exact[i] === exact[j];
-      const topic = (n: Note) =>
-        /^([^:=]{3,40})[:=]/.exec(normal(n.text))?.[1].trim();
-      const negative = (words: Set<string>) =>
-        ["never", "nunca", "não", "not"].some((w) => words.has(w));
       const conflict =
-        (topic(a) && topic(a) === topic(b)) ||
+        (topics[i] && topics[i] === topics[j]) ||
         (overlap >= 4 &&
           overlap >= 0.8 * Math.max(terms[i].size, terms[j].size) &&
-          negative(terms[i]) !== negative(terms[j]));
+          negative[i] !== negative[j]);
       const hint = dream && !same ? compare(signals[i], signals[j]) : undefined;
       if (same || conflict || similar || hint)
         pairs.push({

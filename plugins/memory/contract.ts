@@ -10,6 +10,7 @@ import {
   method,
   type IdOf,
 } from "@earendil-works/pi-roam/v1";
+import { transferLimit } from "./transfer.ts";
 import { memory } from "./plugin.ts";
 export const Reports = memory.remote("recent-reports", {
   version: 1,
@@ -77,7 +78,7 @@ export const Book = memory.thing("book", {
       obj({ action: oneOf("enable", "disable", "run") }),
       str(),
     ),
-    loadNotes: method(obj({ json: str({ max: 100000 }) }), str()),
+    loadNotes: method(obj({ json: str({ max: transferLimit }) }), str()),
     merge: method(obj(merge), str()),
     change: method(obj(change), str()),
   },

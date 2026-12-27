@@ -112,6 +112,19 @@ test("explicit topic, text chunk boundaries and no Markdown formatting", async (
   assert.equal(calls[0].message_thread_id, 17);
   assert.equal(calls[0].parse_mode, undefined);
 });
+test("long replies do not dispatch whitespace-only chunks", async () => {
+  const sent = [];
+  const api = transport(cfg, new AbortController().signal, async (_, init) => {
+    const { text } = JSON.parse(init.body);
+    sent.push(text);
+    return Response.json({ ok: true, result: { message_id: sent.length } });
+  });
+  const line = "x".repeat(4000);
+  await assert.rejects(api.send("\n"));
+  await api.send(line + "\n");
+  await api.send(line + " ".repeat(4000) + "  End\n");
+  assert.deepEqual(sent, [line, line, "  End\n"]);
+});
 test("reject duplicate consumers, ambiguous targets and invalid topic IDs", () => {
   assert.equal(validate([cfg]).length, 1);
   assert.throws(() => validate([cfg, cfg]));

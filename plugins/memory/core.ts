@@ -77,14 +77,15 @@ export function recall(
   semantic = false,
 ) {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const matches = parse(data).filter((n) => {
+  const notes = parse(data);
+  const matches = notes.filter((n) => {
     const line = fold([n.key, n.text, n.source].join(" "));
     return words.every((w) => line.includes(w));
   });
   if (semantic && query.trim()) {
     const exact = new Set(matches.map((n) => n.key));
     const ranked = search(
-      parse(data).filter((n) => !n.key.startsWith("memory.")),
+      notes.filter((n) => !n.key.startsWith("memory.")),
       query,
     );
     matches.push(...ranked.filter((n) => !exact.has(n.key)));

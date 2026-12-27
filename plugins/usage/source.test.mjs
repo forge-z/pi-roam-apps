@@ -66,9 +66,21 @@ test("private config, opt in, coalesced Codex, Claude projection and stale cutof
 test("stdio read only protocol, no requests for API key accounts, failed reads bounded", async (t) => {
   const { home, dir } = await fixture(t);
   const bin = join(dir, "fake");
+  const { version } = JSON.parse(
+    await readFile(new URL("./package.json", import.meta.url), "utf8"),
+  );
   const script = `#!${process.execPath}
-const expected=['initialize','initialized','account/read','account/rateLimits/read'];
-require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const q=JSON.parse(line);if(q.method!==expected.shift())process.exit(1);if(!q.id)return;const result=q.id===1?{}:q.id===2?{account:{type:'chatgpt'}}:{rateLimits:{primary:{windowDurationMins:300,usedPercent:5}}};console.log(JSON.stringify({id:q.id,result}));});`;
+const expected = ['initialize', 'initialized', 'account/read', 'account/rateLimits/read'];
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const q = JSON.parse(line);
+  if (q.method !== expected.shift()) process.exit(1);
+  if (q.method === 'initialize' && q.params.clientInfo.version !== ${JSON.stringify(version)}) process.exit(1);
+  if (!q.id) return;
+  const result = q.id === 1 ? {} : q.id === 2
+    ? { account: { type: 'chatgpt' } }
+    : { rateLimits: { primary: { windowDurationMins: 300, usedPercent: 5 } } };
+  console.log(JSON.stringify({ id: q.id, result }));
+});`;
   await writeFile(bin, script, { mode: 0o700 });
   assert.deepEqual(await codex(bin, home), [{ label: "5h", used: 5 }]);
   await writeFile(bin, script.replace("chatgpt", "apiKey"));

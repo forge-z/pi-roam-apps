@@ -1,4 +1,6 @@
 import { manualKey, parse, update } from "./core.ts";
+// At most six JSON characters per UTF-16 unit, plus keys and formatting.
+export const transferLimit = 320_000;
 export function exportNotes(data: string) {
   return JSON.stringify(
     {
@@ -15,7 +17,7 @@ export function importNotes(
   data: string,
   json: string,
 ): { status: string; data?: string } {
-  if (json.length > 100000) return { status: "too large" };
+  if (json.length > transferLimit) return { status: "too large" };
   let input;
   try {
     input = JSON.parse(json);
@@ -30,7 +32,8 @@ export function importNotes(
   )
     return { status: "invalid format" };
   const date = new Date().toISOString();
-  for (const item of input.notes) {
+  // update prepends each new item. Preserve the order in the export.
+  for (const item of input.notes.reverse()) {
     if (
       typeof item?.key !== "string" ||
       !manualKey(item.key) ||

@@ -2,7 +2,7 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.12.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.5
+[English](README.md) · Português · 0.3.6
 
 ## Conectar
 
@@ -30,9 +30,9 @@ Em **Extract**, cole URLs públicas, uma por linha. Selecione texto, destaques o
 
 **Monitors → Create Monitor** usa o primeiro domínio HTTPS público configurado. A Exa recebe esse endereço e o pedido. O plugin atende `POST /x/forge.exa/webhook` sem login; no proxy, permita somente essa rota e método, sem redirecionar ou modificar cabeçalhos ou corpo. Não altera DNS, proxy ou regras de login. Não usa relay. O [evento](https://exa.ai/docs/reference/monitors/webhooks/monitor-event) exige assinatura válida sobre os bytes originais (tolerância de 5 minutos, 1 MiB, 240 requisições/minuto por instância). Sincronize o relógio. Segredos ficam no cofre do Pi. Webhooks de Websets, destinos externos e monitores antigos não alimentam o painel local.
 
-Após autorização explícita, `request` aceita `subscribe` com `confirm:1` e JSON `{"body":{"search":{"query":"tema público"},"trigger":{"type":"interval","period":"1d"}},"telegram":false}`. Não informe webhook. Há cobrança recorrente. `feed` lista os monitores locais ou aceita `{"id":"…"}` para o histórico (quatro execuções recentes para o agente). `alerts`, com `confirm:1` e `{"id":"…","enabled":true}`, habilita avisos de contagem ou falha, sem garantia de entrega, em um único chat correspondente verificado do Pi Telegram 0.10.1. Não há chamadas autônomas de modelo. O agente pode ler trechos não confiáveis a pedido.
+Após autorização explícita, `request` aceita `subscribe` com `confirm:1` e JSON `{"body":{"search":{"query":"tema público"},"trigger":{"type":"interval","period":"1d"}},"telegram":false}`. Não informe webhook. Há cobrança recorrente. `feed` lista os monitores locais ou aceita `{"id":"…"}` para o histórico (quatro execuções recentes para o agente). `alerts`, com `confirm:1` e `{"id":"…","enabled":true}`, habilita avisos de contagem ou falha, sem garantia de entrega, em um único chat correspondente verificado do Pi Telegram 0.23.1. Não há chamadas autônomas de modelo. O agente pode ler trechos não confiáveis a pedido.
 
-Atualize o painel manualmente. Configuração, última previsão, resumos, links e trechos ficam armazenados localmente (20 eventos finais, até oito prévias cada, 512 identificadores recentes por monitor). Excluir na Exa preserva o histórico. O custo soma apenas chamadas que informam total desde a conexão/atualização, não a fatura. Confira List Monitors antes de repetir uma criação interrompida. **Pause ou exclua os trabalhos remotos antes de substituir/desconectar a chave ou apagar o painel**: essas operações apagam registros e chaves locais, não a cobrança remota. Se mudar o domínio público, atualize os destinos na Exa.
+Atualize o painel manualmente. Configuração, última previsão, resumos, links e trechos ficam armazenados localmente (20 eventos finais, até oito prévias cada, 512 identificadores recentes por monitor). As novas prévias omitem links com mais de 650 unidades UTF-16 para não abrir um endereço incompleto. Excluir na Exa preserva o histórico. O custo soma apenas chamadas que informam total desde a conexão/atualização, não a fatura. Confira List Monitors antes de repetir uma criação interrompida. **Pause ou exclua os trabalhos remotos antes de substituir/desconectar a chave ou apagar o painel**: essas operações apagam registros e chaves locais, não a cobrança remota. Se mudar o domínio público, atualize os destinos na Exa.
 
 ## Padrão opcional entre projetos
 
@@ -42,4 +42,6 @@ Com autorização do proprietário, defina `privatePanel` no `forge.exa.json` do
 
 **0.3.3** · Ao conectar, desconectar, cadastrar um monitor ou ler o feed do painel conectado, o Exa tenta novamente limpar chaves de API e segredos de webhook. O servidor registra referências opacas, não o conteúdo dos segredos. A alteração no índice pode ocorrer antes da remoção no cofre. Após uma interrupção, confira o estado atual antes de repetir a operação. A limpeza preserva referências em uso e não recupera órfãos sem registro, inclusive se houver uma queda entre a criação no cofre e o registro.
 
-**0.3.5** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+**0.3.6** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
+
+**0.3.6** · Novas prévias de monitores omitem links acima de 650 caracteres em vez de cortar a URL.

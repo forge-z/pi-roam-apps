@@ -251,3 +251,20 @@ test("history rotation cannot discard the tracked AI ticket before report delive
   assert.equal(history().length, 50);
   assert.ok(history().every((r) => r.status === "sent"));
 });
+
+test("resuming an already active reminder preserves the unclaimed occurrence", (t) => {
+  const a = openAgenda(":memory:");
+  t.after(() => a.close());
+  const scope = "A";
+  const command = (text, request, at) =>
+    a.handle({ op: "command", scope, text, request }, at);
+  assert.match(
+    command("/agenda diario 10:01 @America/Sao_Paulo demo", 1, now),
+    /Created/,
+  );
+  const at = now + 61000;
+  command("/agenda retomar 1", 2, at);
+  a.handle({ op: "manage", scope, input: { id: 1, action: "resume" } }, at);
+  assert.match(a.handle({ op: "claim", scope }, at).text, /demo/);
+  assert.equal(a.handle({ op: "claim", scope }, at + 1), null);
+});

@@ -3,7 +3,7 @@ import { botServer } from "./bot-server.ts";
 import { due, summarize } from "./dream.ts";
 import { contribute, untilAborted } from "@earendil-works/pi-roam/v1";
 import { channel } from "node:diagnostics_channel";
-import { importNotes } from "./transfer.ts";
+import { importNotes, transferLimit } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
   constant,
@@ -39,7 +39,7 @@ const Store = memory.local("store", {
     review: method(obj({ book, action: str() }), str()),
     nightly: method(obj({})),
     rows: queries(obj({ data: str() }), { one: obj({ book }) }),
-    loadNotes: method(obj({ book, json: str({ max: 100000 }) }), str()),
+    loadNotes: method(obj({ book, json: str({ max: transferLimit }) }), str()),
     merge: method(obj({ book, ...merge }), str()),
     edit: method(obj({ book, ...change }), str()),
     clear: method(obj({ book })),

@@ -1,7 +1,7 @@
 {
   "name": "forge.proactive",
   "title": "Pi Proactive",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Private follow-ups, local Goals review status and optional count-only follow-up alerts.",
   "requires": ["pi.coding", "pi.transcript"]
 }

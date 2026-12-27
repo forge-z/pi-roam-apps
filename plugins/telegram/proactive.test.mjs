@@ -98,3 +98,29 @@ test("return source exposes only timing and outcome on its exact live binding", 
   stop.abort();
   assert.equal(await source(), undefined);
 });
+
+test("same-owner account comparison separates users without exposing their identifiers", (t) => {
+  const account = (session, user) => {
+    const c = { session, user, person: "owner" };
+    t.after(
+      offerProactive(
+        c,
+        "pin",
+        {},
+        {},
+        async () => ({}),
+        new AbortController().signal,
+        () => true,
+      ),
+    );
+    const q = { session, person: c.person, offers: [] };
+    channel("forge.proactive.telegram.v1").publish(q);
+    assert.equal(q.offers.length, 1);
+    return q.offers[0].account;
+  };
+  const same = account("one", "first-example");
+  assert.ok(same);
+  assert.equal(account("two", "first-example"), same);
+  assert.notEqual(account("three", "other-example"), same);
+  assert.doesNotMatch(same, /first-example|owner/);
+});

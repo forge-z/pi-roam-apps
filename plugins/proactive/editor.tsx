@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Command, State } from "./contract.ts";
+import type { Command, State, Batch, Outcome } from "./contract.ts";
 import css from "./web.module.css";
 const time = (s: string) =>
   new Date(s).toLocaleString(undefined, {
@@ -19,7 +19,41 @@ const hints: Record<string, string> = {
   blocked: "Check what is blocking this task in Tasks.",
   stalled: "No progress observed for 24h. Resume or pause it in Tasks.",
 };
-export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
+const choices = {
+  returnsOn: [
+    "Connect returns",
+    "Review pending, interrupted and uncertain returns. Eligible reviews can trigger count-only alerts.",
+  ],
+  returnsOff: [
+    "Disconnect returns",
+    "Clear the local return reviews. Keep other alerts and the Telegram checkpoint.",
+  ],
+  tasksOn: [
+    "Connect Tasks",
+    "Check local task status for blockers and stalls. These can trigger count-only alerts.",
+  ],
+  tasksOff: [
+    "Disconnect Tasks",
+    "Stop task checks and clear the local task observation. Do not edit tasks.",
+  ],
+  goalsOn: [
+    "Connect Goals",
+    "Show local goal review status only. No alerts or execution.",
+  ],
+  goalsOff: [
+    "Disconnect Goals",
+    "Hide the local goal review status. Do not stop or change any goal.",
+  ],
+} as const;
+export function Editor({
+  send,
+  batch,
+}: {
+  send: (c: Command) => Promise<State>;
+  batch: (c: Batch) => Promise<Outcome>;
+}) {
+  const [choice, choose] = useState<Batch["action"]>("returnsOn");
+  const [batchMessage, report] = useState("");
   const [s, set] = useState<State>(),
     [message, say] = useState("Loading…"),
     [title, label] = useState(""),
@@ -28,6 +62,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     [lead, windowHours] = useState<NonNullable<Command["lead"]>>("24"),
     [extra, extraAlert] = useState(false),
     [busy, wait] = useState(false);
+  const mounted = useRef(false);
   const rpc = useRef(send);
   rpc.current = send;
   const lock = useRef(false);
@@ -73,12 +108,56 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     }
   }
   useEffect(() => {
+    mounted.current = true;
     void act("get");
     const timer = setInterval(() => {
       if (!document.hidden) void act("get");
     }, 60000);
-    return () => clearInterval(timer);
+    return () => {
+      mounted.current = false;
+      clearInterval(timer);
+    };
   }, []);
+  async function allBots() {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    report("");
+    try {
+      const preview = await batch({ action: choice });
+      if (!mounted.current) return;
+      if (!preview.ticket) {
+        report(
+          preview.message +
+            (preview.eligible ? " Eligible: " + preview.eligible + "." : ""),
+        );
+        return;
+      }
+      const [title, description] = choices[choice];
+      if (
+        !confirm(
+          `${title} for ${preview.count} of ${preview.eligible} eligible private bots on this Telegram account?\n\n${description}\n\nOnly current verified bots with active alerts. No future bots.`,
+        )
+      )
+        return;
+      const result = await batch({ action: choice, ticket: preview.ticket });
+      report(result.message);
+      say("");
+      try {
+        set(await rpc.current({ action: "get" }));
+      } catch {
+        set(undefined);
+        say("Refresh to check the current session.");
+      }
+    } catch {
+      report(
+        "Could not confirm the change. Refresh and check before trying again.",
+      );
+    } finally {
+      lock.current = false;
+      wait(false);
+    }
+  }
   const ready = s?.items.filter((i) => i.ready) ?? [];
   function card(i: State["items"][number]) {
     const result = i.id.startsWith("return:");
@@ -143,6 +222,42 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               {s.paused ? "Checks paused" : `${ready.length} to review`} · São
               Paulo time
             </p>
+            <details>
+              <summary>All bots</summary>
+              <p>
+                Change one source across active private bots on this Telegram
+                account. Each must already have verified alerts. Paused or
+                shared sessions and future bots are excluded.
+              </p>
+              <label>
+                Source setting
+                <select
+                  value={choice}
+                  onChange={(e) => {
+                    choose(e.target.value as Batch["action"]);
+                    report("");
+                  }}
+                >
+                  {Object.entries(choices).map(([id, [title]]) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>{choices[choice][1]}</small>
+              <br />
+              <button
+                disabled={s.paused || !s.alerts}
+                onClick={() => void allBots()}
+              >
+                Review all bots
+              </button>
+              {(!s.alerts || s.paused) && (
+                <p>Start in a session with active Telegram alerts.</p>
+              )}
+              <p role="status">{batchMessage}</p>
+            </details>
             {s.goals && !s.paused && (
               <article>
                 <strong>

@@ -22,7 +22,7 @@ import {
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { proactive } from "./plugin.ts";
-import { Review, type Command } from "./contract.ts";
+import { Review, type Command, type Batch } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.proactive").sidePart<string | undefined>("pane");
 const labels = proactive.messages({
@@ -95,6 +95,11 @@ function View({ session }: SidePartProps<string | undefined>) {
       key={session}
       send={async (input: Command) => {
         const result = await act.overlap((ctx) => api.change(input, ctx));
+        if (result.kind !== "done") throw Error("Unavailable");
+        return result.value;
+      }}
+      batch={async (input: Batch) => {
+        const result = await act.overlap((ctx) => api.batch(input, ctx));
         if (result.kind !== "done") throw Error("Unavailable");
         return result.value;
       }}

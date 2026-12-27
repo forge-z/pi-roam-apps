@@ -75,13 +75,32 @@ const state = obj({
     }),
   ),
 });
+const batch = obj({
+  action: oneOf(
+    "returnsOn",
+    "returnsOff",
+    "tasksOn",
+    "tasksOff",
+    "goalsOn",
+    "goalsOff",
+  ),
+  ticket: opt(str({ min: 1, max: 40 })),
+});
+const outcome = obj({
+  count: int({ min: 0, max: 32 }),
+  eligible: int({ min: 0, max: 32 }),
+  message: str(),
+  ticket: opt(str({ max: 40 })),
+});
+export type Batch = Static<typeof batch>;
+export type Outcome = Static<typeof outcome>;
 export type Command = Static<typeof command>;
 export type State = Static<typeof state>;
 export const Review = proactive.remote("review", {
-  version: 4,
+  version: 5,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),
   state: {},
-  methods: { change: method(command, state) },
+  methods: { change: method(command, state), batch: method(batch, outcome) },
 });

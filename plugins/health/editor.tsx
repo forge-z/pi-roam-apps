@@ -27,6 +27,7 @@ const labels = {
 type Request = Action | "begin" | "sample";
 type View = Snapshot | { state: "panel"; now: number; data: Monitor };
 type Api = {
+  rows: number;
   sample: (begin: boolean) => Promise<Batch>;
   control: (action: Action) => Promise<Snapshot>;
 };
@@ -99,6 +100,7 @@ export function Panel(api: Api) {
   }, [view]);
   return (
     <PanelView
+      rows={api.rows}
       view={view}
       busy={busy}
       error={error}
@@ -109,12 +111,14 @@ export function Panel(api: Api) {
 }
 
 export function PanelView({
+  rows = historyLimit,
   view,
   busy,
   error,
   age,
   request,
 }: {
+  rows?: number;
   view: View | undefined;
   busy: Request | undefined;
   error: boolean;
@@ -249,7 +253,7 @@ export function PanelView({
               </p>
               <h3>Recent transitions</h3>
               {!data.history.length && <p>No incidents observed.</p>}
-              {data.history.map(({ source, state, at }, i) => (
+              {data.history.slice(0, rows).map(({ source, state, at }, i) => (
                 <article key={i}>
                   <div className={css.row}>
                     <strong>{source}</strong>
@@ -262,7 +266,7 @@ export function PanelView({
               ))}
               <p>
                 <small>
-                  Last {historyLimit} transitions{" "}
+                  Last {rows} transitions{" "}
                   {panel ? "in this panel only" : "in local server memory"}.
                 </small>
               </p>

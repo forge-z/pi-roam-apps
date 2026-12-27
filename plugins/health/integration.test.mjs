@@ -1,3 +1,5 @@
+import { Availability } from "./plugin.ts";
+import { ThingsList, until } from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -179,6 +181,31 @@ test(
         await root.get(Workspace, { workspace: session }),
         "share",
       );
+      const toggle = async (shown) =>
+        (await server.client(admin, ctx)).root(async (root) => {
+          const workspace = session;
+          const marker = await root.get(ThingsList, {
+            workspace,
+            kind: Availability.name,
+            from: "",
+          });
+          const { rows } = await until(
+            marker.list,
+            (v) => v.rows.length > 0,
+            root,
+          );
+          await withTicks(
+            await root.get(Workspace, { workspace }),
+            "hide",
+          ).hideThing({ thing: rows[0].thing, shown }, root);
+        }, ctx);
+      await toggle(false);
+      await assert.rejects(sample(true));
+      await assert.rejects(control("status"));
+      await assert.rejects(control("start"));
+      await toggle(true);
+      assert.equal((await control("status")).state, "off");
+      await control("start");
       const party = { kind: "person", person: guest.person };
       // Revoke even when sharing is undone between two background checks,
       // without any Health request while the session is shared.

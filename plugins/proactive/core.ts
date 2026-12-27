@@ -24,6 +24,8 @@ type ReturnItem = ReturnStatus & {
   hidden: boolean;
 };
 export type Data = {
+  // Runtime flags are observations, never a fallback after leaving a policy.
+  chat?: Partial<Record<"tasks" | "goals", Mode>>;
   preferences?: {
     pin: string;
     scope: string;

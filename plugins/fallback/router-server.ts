@@ -43,7 +43,7 @@ import {
   type Status,
   type Ref,
 } from "./route.ts";
-import { fallback } from "./plugin.ts";
+import { fallback, available } from "./plugin.ts";
 import { requirePrivate } from "./private.ts";
 const rows = fallback.local("rows", {
   version: 1,
@@ -125,7 +125,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
     ),
   }));
   thingServer(host, Router, {
-    implement: ({ self }) => ({
+    implement: ({ self, workspace }) => ({
       info: constant({
         providerType: model.provider,
         providerName: "Pi Fallback",
@@ -134,7 +134,11 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
         catalog: { kind: "listed" as const },
       }),
       models: self.list("models", self.get(rows, {}).rows).value,
-      authorize: async () => ({ auth: {} }),
+      authorize: async (_, ctx) => {
+        if (!(await available(workspace, ctx)))
+          throw Error("Fallback disabled here");
+        return { auth: {} };
+      },
       signInAgain: refused,
       refreshModels: refused,
       modelsRefreshedAt: constant({ kind: "none" as const }),
@@ -170,6 +174,8 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
             (v) => v !== undefined,
             ctx,
           );
+          if (!(await available(session, ctx)))
+            throw Error("Fallback disabled here");
           if (selected?.provider !== provider || selected.model !== auto)
             return { ...cfg.plan, enabled: false };
           return cfg.plan;
@@ -194,7 +200,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
         runtime = self.registry(ServerRuntime);
       return {
         change: async (input, ctx): Promise<Status> => {
-          const access = await requirePrivate(session, ctx);
+          const access = await requirePrivate(session, ctx, input.op);
           if (
             !access.ticks.includes("configure") ||
             !access.ticks.includes("send")
@@ -267,6 +273,8 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
                 const { a, b } = await (
                   await root.get(Pins, { session })
                 ).prepare({ main, primary, reserve }, root);
+                if (!(await available(session, ctx)))
+                  throw Error("Fallback disabled here");
                 const { thing } = await makeThing(
                   await root.get(Things, {}),
                   Router,
@@ -314,7 +322,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
                   },
                 };
               }
-              const fresh = await requirePrivate(session, ctx);
+              const fresh = await requirePrivate(session, ctx, input.op);
               if (
                 fresh.agentThing !== access.agentThing ||
                 !fresh.ticks.includes("configure") ||

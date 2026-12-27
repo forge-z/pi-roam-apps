@@ -2,6 +2,7 @@ import { Selected, serveSelection, privateOwner } from "./private.ts";
 import { constant, allow, deny } from "@earendil-works/pi-roam/v1";
 import { contribute } from "@earendil-works/pi-roam/v1";
 import {
+  ServerRuntime,
   admitOwner,
   Http,
   PublicAddresses,
@@ -19,6 +20,7 @@ import {
 } from "./monitor.ts";
 import {
   defineFacet,
+  type WorkspaceId,
   BACKGROUND_CONTEXT as recovery,
   arr,
   eq,
@@ -31,7 +33,7 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Destination, Panel, panel, Research } from "./contract.ts";
-import { exa } from "./plugin.ts";
+import { exa, Availability, available } from "./plugin.ts";
 import { run } from "./core.ts";
 // Connections and managed monitors store opaque handles, never credentials.
 const fields = { token: str(), person: str(), workspace: str() };
@@ -88,6 +90,7 @@ export default defineFacet((host) => {
   // doesn't depend on the pin: publishing must consume Staged atomically,
   // so a late commit cannot resurrect a token already claimed for removal.
   const writing = new Set<string>();
+  thingServer(host, Availability, { implement: () => ({}) });
   serveSelection(host);
   host.serve(
     Destination,
@@ -108,7 +111,8 @@ export default defineFacet((host) => {
             !link.token ||
             link.person !== who.person ||
             selected.value !== thing ||
-            link.workspace === session
+            link.workspace === session ||
+            !(await available(link.workspace as WorkspaceId, ctx))
           )
             return {};
           return {
@@ -123,6 +127,7 @@ export default defineFacet((host) => {
     Research,
     (_params, _principal, _admitted, self) => {
       const selected = self.registry(Selected),
+        runtime = self.registry(ServerRuntime),
         store = self.get(Store, {}),
         vault = self.get(Secrets, {});
       return {
@@ -139,7 +144,14 @@ export default defineFacet((host) => {
             )
               return refuse("Use the original Exa panel for this operation");
             const link = await store.lookup({ panel: thing }, ctx);
-            if (!link.token || link.person !== (await privateOwner(ctx)))
+            // Check both ends. The requesting worker has no grants in the source chat.
+            const permitted = async () =>
+              link.person === (await privateOwner(ctx)) &&
+              runtime.value.host.root(
+                (root) => available(link.workspace as WorkspaceId, root),
+                ctx,
+              );
+            if (!link.token || !(await permitted()))
               return refuse("Private owner session required");
             const response = await withSecret(
               vault,
@@ -148,7 +160,8 @@ export default defineFacet((host) => {
                 if (
                   selected.value !== thing ||
                   (await store.lookup({ panel: thing }, ctx)).token !==
-                    link.token
+                    link.token ||
+                  !(await permitted())
                 )
                   return refuse("Connection changed");
                 return run(
@@ -174,10 +187,7 @@ export default defineFacet((host) => {
                   ctx,
                 )
                 .catch(() => {});
-            if (
-              selected.value !== thing ||
-              link.person !== (await privateOwner(ctx))
-            )
+            if (selected.value !== thing || !(await permitted()))
               return refuse("Access changed");
             return response;
           } catch {
@@ -226,7 +236,11 @@ export default defineFacet((host) => {
                 const { person, workspace, target, count, failed } =
                   JSON.parse(result);
                 const tg = notifier(workspace, person);
-                if (tg && tg.target === target)
+                if (
+                  tg &&
+                  tg.target === target &&
+                  (await available(workspace, ctx))
+                )
                   void tg.send(count, failed).catch(() => {});
               }
               return true;
@@ -477,6 +491,7 @@ export default defineFacet((host) => {
           ),
         connect: async ({ key }, ctx) => {
           if (caller.kind !== "person") return "Connect from the panel";
+          if (!(await available(workspace, ctx))) return "Exa disabled here";
           const old = await store.lookup({ panel: thing }, ctx);
           if (old.token && old.person !== caller.person)
             return "Only the connected person can change this key";
@@ -488,6 +503,7 @@ export default defineFacet((host) => {
             token = key ? await vault.put({ thing, value }, ctx) : "";
             value.fill(0);
             if (token) await stage(token);
+            if (!(await available(workspace, ctx))) return "Exa disabled here";
             return await store.swap(
               {
                 panel: thing,
@@ -508,6 +524,8 @@ export default defineFacet((host) => {
         },
         call: async (input, ctx) => {
           try {
+            if (!(await available(workspace, ctx)))
+              return { status: "Exa disabled here", json: "" };
             const link = await store.lookup({ panel: thing }, ctx);
             if (!link.token)
               return {
@@ -569,8 +587,10 @@ export default defineFacet((host) => {
               return await withSecret(
                 vault,
                 { thing, token: link.token },
-                (bytes) =>
-                  managed(
+                async (bytes) => {
+                  if (!(await available(workspace, ctx)))
+                    return { status: "Exa disabled here", json: "" };
+                  return managed(
                     { ...input, json: JSON.stringify(spec) },
                     new TextDecoder().decode(bytes),
                     origin,
@@ -600,21 +620,25 @@ export default defineFacet((host) => {
                       }
                     },
                     ctx.abortSignal,
-                  ),
+                  );
+                },
                 ctx,
               );
             }
             const response = await withSecret(
               vault,
               { thing, token: link.token },
-              (bytes) =>
-                run(
+              async (bytes) => {
+                if (!(await available(workspace, ctx)))
+                  return { status: "Exa disabled here", json: "" };
+                return run(
                   input,
                   new TextDecoder().decode(bytes),
                   caller.kind === "person",
                   fetch,
                   ctx.abortSignal,
-                ),
+                );
+              },
               ctx,
             );
             const total =

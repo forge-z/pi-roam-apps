@@ -1,10 +1,17 @@
+import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  defineFacet,
+  ThingsList,
+  type WorkspaceId,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+  thingPage,
   useAction,
   useHeld,
   usePageView,
@@ -20,24 +27,36 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { voice } from "./plugin.ts";
+import { Availability, available, labels, voice, prefMic } from "./plugin.ts";
 import { Review, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 import { MicIcon, Microphone, pane } from "./microphone.tsx";
-const labels = voice.messages({
-  en: { title: "Voice", open: "Open Voice" },
-});
 const show = {
   id: voice.id("open"),
   title: labels.message("open"),
   icon: MicIcon,
 };
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  display(
+    self,
+    prefMic,
+    labels.message("displayGroup"),
+    labels.message("prefMic"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(Translations, labels.translations);
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: MicIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
   composerPart(self, {
     slot: "controls",
     part: voice.id("microphone"),
-    component: Microphone,
+    component: MicShortcut,
   });
   self.contribute(SessionParts, [
     sidePart({
@@ -58,14 +77,31 @@ export default defineFacet((_, self) => {
   ]);
   command(self, show);
 });
-function Commands({ open }: SideCommandsProps<string | undefined>) {
-  useCommand(show, () => open());
+function MicShortcut(props: Parameters<typeof Microphone>[0]) {
+  const enabled = useAvailable(props.where.session);
+  return useDisplay(prefMic) === "Show" && enabled ? (
+    <Microphone {...props} />
+  ) : null;
+}
+function useAvailable(workspace: WorkspaceId | undefined) {
+  const found = useHeld(
+    ThingsList,
+    workspace ? { workspace, kind: Availability.name, from: "" } : undefined,
+    ["list"],
+  );
+  return found.kind === "ready" && found.held.data.list.rows.some(available);
+}
+function Commands({ open, session }: SideCommandsProps<string | undefined>) {
+  useCommand(show, useAvailable(session) ? () => open() : undefined);
   return null;
 }
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
   if (
+    !useAvailable(
+      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
+    ) ||
     page.kind !== "app" ||
     page.focus?.kind !== "workspace" ||
     page.path.at(-1)?.kind !== SessionWorkspace.name
@@ -89,7 +125,10 @@ function Shortcut() {
   );
 }
 const none = [] as const;
-function View({ session }: SidePartProps<string | undefined>) {
+function View(props: SidePartProps<string | undefined>) {
+  return useAvailable(props.session) ? <Enabled {...props} /> : null;
+}
+function Enabled({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Review, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

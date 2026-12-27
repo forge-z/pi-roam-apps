@@ -53,7 +53,8 @@ export function store(file: string) {
     enabled() {
       return db
         .prepare(
-          `SELECT session,person FROM reviews WHERE json_extract(data,'$.paused')=0 AND (json_extract(data,'$.tasks')=1 OR json_extract(data,'$.pin')!='')`,
+          `SELECT session,person FROM reviews WHERE json_extract(data,'$.paused')=0 AND (json_extract(data,'$.tasks')=1 OR json_extract(data,'$.pin')!=''
+          OR person IN (SELECT person FROM defaults WHERE scope LIKE 'place:%' AND json_extract(settings,'$.tasks')=1))`,
         )
         .all() as { session: string; person: string }[];
     },

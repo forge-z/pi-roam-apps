@@ -1,6 +1,6 @@
 # Pi Goals
 
-[English](README.md) · [Instalação](SKILL.md) · 0.4.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
+[English](README.md) · [Instalação](SKILL.md) · 0.4.2 · Pi Roam 1.12.0 + Pi Tasks 0.1.6
 
 O agente principal pode trabalhar em uma lista revisada, uma etapa por vez. Vem desligado. Em sessão privada exclusiva do dono, crie uma única tarefa local ativa no Pi Tasks. Por exemplo, peça um plano de três etapas para revisar um texto fictício, sem iniciar o trabalho. Abra **Goals** na barra ou **Open Goals**, revise cada etapa, defina os limites e confirme **Review & start**. Nenhuma ferramenta do agente, mensagem no Telegram, tarefa agendada ou outra pessoa pode ativar a continuação. Fechar o painel não pausa a execução.
 
@@ -36,3 +36,7 @@ A última revisão opcional fica em uma tabela nativa do servidor, separada por 
 - **Off** após o reinício indica que nenhuma execução foi restaurada. Trabalho ativo ou pausado sem conclusão registrada passa a **Unknown** e não pode ser confirmado. O Goals não retoma a execução, não repete turnos, não envia avisos nem renova autorizações ou permissões de agendamento. Um turno já enviado ao Pi pode terminar. Confira o resultado antes de aprovar outra execução.
 - Reabra o Goals para consultar **Unverified** ou **Verified**. A confirmação exige a mesma lista concluída, a mesma conversa principal e as mesmas configurações de modelo e ferramentas. Revise novamente e confirme com evidências. Comandos antigos não valem. O prazo não muda. O Pi Proactive 0.3+ pode mostrar somente estado, prazo e atraso sob consulta, sem evidências.
 - **Delete review** pede confirmação após o fim da execução. Iniciar outra execução, mesmo sem revisão, substitui a anterior. Nenhuma dessas ações apaga a lista ou a conversa. A revisão expira uma hora após o prazo, mesmo se confirmada. O Goals verifica a validade a cada acesso e faz a limpeza ao iniciar, periodicamente enquanto ativo e na remoção definitiva da sessão ou da pessoa. Apague antes de compartilhar ou desinstalar. Não há migração das revisões em memória de versões anteriores. Conclua a revisão antes de atualizar.
+
+**0.4.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Defina as sugestões de turnos, minutos e tokens separadamente. Elas só preenchem o formulário inicial. Confira os limites finais e confirme cada execução. Nada muda nas execuções ativas nem nas autorizações para avisos.
+
+**Acesso local.** Instale uma vez. Em **Settings** do chat, da sessão do bot ou do projeto, escolha **Goals access → Disable here**. A mudança vale só nesse local e abaixo dele, inclusive para novos chats. Para reativar, use **Disabled here → Enable** no mesmo local. Uma execução ativa ou pausada perde a autorização. Revise antes de iniciar de novo. Use o Stop do Pi para trabalho já enviado. As avaliações salvas mantêm o prazo de expiração.

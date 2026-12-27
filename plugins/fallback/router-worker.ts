@@ -20,6 +20,7 @@ import {
 import {
   type ToolCall,
   type Extension,
+  WorkerRuntime,
   chord,
   ProviderDoc,
   LiveDoc,
@@ -32,20 +33,24 @@ import {
 import {
   HarnessPlugins,
   SessionHarness,
+  type OpenHarness,
   SessionSettings,
   thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { Router, Pins, Access, auto } from "./route.ts";
-import { fallback } from "./plugin.ts";
+import { fallback, available } from "./plugin.ts";
 import { routed, type Ticket } from "./routing.ts";
 import { interactive } from "./core.ts";
 
 export function routerWorker(
   host: FacetHost<PiRoamPrincipal>,
   part: FacetSelf,
-  guard: Extension,
+  guard: (
+    runtime: WorkerRuntime,
+    opened: () => OpenHarness | undefined,
+  ) => Extension,
 ) {
   // Per worker. The provider session is conversation-local. Compaction has
   // no onPayload hook in 1.12.0 and can never use the alternate.
@@ -164,7 +169,7 @@ export function routerWorker(
       );
     }
     self.contribute(HarnessPlugins, [
-      guard,
+      guard(self.registry(WorkerRuntime).value, () => harness.value),
       defineExtension({
         name: fallback.id("bind"),
         hooks: [
@@ -206,13 +211,20 @@ export function routerWorker(
   host.serve(
     Pins,
     (_, __, ___, self) => {
-      const harness = self.registry(SessionHarness),
+      const runtime = self.registry(WorkerRuntime),
+        harness = self.registry(SessionHarness),
         settings = self.registry(SessionSettings);
       return {
         prepare: async ({ main, primary, reserve }, ctx) => {
           const opened = harness.value;
           if (!opened || opened.closing) throw Error("Not ready");
           await opened.ready(ctx);
+          const check = async () => {
+            const { host, session } = runtime.value;
+            if (!(await host.root((root) => available(session, root), ctx)))
+              throw Error("Fallback disabled here");
+          };
+          await check();
           const agent = opened.objects?.agent;
           if (!agent?.addAgent || !agent.archiveAgent)
             throw Error("Agent unavailable");
@@ -244,6 +256,7 @@ export function routerWorker(
             [pair.a, primary],
             [pair.b, reserve],
           ] as const) {
+            await check();
             await agent.addAgent(
               {
                 conversation,

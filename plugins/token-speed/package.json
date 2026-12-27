@@ -1,6 +1,6 @@
 {
   "name": "forge-token-speed",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "private": true,
   "description": "Show the last model request's output tokens per second beside the composer cost.",
   "keywords": ["pi-roam-plugin"],

@@ -7,13 +7,14 @@ import {
   ToolResultEntry,
 } from "@earendil-works/pi-roam/v1";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { step } from "./bridge.ts";
 import { final, pulse } from "./turn.ts";
 const tag = "Telegram 123456/7 @owner:42";
 const compact = {
   kind: CompactionEntry.kind,
   model: [{ role: "user", content: "Internal summary" }],
 };
-function fixture() {
+function fixture(inputTag = tag, text = "sample") {
   const sub = {
     type: "input",
     status: "placed",
@@ -25,8 +26,8 @@ function fixture() {
   const rows = [
     {
       ...inputDraft(
-        { kind: "plugin", plugin: "forge.telegram", name: tag },
-        "sample",
+        { kind: "plugin", plugin: "forge.telegram", name: inputTag },
+        text,
         [],
       ).entry,
       id: 1,
@@ -217,5 +218,154 @@ test("unsigned text, model drafts, fake labels, final answers and sensitive upda
       "different submission",
       [],
     ).entry;
+  }
+});
+
+const ownerMessage = {
+  chat: { type: "private", id: 42 },
+  from: { is_bot: false, id: 42 },
+  message_id: 20,
+  date: 100,
+  text: "Check the change",
+  message_thread_id: 4,
+};
+const parent = {
+  ...ownerMessage,
+  from: { is_bot: true, id: 123456 },
+  message_id: 19,
+  date: 88,
+  text: "🙂 Source only",
+};
+const photo = {
+  photo: [{ file_id: "synthetic", file_size: 20 }],
+  text: undefined,
+  caption: "Check this screenshot",
+};
+async function commentaryTurn(
+  extra,
+  { privateMain = async () => "1", commentary = true, muted = false } = {},
+) {
+  let state = { since: 50, offset: 0, muted },
+    now = 10,
+    request,
+    turn,
+    arms = 0;
+  const posts = [],
+    finals = [],
+    probes = [];
+  const input = { ...ownerMessage, ...extra };
+  const api = {
+    next: async () => ({ update_id: 7, message: input }),
+    attachment: async () => "Synthetic image reference",
+    completion: async (text, silent) => posts.push([text, silent]),
+    send: async (text) => finals.push(text),
+  };
+  const pi = {
+    main: async () => "1",
+    privateMain,
+    send: async (r) => {
+      request = r;
+      turn = fixture(r.tag, r.text);
+      turn.add(marked("Review in progress."));
+    },
+    inspect: async (r) =>
+      turn.sub.status === "done" ? final(turn.tx, 1, r.tag) : { kind: "wait" },
+    progress: async (r, after) => {
+      probes.push(after);
+      return pulse(turn.tx, 1, turn.run, r.tag, after);
+    },
+  };
+  const active = await step(
+    {
+      token: "123456:fixture",
+      user: "42",
+      person: "owner",
+      session: "sample",
+      topic: 4,
+      memory: true,
+      media: true,
+      commentary,
+    },
+    state,
+    async (next) => {
+      state = next;
+    },
+    api,
+    pi,
+    () => now,
+    undefined,
+    {
+      before: async () => {},
+      arm: async () => {
+        arms++;
+      },
+      settle: () => {},
+    },
+  );
+  assert.ok(active);
+  now += 3000;
+  await active.poll();
+  now += 12000;
+  await active.poll();
+  turn.finish();
+  await active.poll();
+  assert.equal(arms, 0);
+  assert.equal(request.tag, "Telegram 123456/7");
+  assert.deepEqual(finals, ["Done"]);
+  assert.doesNotMatch(
+    JSON.stringify(state),
+    /progress\.|Source only|screenshot|image reference/i,
+  );
+  return { posts, probes, state };
+}
+test("verified Reply, UTF-16 selection and captioned photo deliver only the signed public update before the final", async () => {
+  for (const extra of [
+    { reply_to_message: parent },
+    { reply_to_message: parent, quote: { text: "Source", position: 3 } },
+    { reply_to_message: { ...parent, from: ownerMessage.from } },
+    photo,
+    { ...photo, reply_to_message: parent },
+  ]) {
+    const { posts, state } = await commentaryTurn(extra);
+    assert.deepEqual(posts, [["Review in progress.", true]]);
+    assert.deepEqual(state.updates, { reserved: 1, confirmed: 1 });
+  }
+});
+test("unverified replies and unsupported media do not request public text; privacy and opt-outs still win", async () => {
+  const reply = { reply_to_message: parent };
+  for (const extra of [
+    { ...reply, external_reply: {} },
+    { ...reply, quote: { text: "Source", position: 2 } },
+    ...[
+      { message_thread_id: 3 },
+      { date: 12 },
+      { has_protected_content: true },
+      { from: { id: 13, is_bot: false } },
+      { forward_origin: {} },
+      { via_bot: {} },
+    ].map((p) => ({ reply_to_message: { ...parent, ...p } })),
+    { ...photo, caption: "  " },
+    { ...photo, caption: "a".repeat(1025) },
+    { ...photo, has_protected_content: true },
+    { ...reply, has_protected_content: true },
+    { ...photo, media_group_id: "group" },
+    { ...photo, via_bot: {} },
+    { ...photo, external_reply: {} },
+    {
+      document: { file_name: "example.txt", file_size: 20, file_id: "doc" },
+      caption: "Check",
+    },
+  ]) {
+    const { posts, probes } = await commentaryTurn(extra);
+    assert.deepEqual(posts, []);
+    assert.ok(probes.every((v) => v === undefined));
+  }
+  for (const extra of [reply, photo]) {
+    for (const options of [
+      { muted: true },
+      { commentary: false },
+      { privateMain: async () => "different" },
+    ])
+      assert.deepEqual((await commentaryTurn(extra, options)).posts, []);
   }
 });

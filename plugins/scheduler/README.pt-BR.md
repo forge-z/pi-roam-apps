@@ -1,12 +1,24 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.23.1 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.26.1 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
 Aceita intervalo relativo, data local, horário diário, dias úteis (segunda a sexta) e um dia da semana. Fuso padrão America/Sao_Paulo. Em mudanças de horário, recorrências avançam nos horários inexistentes e disparam uma vez nos repetidos; datas únicas ambíguas são recusadas. Até 16 itens por vínculo. Apenas recorrentes podem ser pausados.
 
-O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.scheduler.telegram.v1, com vínculo verificado e acesso à sessão. Desativar qualquer plugin suspende entregas. Ao retornar, disparos atrasados do mesmo lembrete são agrupados em um só. A reserva antes do envio evita repetição, mas falhas não têm reenvio automático e cancelar não recolhe um envio iniciado. `/quiet` silencia. `server/forge-scheduler/agenda.sqlite` guarda em texto claro os lembretes, a última resposta de comando e 50 estados de entrega por vínculo. Proteja backups. Desvincular não apaga os dados. Sem interface web nesta versão.
+O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.scheduler.telegram.v1, com vínculo verificado e acesso à sessão. Pausar um vínculo no Telegram impede novas reservas de entrega para aquele bot após a releitura, sem cancelar autorizações. Isso é diferente de desativar uma ferramenta do agente. Ao retornar, disparos atrasados do mesmo lembrete são agrupados em um só. A reserva antes do envio evita repetição, mas falhas não têm reenvio automático e cancelar não recolhe um envio iniciado. `/quiet` silencia. `server/forge-scheduler/agenda.sqlite` guarda em texto claro os lembretes, a última resposta de comando e 50 estados de entrega por vínculo. Proteja backups. Desvincular não apaga os dados. Gerencie a agenda no Telegram, não nas configurações da web.
+
+## Ferramentas do agente · 0.8.4
+
+Mantenha o padrão em **Global → Settings → Agent tools → Scheduler**. Para excluir um chat ou projeto, abra **Settings → Agent tools → Scheduler** nesse local e escolha **Disable here** na opção herdada. Para voltar a usar, acesse **Settings → Disabled here → Scheduler → Enable** no mesmo local. A partir do próximo pedido, `reminders` sai ou volta naquele chat ou nos chats atuais e futuros que herdam do projeto. Outros projetos e configurações locais mais próximas não mudam.
+
+Isso não interrompe chamadas em andamento, não muda permissões, não desconecta o Telegram nem altera agendamentos. Com Telegram 0.26.1, a exclusão também bloqueia novos comandos, menus e ativações de Crons. As entregas e os trabalhos já autorizados podem continuar. Se necessário, pause os agendamentos antes. As ferramentas de configuração podem aparecer; mudanças exigem Admin. Para pausar toda a integração de um bot, veja [Pi Telegram](../telegram/README.pt-BR.md). Na volta, lembretes atrasados podem chegar, tarefas de IA podem rodar e horários perdidos podem expirar.
+
+Para ajustar opções individuais, escolha **⋯ → Override here** na linha de **Scheduler**. A cópia começa com as opções herdadas. A partir do próximo pedido, vale o conjunto mais próximo, sem sincronizar mudanças posteriores do nível acima. Exclua só a cópia local para voltar a herdar.
+
+**Manage reminders and propose AI tasks or delivery watches** (`reminders`) controla os lembretes e as propostas do agente. Não vincula um chat, não autoriza tarefas nem interrompe agendamentos existentes. Para pausá-los ou excluí-los, use **Tools → Crons** no Telegram.
+
+**Agents pick their own tools** controla as ferramentas de configuração separadamente. O agente precisa de Admin para alterar as opções.
 
 ## Tarefas com IA (0.3)
 

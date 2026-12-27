@@ -1,6 +1,6 @@
 # Pi Stats
 
-[English](README.md) · [Instalação](SKILL.md) · 0.2.0 · Pi Roam 1.12.0
+[English](README.md) · [Instalação](SKILL.md) · 0.2.2 · Pi Roam 1.12.0
 
 Em uma sessão exclusiva do proprietário, abra **Stats** na barra lateral ou no menu do celular (em **Tools** quando agrupado). Também há o comando **Open Stats**. Por padrão, **Read stats** consulta as últimas 24 horas entre os 250 registros mais recentes. Escolher um período ou um limite (**Entry limit**) inicia uma nova leitura, assim como **Refresh**. Para consultar mais registros, escolha **2,500** ou **10,000**. **Cancel** interrompe a leitura e descarta o resultado. Não há coleta em segundo plano.
 
@@ -16,3 +16,7 @@ Em uma sessão exclusiva do proprietário, abra **Stats** na barra lateral ou no
 ## Acesso e retenção
 
 Somente o proprietário. O servidor verifica a permissão de leitura e o compartilhamento da sessão e do agente antes e depois de cada consulta. O worker atende apenas ao servidor, confere a conversa principal antes e depois de cada página e devolve agregados, inclusive nomes de provedores, modelos e ferramentas. O Stats processa uma página por vez. O cursor de paginação e as amostras de latência, limitadas ao tamanho da consulta, não saem do worker. O Stats não copia mensagens, argumentos, resultados nem textos de erro para o relatório. Não grava histórico, não lista sessões, não chama modelos nem acessa serviços externos. A consulta pode ativar o worker da sessão. Um resultado já exibido ao proprietário não é revogado em tempo real; feche o painel antes de compartilhar. O grupo Tools pode guardar localmente se está aberto. Barra lateral e verificações de acesso adaptadas do Pi Browser (avisos MIT incluídos).
+
+**0.2.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Escolha o período inicial e o limite de registros separadamente. A leitura continua manual e restrita à conversa principal atual.
+
+**0.2.2 · Desativação local.** No chat, na sessão do bot ou no projeto, use **Settings → Stats access → Disable here**. O bloqueio vale só ali e nos níveis abaixo. Para voltar, use **Disabled here → Enable** no mesmo local. Os dados salvos não mudam.

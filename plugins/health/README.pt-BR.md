@@ -1,6 +1,6 @@
 # Pi Health
 
-[English](README.md) · [Instalação e verificação](SKILL.md) · 0.2.0 · Pi Roam 1.12.0
+[English](README.md) · [Instalação e verificação](SKILL.md) · 0.2.2 · Pi Roam 1.12.0
 
 Abra **Health** pela barra lateral ou pelo menu do celular (em **Tools** quando agrupado), ou use **Open Health** em uma sessão exclusiva do proprietário. **Os dois modos vêm desligados.** Abrir o painel apenas verifica se já há monitoramento. Só o proprietário pode ativá-lo, em cada sessão. Ambos os modos consideram apenas resultados novos da conversa principal, a partir da ativação.
 
@@ -20,3 +20,7 @@ Abra **Health** pela barra lateral ou pelo menu do celular (em **Tools** quando 
 O servidor verifica o proprietário e o compartilhamento da sessão e do agente antes e depois de cada consulta. No modo contínuo, também acompanha alterações nessas permissões entre consultas. Só o servidor acessa o método do worker que seleciona metadados de `ToolResultEntry`: nome de uma lista fixa, horário e indicação de erro. O painel e o histórico do Health não recebem mensagens, argumentos, conteúdo dos resultados, identificadores de chamadas ou nomes personalizados.
 
 O Health mantém em memória as contagens, o último sinal por ferramenta e até 30 registros de incidentes e recuperações por painel ou monitor. Só o servidor guarda as referências de leitura e de acesso. Não há banco de diagnósticos, ferramentas para o agente, chamadas de IA, sondagens de rede, notificações, novas tentativas nem dependência de outros plugins do catálogo. Limpar o Health não altera o histórico do Pi. O grupo Tools lembra apenas se ficou aberto ou fechado no navegador. Barra lateral e controles de acesso adaptados do Pi Browser (avisos MIT incluídos).
+
+**0.2.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre as últimas 5, 10 ou 30 transições. Esse limite vale só para a tela. Não inicia o monitoramento, não altera a retenção nem combina sessões.
+
+**Acesso local.** Instale uma vez. Em **Settings** do chat, da sessão do bot ou do projeto, escolha **Health access → Disable here**. A mudança vale só nesse local e abaixo dele, inclusive para novos chats. Para reativar, use **Disabled here → Enable** no mesmo local. A observação para e os resultados temporários são descartados. Para observar de novo, inicie outra coleta.

@@ -8,6 +8,7 @@ import {
   BACKGROUND_CONTEXT as ctx,
   until,
   ThingsList,
+  Workspace,
 } from "@earendil-works/pi-roam/v1";
 import {
   testServer,
@@ -29,7 +30,9 @@ import {
   SessionControl,
 } from "@earendil-works/pi-roam/v1/sessions";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { Setup } from "./route.ts";
+import { Access, Setup } from "./route.ts";
+import { Availability } from "./plugin.ts";
+import { routed } from "./routing.ts";
 const dir = fileURLToPath(new URL("./", import.meta.url));
 test(
   "native router: simulated cross-provider quota after one tool",
@@ -252,6 +255,49 @@ test(
       }),
       before,
     );
+    // A stale ticket must not even resolve the primary when the owner hides
+    // access. An ordinary pause, in contrast, still uses the primary.
+    const policy = () =>
+      server.host.root(
+        async (root) =>
+          (await root.get(Access, {})).resolve({ provider: router }, root),
+        ctx,
+        { principal: { kind: "worker", session } },
+      );
+    assert.equal((await policy()).enabled, true);
+    const show = (shown) =>
+      client.root(async (root) => {
+        const list = await root.get(ThingsList, {
+          workspace: session,
+          kind: Availability.name,
+          from: "",
+        });
+        const { rows } = await until(list.list, (v) => v.rows.length > 0, root);
+        await (
+          await root.get(Workspace, { workspace: session })
+        ).hideThing({ thing: rows[0].thing, shown }, root);
+      }, ctx);
+    await show(false);
+    await assert.rejects(policy());
+    await assert.rejects(change({ op: "get" }));
+    let attempts = 0;
+    const blocked = await routed(
+      {
+        policy,
+        usingReserve: () => false,
+        models: {
+          getModel() {
+            attempts++;
+          },
+        },
+      },
+      { messages: [] },
+      { signal: new AbortController().signal },
+    ).result();
+    assert.equal(blocked.stopReason, "error");
+    assert.equal(attempts, 0);
+    await show(true);
+    assert.equal((await policy()).enabled, true);
     const paused = await change({ op: "disable", expected: enabled.revision });
     assert.equal(paused.enabled, false);
     await assert.rejects(change({ op: "enable", expected: enabled.revision }));

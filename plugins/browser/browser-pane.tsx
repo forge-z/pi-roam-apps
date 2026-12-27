@@ -1,3 +1,4 @@
+import { useBrowser } from "./contract.web.ts";
 import { centered, fit } from "./zoom.ts";
 import { SetupView } from "./setup-view.tsx";
 import { LoginView } from "./login-view.tsx";
@@ -35,7 +36,7 @@ import { useView, type View } from "./use-view.ts";
 import type { BrowserState } from "./wire.ts";
 
 export function BrowserPaneView({ session }: SidePartProps<string | undefined>) {
-	return <SessionPane key={session} session={session} />;
+	return useBrowser(session) ? <SessionPane key={session} session={session} /> : null;
 }
 
 function SessionPane({ session }: { readonly session: SessionId }) {

@@ -52,8 +52,8 @@ export const messages = browserPlugin.messages({
 		restarting: "The browser is restarting. Try again in a moment.",
 		// Settings.
 		toolsTitle: "Browser tools",
-		toolsNote: "Agents use the same pages you see in the session's Browser pane.",
-		toolsHidden: "Disabled here: agents here and below get no browser tools.",
+		toolsNote: "These switches affect agents, not your Browser pane. Agents use the same pages you see.",
+		toolsHidden: "The Browser pane and agent tools are disabled here and below.",
 		toolOpen: "Open pages",
 		toolLogin: "Use approved sign-ins",
 		toolNavigate: "Go to other pages",

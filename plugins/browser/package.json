@@ -1,6 +1,6 @@
 {
 	"name": "forge-browser",
-	"version": "0.5.5",
+	"version": "0.5.6",
 	"private": true,
 	"description": "A browser beside the chat that you and the agent share: it runs on Pi's machine, and both see and use the same pages.",
 	"keywords": ["pi-roam-plugin"],

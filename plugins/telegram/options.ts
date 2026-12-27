@@ -1,5 +1,6 @@
 import type { BridgeConfig } from "./bridge.ts";
 export type Options = {
+  disabled?: boolean;
   menu?: "essential" | "complete";
   media?: boolean;
   zip?: boolean;
@@ -8,6 +9,7 @@ export type Options = {
   progress?: boolean;
   commentary?: boolean;
   receipts?: boolean;
+  usage?: boolean;
   quiet?: { start: number; end: number; zone: string };
   memory?: boolean;
 };
@@ -15,6 +17,7 @@ export function checkOptions(c: Options) {
   if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
     throw Error("Invalid menu");
   for (const flag of [
+    c.disabled,
     c.media,
     c.zip,
     c.followups,
@@ -23,6 +26,7 @@ export function checkOptions(c: Options) {
     c.commentary,
     c.memory,
     c.receipts,
+    c.usage,
   ])
     if (flag !== undefined && typeof flag !== "boolean")
       throw Error("Invalid option");
@@ -54,14 +58,86 @@ export function quiet(c: Options, now: number) {
     ? hour >= start && hour < end
     : hour >= start || hour < end;
 }
+export const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export function validAccount(c: Pick<BridgeConfig, "person" | "user">) {
+  return (
+    typeof c.person === "string" &&
+    uuid.test(c.person) &&
+    typeof c.user === "string" &&
+    /^\d{1,16}$/.test(c.user)
+  );
+}
+
+const preferences = ["menu", "progress", "quiet", "receipts", "usage"] as const;
+function onlyKeys(value: unknown, keys: readonly string[]) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((k) => !keys.includes(k))
+  )
+    throw Error("Invalid configuration field");
+}
+
+// Work on a freshly parsed copy only. Never persist inherited settings or
+// expand this allowlist from Options: capability consent stays on each bot.
+function configuredBots(raw: string) {
+  const file = JSON.parse(raw);
+  const legacy = Array.isArray(file);
+  const bots = legacy ? file : file?.bots;
+  if (!Array.isArray(bots) || bots.length > 32)
+    throw Error("Invalid configuration");
+  if (legacy) return bots;
+  onlyKeys(file, ["defaults", "bots"]);
+  if (!Array.isArray(file.defaults) || file.defaults.length > 32)
+    throw Error("Invalid defaults");
+  const defaults = new Map<string, Options>();
+  for (const row of file.defaults) {
+    onlyKeys(row, ["person", "user", ...preferences]);
+    if (!validAccount(row)) throw Error("Invalid defaults account");
+    const account = `${row.person}:${row.user}`;
+    if (defaults.has(account)) throw Error("Duplicate defaults");
+    if (row.quiet !== undefined) onlyKeys(row.quiet, ["start", "end", "zone"]);
+    checkOptions(row);
+    defaults.set(account, row);
+  }
+  for (const bot of bots) {
+    onlyKeys(bot, [
+      "person",
+      "user",
+      "session",
+      "topic",
+      "token",
+      "secret",
+      "disabled",
+      ...preferences,
+      "media",
+      "zip",
+      "followups",
+      "followupRounds",
+      "commentary",
+      "memory",
+    ]);
+    if (!validAccount(bot)) throw Error("Invalid Telegram account");
+    const row = defaults.get(`${bot.person}:${bot.user}`);
+    for (const key of preferences)
+      if (row?.[key] !== undefined && !Object.hasOwn(bot, key))
+        bot[key] = row[key];
+    // Explicitly opt this bot out of a whole schedule, not out of /quiet.
+    if (bot.quiet === false) delete bot.quiet;
+    else if (bot.quiet !== undefined)
+      onlyKeys(bot.quiet, ["start", "end", "zone"]);
+    checkOptions(bot);
+  }
+  return bots;
+}
+
 // Docker secrets stay outside Pi's data volume. Never accept arbitrary file paths.
 export async function resolveBindings(
   raw: string,
   read: (name: string) => Promise<string>,
 ) {
-  const entries = JSON.parse(raw);
-  if (!Array.isArray(entries) || entries.length > 32)
-    throw Error("Invalid configuration");
+  const entries = configuredBots(raw);
   for (const c of entries) {
     if (c.secret !== undefined) {
       if (

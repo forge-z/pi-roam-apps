@@ -124,7 +124,10 @@ export default defineFacet((host) => {
 					const jpeg = running.value?.find(session)?.pictureOf(pick);
 					return jpeg === undefined ? {} : { jpeg };
 				},
-				may: async (_args, ctx) => ({ may: await agentsHoldWork(session, ctx) }),
+				may: async (_args, ctx) => {
+					await requirePrivate(session, ctx);
+					return { may: await agentsHoldWork(session, ctx) };
+				},
 			};
 		},
 		{ admit: admitWorker, untraced: true },
@@ -158,12 +161,14 @@ async function attach(
 		if (socket.readyState !== socket.OPEN) stop();
 		else socket.once("close", stop);
 	};
+	// Hiding the pane cuts off input without handing back control or destroying the session's tabs.
+	const disabled = () => socket.close(CLOSE_FORBIDDEN, "forbidden");
 	const revoke = () => {
-		socket.close(CLOSE_FORBIDDEN, "forbidden");
+		disabled();
 		void browser.close(session).catch(() => {});
 	};
 	try {
-		await requirePrivate(session as SessionId, ctx as Ctx<PiRoamPrincipal>, { cleanup, revoke });
+		await requirePrivate(session as SessionId, ctx as Ctx<PiRoamPrincipal>, { cleanup, revoke, disabled });
 	} catch {
 		return socket.close(CLOSE_FORBIDDEN, "forbidden");
 	}

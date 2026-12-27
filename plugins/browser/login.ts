@@ -28,11 +28,12 @@ type Adapter = {
 		url: string,
 		use: (shape: string, user: string, password: string, valid: () => Promise<boolean>) => Promise<boolean>,
 	) => Promise<boolean>;
-	choices(ctx: Page, origin: string): Promise<Choice[]>;
+	choices(ctx: Page, origin: string, session: string): Promise<Choice[]>;
 	fill(
 		ctx: Page,
 		choice: { id: string; revision: string; origin: string },
 		apply: (u: string, p: string) => Promise<boolean>,
+		session: string,
 	): Promise<boolean>;
 };
 function adapter() {
@@ -118,7 +119,7 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 						if (!ready(req)) return none;
 						req.loader = await active.documentId();
 						if (!req.loader) return none;
-						req.items = await broker.choices(ctx, origin);
+						req.items = await broker.choices(ctx, origin, session);
 						const allowed = (await broker.allowed?.(ctx, session, origin)) ?? false;
 						const shape =
 							broker.grantDays === 30 && broker.grant && req.items.length
@@ -126,7 +127,7 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 								: false;
 						req.shape = typeof shape === "string" ? shape : "";
 						const action = req.shape ? JSON.parse(req.shape)[0] : "";
-						if (!ready(req)) return none;
+						if (!(await eligible(ctx)) || !ready(req)) return none;
 						pending = req;
 						return { ticket: req.ticket, action, allowed, items: req.items.map(({ id, name }) => ({ id, name })) };
 					} catch {
@@ -159,7 +160,8 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 							!ready(req)
 						)
 							return fail;
-						if ((await req.tab.signIn(req.loader, req.url)) !== req.shape || !ready(req)) return fail;
+						if ((await req.tab.signIn(req.loader, req.url)) !== req.shape || !(await eligible(ctx)) || !ready(req))
+							return fail;
 						return (await broker.grant(ctx, session, {
 							days,
 							origin: req.origin,
@@ -185,17 +187,23 @@ export function serveLogin(host: FacetHost<PiRoamPrincipal>) {
 						const { browser, tab, origin, loader, url } = req;
 						browser.filling = true;
 						try {
-							const ok = await broker.fill(ctx, { id, revision: item.revision, origin }, async (username, password) => {
-								if (
-									!browser.taken ||
-									browser.active !== tab ||
-									browser.generation !== req.generation ||
-									tab.url !== url ||
-									Date.now() >= req.expires
-								)
-									return false;
-								return tab.fillLogin(loader, url, username, password, () => browser.protectedTabs.add(tab));
-							});
+							const ok = await broker.fill(
+								ctx,
+								{ id, revision: item.revision, origin },
+								async (username, password) => {
+									if (
+										!(await eligible(ctx)) ||
+										!browser.taken ||
+										browser.active !== tab ||
+										browser.generation !== req.generation ||
+										tab.url !== url ||
+										Date.now() >= req.expires
+									)
+										return false;
+									return tab.fillLogin(loader, url, username, password, () => browser.protectedTabs.add(tab));
+								},
+								session,
+							);
 							return ok ? "Filled. Submit manually. Once the signed-in page loads, give control back." : fail;
 						} finally {
 							browser.filling = false;

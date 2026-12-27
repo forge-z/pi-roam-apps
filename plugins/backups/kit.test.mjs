@@ -130,6 +130,43 @@ test("encrypted round trip without Skills; allowlisted files only, private modes
   assert.throws(f.extract);
   assert.deepEqual(readFileSync(archive), data);
 });
+test("Telegram defaults round-trip without expanding settings or reading secret references", (t) => {
+  const f = fixture(t);
+  const account = { person: crypto.randomUUID(), user: "42" };
+  const defaults = {
+    ...account,
+    menu: "complete",
+    receipts: false,
+    progress: true,
+    quiet: { start: 21, end: 6, zone: "UTC" },
+  };
+  const bot = {
+    ...account,
+    session: crypto.randomUUID(),
+    secret: "pi_telegram_fixture",
+    progress: false,
+    quiet: false,
+  };
+  const file = f.path(sources.telegram);
+  for (const bad of [
+    { bots: [bot] },
+    { defaults: [defaults], bots: {} },
+    { defaults: [defaults], bots: [{ ...bot, secret: undefined }] },
+    { defaults: [defaults, defaults], bots: [] },
+    { defaults: [{ ...defaults, memory: true }], bots: [bot] },
+    { defaults: [{ ...defaults, receipts: "false" }], bots: [] },
+    { defaults: [{ ...defaults, quiet: {} }], bots: [] },
+  ]) {
+    privateWrite(file, JSON.stringify(bad));
+    assert.throws(f.create);
+    assert.ok(!existsSync(f.archive));
+  }
+  const raw = JSON.stringify({ defaults: [defaults], bots: [bot] }, null, 2);
+  privateWrite(file, raw);
+  f.create();
+  f.extract();
+  assert.equal(readFileSync(join(f.stage, sources.telegram), "utf8"), raw);
+});
 test("wrong key, tampering and truncation never extract", (t) => {
   const f = fixture(t);
   f.create();

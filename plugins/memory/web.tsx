@@ -11,12 +11,20 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   BuildIcon,
   thingPage,
+  useThings,
   type ThingViewProps,
 } from "@earendil-works/pi-roam/v1/web";
-import { Book, BookView, labels } from "./contract.ts";
+import { Availability, visible, Book, BookView, labels } from "./contract.ts";
 import { parse } from "./core.ts";
 
 export default defineFacet((_, self) => {
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: BuildIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
   thingPage(self, Book, {
     title: labels.message("title"),
     icon: BuildIcon,
@@ -35,7 +43,10 @@ export default defineFacet((_, self) => {
 
 type Props = ThingViewProps<typeof Book, ["data", "dream"]>;
 function Notes(props: Props) {
-  return <Notebook key={props.thing} {...props} />;
+  const access = useThings(props.workspace, { kind: Availability });
+  return access.kind === "ready" && access.rows.some(visible) ? (
+    <Notebook key={props.thing} {...props} />
+  ) : null;
 }
 function Notebook({ held, workspace, thing }: Props) {
   const me = useMe(),

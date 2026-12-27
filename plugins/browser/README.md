@@ -8,6 +8,10 @@ Open **Browser** in Coding's sidebar, mobile drawer or **+** menu in a private o
 
 After an explicit **Give control back**, Pi Browser posts a short notice to this private session’s main chat. This can start an agent turn (or queue a follow-up) without another message from you. The notice includes no page or account details and does not confirm a login or authorize a retry. No separate Telegram alert is sent.
 
+## Agent tools · 0.5.6
+
+Install once in **Global**. Existing and new chats and projects inherit Browser tools unless **Inherit things** is off. To turn it off for one chat (including a bot’s session) or project and its inheriting chats, open that place’s **Settings → Agent tools → Browser tools** and choose **Disable here** on the inherited entry. Choose **Enable** there to restore it. Other places are unchanged. This disconnects the pane and stops new Browser actions, including login. It does not give control back, sign you out or revoke login grants. Temporary tabs still expire when idle. To limit agents only, use **Override here** and change individual switches; your pane stays available.
+
 ## Chromium setup
 
 Browser reuses configured or detected Chromium. If none is found on non-root Linux x64, the owner can choose **Install Chromium** in the empty pane. Confirm to download the pinned Playwright build (Chrome for Testing and FFmpeg, several hundred MB) into a dedicated user cache on the server. The plugin then checks a blank tab with sandboxing enabled. Reopening the pane shows progress. **Check again** retries a failed launch without repeating the download.
@@ -47,3 +51,5 @@ With the optional Logins connection and manual control on a matching HTTPS page,
 **0.5.5** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
 
 **0.5.5** · Snapshots include lines that fit exactly at the size limit.
+
+With Logins 0.5.4+, **Settings → Logins access → Disable here** blocks filling and automatic sign-in without disabling Browser. Revoke existing grants separately before disabling if needed.

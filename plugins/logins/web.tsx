@@ -2,6 +2,8 @@ import { ButtonLink } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   KeyIcon,
+  usePageView,
+  useThings,
   thingPage,
   useAction,
   useHeld,
@@ -15,6 +17,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Logins,
+  Availability,
   Account,
   labels,
   view,
@@ -25,6 +28,13 @@ import { loginsPlugin } from "./plugin.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_, self) => {
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: KeyIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
   thingPage(self, Logins, {
     title: labels.message("name"),
     icon: KeyIcon,
@@ -50,6 +60,17 @@ export default defineFacet((_, self) => {
 });
 function Shortcut({ model }: { model: RailModel }) {
   const me = useMe();
+  const page = usePageView();
+  const list = useThings(
+    (page.kind === "app" ? page.path.at(-1)?.workspace : undefined) ??
+      model.root,
+    { kind: Availability },
+  );
+  if (
+    list.kind !== "ready" ||
+    !list.rows.some((r) => r.available && r.letIn && !r.hidden && !r.blocked)
+  )
+    return null;
   // The global rail already lists every item with a view in Content and All.
   if (model.root === model.rootPath[0] && model.thingsShown !== "none")
     return null;

@@ -1,6 +1,6 @@
 {
   "name": "forge-stats",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "type": "module",
   "private": true,
   "description": "Private, on-demand stats for the main conversation: tokens, model costs, latency and errors across up to 10,000 entries.",

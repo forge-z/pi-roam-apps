@@ -1,17 +1,54 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { display, useDisplay } from "./display.tsx";
 import {
+  ThingsList,
+  type SessionId,
+  defineFacet,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
+import {
+  MonitoringIcon,
+  thingPage,
   useHeld,
+  usePageView,
   useAction,
   createPortal,
 } from "@earendil-works/pi-roam/v1/web";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState, useRef } from "react";
-import { usage } from "./plugin.ts";
+import {
+  appearance,
+  Availability,
+  visible,
+  usage,
+  prefQuotas,
+} from "./plugin.ts";
 import { Quotas } from "./contract.ts";
 import type { Group } from "./source.ts";
 const none = [] as const;
-function Details() {
-  const hold = useHeld(Quotas, {}, none);
+function VisibleMonitor({ session }: { session: SessionId }) {
+  // Wait for the stored choice before mounting the reader, including on reload.
+  const preference = useHeld(MyPreferences, { key: prefQuotas.name }, [
+    "current",
+  ]);
+  const show = useDisplay(prefQuotas) === "Show";
+  const page = usePageView();
+  const access = useHeld(
+    ThingsList,
+    { workspace: session, kind: Availability.name, from: "" },
+    ["list"],
+  );
+  return preference.kind === "ready" &&
+    show &&
+    (page.kind === "app" || page.kind === "target") &&
+    page.path.at(-1)?.workspace === session &&
+    access.kind === "ready" &&
+    access.held.data.list.rows.some(visible) ? (
+    <Monitor key={session} session={session} />
+  ) : null;
+}
+function Details({ session }: { session: SessionId }) {
+  const hold = useHeld(Quotas, { session }, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(api);
   const current = useRef(action);
@@ -111,7 +148,7 @@ const selector = '[data-figure-detail="cost"]';
 function sync() {
   listeners.values().next().value?.(document.querySelector(selector));
 }
-export function Monitor() {
+function Monitor({ session }: { session: SessionId }) {
   const [popup, set] = useState<Element | null>(null);
   useEffect(() => {
     listeners.add(set);
@@ -138,10 +175,26 @@ export function Monitor() {
       }
     };
   }, []);
-  return popup ? createPortal(<Details />, popup) : null;
+  return popup ? createPortal(<Details session={session} />, popup) : null;
 }
-export default defineFacet((_, self) => {
+
+export default defineFacet((_host, self) => {
+  self.contribute(Translations, appearance.translations);
+  thingPage(self, Availability, {
+    title: appearance.message("access"),
+    icon: MonitoringIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: appearance.message("unavailable"),
+  });
+  display(
+    self,
+    prefQuotas,
+    appearance.message("displayGroup"),
+    appearance.message("prefQuotas"),
+    { Show: "Show", Hide: "Hide" },
+  );
   self.contribute(SessionParts, [
-    { slot: "header", part: usage.id("monitor"), component: Monitor },
+    { slot: "header", part: usage.id("monitor"), component: VisibleMonitor },
   ]);
 });

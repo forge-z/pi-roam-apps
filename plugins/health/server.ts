@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
   type Ctx,
   type NativeWatchable,
@@ -11,9 +12,13 @@ import {
   withAbortSignal,
   BACKGROUND_CONTEXT,
 } from "@earendil-works/pi-roam/v1";
-import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+  thingServer,
+  admitOwner,
+  ServerRuntime,
+} from "@earendil-works/pi-roam/v1/server";
 import { action, Continuous, Gate, Review, snapshot } from "./contract.ts";
-import { health } from "./plugin.ts";
+import { Availability, health, prefRows } from "./plugin.ts";
 import { requirePrivate } from "./private.ts";
 import { type Cursor, watches } from "./watch.ts";
 
@@ -79,7 +84,9 @@ const Store = health.local("watches", {
   },
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  thingServer(host, Availability, { implement: () => ({}) });
+  facet.contribute(Preferences, [prefRows]);
   host.serve(
     Store,
     (_, self) => {
@@ -102,7 +109,12 @@ export default defineFacet((host) => {
       const store = self.get(Store, {});
       return {
         control: async ({ action }, ctx) => {
-          const { agentThing } = await requirePrivate(session, ctx);
+          const { agentThing } = await requirePrivate(
+            session,
+            ctx,
+            undefined,
+            action === "stop",
+          );
           const result = await store.control(
             { session, owner: principal.person, agent: agentThing, action },
             ctx,

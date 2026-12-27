@@ -1,8 +1,9 @@
 import { channel } from "node:diagnostics_channel";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
-import { until } from "@earendil-works/pi-roam/v1";
-import { within } from "@earendil-works/pi-roam/v1/testing";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { until, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { testServer, owner, person } from "@earendil-works/pi-roam/v1/testing";
 import { Index } from "./server.ts";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Account, Logins } from "./contract.ts";
+import { Availability, Account, Logins } from "./contract.ts";
 const fixture = {
   id: "",
   revision: "",
@@ -29,6 +30,8 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     server.host.root(async (root) => {
       const v = await root.get(OneThing, { kind: FileVaultKind.name });
       await until(v.thing, (id) => !!id, within("file vault", root));
+      const seed = await root.get(OneThing, { kind: Availability.name });
+      await until(seed.thing, (id) => !!id, within("Logins seed", root));
     }, ctx);
   const admin = await owner(server, ctx),
     other = await person(server, { name: "Other" }, ctx);
@@ -113,25 +116,39 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   assert.equal(first.name, fixture.name);
   assert.equal(first.url, fixture.url);
   // This server is temporary and contains synthetic data only. No secret leaves the adapter callback.
+  const store = await thingsStore(server.host, ctx);
+  const session = await store.makeWorkspace(
+    {
+      workspace: store.pi,
+      kind: SessionWorkspace.name,
+      name: "Example",
+      input: { model: null, location: null, shared: false },
+      by: { kind: "person", person: admin.person },
+    },
+    ctx,
+  );
   const adapters = [];
   channel("forge.logins.browser.v1").publish(adapters);
   assert.equal(adapters.length, 1);
   const adapter = adapters[0],
     origin = new URL(fixture.url).origin;
   const inspect = (principal, fn) => server.host.root(fn, ctx, { principal });
-  await assert.rejects(inspect(other, (root) => adapter.choices(root, origin)));
+  await assert.rejects(
+    inspect(other, (root) => adapter.choices(root, origin, session)),
+  );
   await inspect(admin, async (root) => {
     assert.deepEqual(
-      await adapter.choices(root, "https://sub.example.org"),
+      await adapter.choices(root, "https://sub.example.org", session),
       [],
     );
-    const [item] = await adapter.choices(root, origin);
+    const [item] = await adapter.choices(root, origin, session);
     assert.equal(item.id, first.id);
     assert.equal(
       await adapter.fill(
         root,
         { ...item, origin: "https://elsewhere.example" },
         () => assert.fail(),
+        session,
       ),
       false,
     );
@@ -141,12 +158,12 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
         { ...item, origin },
         async (username, password) =>
           username === fixture.username && password === fixture.password,
+        session,
       ),
       true,
     );
   });
   const rename = { ...first, name: "Renamed", username: "", password: "" };
-  const session = crypto.randomUUID();
   const worker = { kind: "worker", session };
   const choice = {
     days: 30,
@@ -182,6 +199,31 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     true,
   );
   const now = Date.now();
+  const visibility = async (shown) =>
+    inspect(admin, async (root) => {
+      const seed = await root.get(OneThing, { kind: Availability.name });
+      const place = withTicks(
+        await root.get(Workspace, { workspace: session }),
+        "hide",
+      );
+      await place.hideThing({ thing: seed.thing.value, shown }, root);
+    });
+  await visibility(false);
+  assert.equal(await use(worker, fixture.url), false);
+  assert.equal(await grant(admin), false);
+  await inspect(admin, async (root) => {
+    assert.deepEqual(await adapter.choices(root, origin, session), []);
+    assert.equal(
+      await adapter.fill(
+        root,
+        { ...first, origin },
+        () => assert.fail(),
+        session,
+      ),
+      false,
+    );
+  });
+  await visibility(true);
   const clock = t.mock.method(Date, "now", () => now + 29 * 86400000);
   try {
     const allowed = () =>
@@ -221,7 +263,12 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   assert.notEqual(await save({ ...fixture, ...first }), "ok");
   await inspect(admin, async (root) =>
     assert.equal(
-      await adapter.fill(root, { ...first, origin }, () => assert.fail()),
+      await adapter.fill(
+        root,
+        { ...first, origin },
+        () => assert.fail(),
+        session,
+      ),
       false,
     ),
   );
@@ -274,10 +321,10 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     origin: alias,
   };
   await inspect(admin, async (root) => {
-    assert.equal((await broker.choices(root, alias)).length, 1);
-    assert.equal((await broker.choices(root, origin)).length, 1);
+    assert.equal((await broker.choices(root, alias, session)).length, 1);
+    assert.equal((await broker.choices(root, origin, session)).length, 1);
     assert.equal(
-      (await broker.choices(root, "https://other.example.org")).length,
+      (await broker.choices(root, "https://other.example.org", session)).length,
       0,
     );
     assert.equal(
@@ -285,6 +332,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
         root,
         permission,
         async (u, p) => u === fixture.username && p === fixture.password,
+        session,
       ),
       true,
     );
@@ -314,13 +362,14 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   );
   await inspect(admin, async (root) => {
     assert.equal(await broker.allowed(root, session, alias), false);
-    assert.equal((await broker.choices(root, alias)).length, 0);
+    assert.equal((await broker.choices(root, alias, session)).length, 0);
     assert.equal(
-      await broker.fill(root, permission, () => assert.fail()),
+      await broker.fill(root, permission, () => assert.fail(), session),
       false,
     );
     assert.equal(
-      (await broker.choices(root, "https://portal.example.org")).length,
+      (await broker.choices(root, "https://portal.example.org", session))
+        .length,
       1,
     );
   });

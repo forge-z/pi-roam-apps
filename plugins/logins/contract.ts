@@ -1,5 +1,6 @@
 import {
   admin,
+  viewer,
   arr,
   method,
   obj,
@@ -11,8 +12,30 @@ import {
 import { loginsPlugin as plugin } from "./plugin.ts";
 export const view = plugin.view("logins");
 export const labels = plugin.messages({
-  en: { name: "Logins", manage: "Manage private logins" },
-  "pt-BR": { name: "Logins", manage: "Gerenciar logins privados" },
+  en: {
+    access: "Logins access",
+    unavailable:
+      "Browser sign-in is disabled here. Existing logins and grants are not deleted.",
+    name: "Logins",
+    manage: "Manage private logins",
+  },
+  "pt-BR": {
+    access: "Logins access",
+    unavailable:
+      "Browser sign-in is disabled here. Existing logins and grants are not deleted.",
+    name: "Logins",
+    manage: "Gerenciar logins privados",
+  },
+});
+export const Availability = plugin.thing("availability", {
+  version: 1,
+  override: true,
+  placeAtLeast: admin,
+  seed: { name: "Logins access", input: {} },
+  input: obj({}),
+  ticks: {
+    read: { atLeast: viewer, label: labels.message("access"), gives: [] },
+  },
 });
 export const Logins = plugin.thing("logins", {
   version: 1,

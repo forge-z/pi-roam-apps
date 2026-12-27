@@ -82,10 +82,15 @@ test("review binds approval to the exact proposal, current main and a one-use bu
     paused: 1,
     remaining: 1,
   };
-  let approvals = 0,
+  let allowed = true,
+    approvals = 0,
     main = "original",
     token;
   const handler = (q) => {
+    if (q.op === "due") {
+      q.result = false;
+      q.access = async (session) => session === c.session && allowed;
+    }
     if (q.op === "rows") q.result = [item];
     if (q.op === "enableTask") {
       assert.equal(q.target, "original");
@@ -119,6 +124,11 @@ test("review binds approval to the exact proposal, current main and a one-use bu
   await enable(token);
   assert.equal(approvals, 0);
   main = "original";
+  await review();
+  allowed = false;
+  await enable(token);
+  assert.equal(approvals, 0);
+  allowed = true;
   await review();
   const key = token;
   await enable(key);

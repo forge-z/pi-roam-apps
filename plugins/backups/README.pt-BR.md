@@ -1,6 +1,6 @@
 # Pi Backups
 
-[English](README.md) · 0.2.1 · Pi Roam 1.12.0 · Linux, Node 26.15.1 com `deserialize` do `node:sqlite`.
+[English](README.md) · 0.3.0 · Pi Roam 1.12.0 · Linux, Node 26.15.1 com `deserialize` do `node:sqlite`.
 
 **Complementa o backup nativo, não copia o Pi inteiro.** O `pi.backup` cuida dos bancos do servidor e das sessões. Alguns plugins usam arquivos separados. Instale esta pasta pelos controles de plugins para acessar **This Pi → Pi Backups · Add-on files → Check files**. Só o dono pode consultar o estado dos quatro arquivos. **Present** indica que o arquivo passou nas verificações básicas de tamanho, permissões e arquivos auxiliares do SQLite. Não confirma que há uma cópia. A interface não divulga conteúdo, caminhos ou chaves e não exporta dados. Não há ferramentas de agente, agendamento, nuvem nem alteração do backup nativo. O utilitário offline também funciona sem instalar o painel.
 
@@ -31,3 +31,5 @@ A extração grava dados descriptografados apenas numa nova pasta privada (0700,
 **Mantenha o Scheduler e o Telegram parados durante a recuperação.** Uma agenda antiga pode reativar aprovações revogadas e fazer os cursores de eventos retrocederem. Nunca a copie para um serviço em execução. Antes de migrar manualmente, confira tarefas pendentes, horários, execuções restantes, cursores, posições de leitura do Telegram e validade dos tokens. O dono deve revisar novamente as autorizações antes da retomada para evitar tarefas ou entregas duplicadas. Nunca rode dois leitores do mesmo bot. Preserve os originais e descarte com segurança a pasta descriptografada. A restauração nativa é separada, em um Pi novo e supervisionado. Consulte `pi.backup`.
 
 **0.2.1** · A verificação offline rejeita revisões incompletas do Skills. Arquivos anteriores sem Skills continuam compatíveis.
+
+**0.3.0** · O utilitário offline aceita a lista original do Telegram e o formato opcional `{bots, defaults}` do Telegram 0.26.0. Preserva o arquivo byte a byte, sem consultar credenciais nem aplicar preferências. Use esta versão ou uma mais recente para ler cópias nesse formato. Revise os padrões da conta e as exceções por bot antes de retomar: os padrões também valem para novos bots da mesma pessoa e conta.

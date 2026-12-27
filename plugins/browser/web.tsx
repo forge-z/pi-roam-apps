@@ -26,7 +26,7 @@ import {
 import { BrowserPaneView } from "./browser-pane.tsx";
 import { BridgePart } from "./composer-bridge.ts";
 import { BROWSER_SWITCHES, BrowserToolsKind, PickMention } from "./contract.ts";
-import { BrowserPane } from "./contract.web.ts";
+import { BrowserPane, useBrowser } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { browserPlugin } from "./plugin.ts";
 import { browserToolCards } from "./tool-cards.tsx";
@@ -49,9 +49,7 @@ export default defineFacet((_host, self) => {
 			commands: Commands,
 		}),
 	]);
-	self.contribute(CodingRailSections, [
-		tool(browserPlugin.id("shortcut"), 3, BrowserShortcut),
-	]);
+	self.contribute(CodingRailSections, [tool(browserPlugin.id("shortcut"), 3, BrowserShortcut)]);
 	command(self, OpenBrowser);
 	composerPart(self, { slot: "below", part: browserPlugin.id("picks"), component: BridgePart });
 	mentionType(self, PickMention, {
@@ -85,8 +83,8 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-function Commands({ open }: SideCommandsProps<string | undefined>) {
-	useCommand(OpenBrowser, () => open());
+function Commands({ open, session }: SideCommandsProps<string | undefined>) {
+	useCommand(OpenBrowser, useBrowser(session) ? () => open() : undefined);
 	return null;
 }
 
@@ -94,7 +92,12 @@ function BrowserShortcut() {
 	const page = usePageView();
 	const links = useLinks();
 	const { t } = useMessages(messages);
-	if (page.kind !== "app" || page.focus?.kind !== "workspace" || page.path.at(-1)?.kind !== SessionWorkspace.name)
+	if (
+		!useBrowser(page.kind === "app" ? page.path.at(-1)?.workspace : undefined) ||
+		page.kind !== "app" ||
+		page.focus?.kind !== "workspace" ||
+		page.path.at(-1)?.kind !== SessionWorkspace.name
+	)
 		return null;
 	const session = page.focus;
 	// Coding's side route focuses the existing tab and takes the phone drawer's history entry.

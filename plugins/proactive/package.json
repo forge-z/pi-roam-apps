@@ -1,9 +1,9 @@
 {
   "name": "forge-proactive",
-  "version": "0.6.0",
+  "version": "0.7.1",
   "type": "module",
   "private": true,
-  "description": "Private follow-ups, local Goals review status and optional count-only follow-up alerts.",
+  "description": "Private follow-ups with Global, workspace and chat defaults for Tasks and Goals, plus optional count-only alerts.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

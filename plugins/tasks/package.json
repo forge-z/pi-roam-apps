@@ -1,6 +1,6 @@
 {
   "name": "forge-tasks",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "type": "module",
   "private": true,
   "description": "Track a goal and its current step in a session, without running a background agent.",

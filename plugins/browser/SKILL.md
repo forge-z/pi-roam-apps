@@ -3,7 +3,7 @@ name: install-forge-browser
 description: Check prerequisites and install the native shared browser in Pi Roam.
 ---
 
-# Install Pi Browser
+# Install Pi Browser 0.5.6
 
 1. Review only `plugins/browser` at a trusted revision. Verify Pi Roam 1.12.0, a non-root runtime and support for sandboxed Chromium on the same machine. Never disable sandboxing. Ask before installing dependencies or changing runtime permissions.
 2. Inside that folder with matching dependencies (including pinned playwright-core) run `node --test --test-concurrency=1 *.test.mjs` and `pi-roam plugin check . --json`. Stop if tests fail.
@@ -21,3 +21,7 @@ Browser 0.5: with synthetic data, check Phone/Tablet/Desktop, zoom, local pannin
 Verify the 0.5.5 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.
 
 **0.5.5** · Snapshots include lines that fit exactly at the size limit.
+
+**Local removal.** Install once in Global, not per chat. Explain **Settings → Agent tools → Browser tools → Disable here** on the inherited entry in the bot’s chat or project, then **Enable** there. Respect **Inherit things** and local overrides. Don’t delete data, change other places or switch permissions. This disconnects the pane and stops new Browser actions, including login. It does not give control back, sign you out or revoke login grants. Temporary tabs still expire when idle. To limit agents only, use **Override here** and change individual switches; your pane stays available. Run `node --test tests/exclude-tools.test.mjs` from the repository root with synthetic fixtures.
+
+With Logins 0.5.4+, **Settings → Logins access → Disable here** blocks filling and automatic sign-in without disabling Browser. Revoke existing grants separately before disabling if needed.

@@ -2,7 +2,7 @@ import { DecisionLookup } from "./decisions.ts";
 import { inherited } from "./bot-context.ts";
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
-import { projectContext } from "./project.ts";
+import { projectContext, projectHome } from "./project.ts";
 import { episode, journal, procedure } from "./journal.ts";
 import {
   AI,
@@ -33,6 +33,7 @@ export function capture(
   source:
     | readonly HeldThing<typeof Book>[]
     | (() => readonly HeldThing<typeof Book>[]),
+  active: () => boolean = () => true,
 ): Extension["hooks"] {
   const held = () => (typeof source === "function" ? source() : source);
   const writable = (things: readonly HeldThing<typeof Book>[]) =>
@@ -42,6 +43,7 @@ export function capture(
     hook(GenerationTask, {
       async afterRun(run, api, ctx) {
         try {
+          if (!active()) return;
           await review(writable(held()), run, api, ctx);
         } catch {
           /* Fail closed: the main turn has already answered. */
@@ -50,6 +52,7 @@ export function capture(
       },
       async beforeRequest({ messages }, api, ctx) {
         try {
+          if (!active()) return;
           const last = messages.at(-1);
           if (last?.role !== "user") return;
           const records = await api.entries(
@@ -104,7 +107,8 @@ export function capture(
             );
           if (latest !== record && !decision) return;
           if (
-            decision &&
+            (decision ||
+              /^pi memory: (project|promote) /i.test(input.trim())) &&
             (peer ||
               last.timestamp !== msg.timestamp ||
               last.content.length !== 2 ||
@@ -153,6 +157,7 @@ export function capture(
           }
           const content = last.content;
           const append = (block: string) => {
+            if (!active()) return;
             return {
               messages: [
                 ...messages.slice(0, -1),
@@ -235,12 +240,17 @@ export function capture(
               );
             }
           }
+          const home = peer
+            ? undefined
+            : await projectHome(things, ownerBook, data, input, ctx);
+          if (ref.data.value !== data) return;
           const project = projectContext(
             things,
             ownerBook,
             data,
             person,
             input,
+            home,
           );
           if (/^pi memory: (project|promote) /i.test(input.trim())) {
             await project.command(ctx);

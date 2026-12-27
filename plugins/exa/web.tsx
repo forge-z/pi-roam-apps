@@ -5,10 +5,11 @@ import {
   CodingRailSections,
   type RailModel,
 } from "@earendil-works/pi-roam/v1/web/coding";
-import { exa } from "./plugin.ts";
+import { exa, Availability, visible, labels } from "./plugin.ts";
 import type { Feed } from "./monitor.ts";
 import { useEffect, useRef, useState } from "react";
 import {
+  ThingsList,
   defineFacet,
   type SessionId,
   type WorkspaceId,
@@ -23,7 +24,7 @@ import {
   type ThingViewProps,
   useAction,
 } from "@earendil-works/pi-roam/v1/web";
-import { Destination, Panel, labels, view } from "./contract.ts";
+import { Destination, Panel, view } from "./contract.ts";
 import { operations } from "./catalog.ts";
 import { panelDraft } from "./core.ts";
 import styles from "./web.module.css";
@@ -60,14 +61,33 @@ export default defineFacet((_, self) => {
       },
     ],
   });
-  self.contribute(CodingRailSections, [
-    tool(exa.id("shortcut"), 4, Shortcut),
-  ]);
+  self.contribute(CodingRailSections, [tool(exa.id("shortcut"), 4, Shortcut)]);
   self.contribute(Translations, labels.translations);
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: ExaLogo,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
 });
+function useAvailable(workspace: WorkspaceId | undefined) {
+  const found = useHeld(
+    ThingsList,
+    workspace ? { workspace, kind: Availability.name, from: "" } : undefined,
+    ["list"],
+  );
+  return found.kind === "ready" && found.held.data.list.rows.some(visible);
+}
 function Shortcut({ model }: { model: RailModel }) {
   const page = usePageView();
-  if (page.kind !== "app" || page.path.at(-1)?.kind !== SessionWorkspace.name)
+  if (
+    !useAvailable(
+      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
+    ) ||
+    page.kind !== "app" ||
+    page.path.at(-1)?.kind !== SessionWorkspace.name
+  )
     return null;
   return (
     <SessionShortcut model={model} path={page.path.map((p) => p.workspace)} />
@@ -125,7 +145,7 @@ function DefaultShortcut({ session }: { session: SessionId }) {
       current = false;
     };
   }, [api, overlap]);
-  if (!api || !target) return null;
+  if (!useAvailable(target?.workspace) || !api || !target) return null;
   return (
     <ButtonLink
       hierarchy="tertiary"
@@ -138,7 +158,9 @@ function DefaultShortcut({ session }: { session: SessionId }) {
 }
 type Props = ThingViewProps<typeof Panel, ["connected"]>;
 function Page(props: Props) {
-  return <Workbench key={props.thing} {...props} />;
+  return useAvailable(props.workspace) ? (
+    <Workbench key={props.thing} {...props} />
+  ) : null;
 }
 const groups: Record<string, string[]> = {
   Search: ["search", "answer", "findSimilar"],

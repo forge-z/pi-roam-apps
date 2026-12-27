@@ -1,3 +1,4 @@
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { LIVE, liveSession } from "./live.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -19,9 +20,9 @@ import {
   ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { voice } from "./plugin.ts";
+import { Availability, voice, prefMic } from "./plugin.ts";
 import { Review, Cabinet, type State } from "./contract.ts";
-import { requirePrivate } from "./private.ts";
+import { requirePrivate, guard } from "./private.ts";
 import { catalog, stream } from "./providers.ts";
 import { str, obj, method, arr } from "@earendil-works/pi-roam/v1";
 const scope = { person: str(), provider: str() },
@@ -53,6 +54,7 @@ export const Index = voice.local("index", {
   },
 });
 type Turn = {
+  controller: AbortController;
   id: string;
   session: string;
   person: string;
@@ -74,7 +76,9 @@ type Turn = {
     | "rendering";
   timer?: ReturnType<typeof setTimeout>;
 };
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+  thingServer(host, Availability, { implement: () => ({}) });
+  facet.contribute(Preferences, [prefMic]);
   // A live writer pins its fresh, never-reused Secrets token. Correctness
   // doesn't depend on the pin: publishing must consume Staged atomically,
   // so a late commit cannot resurrect a token already claimed for removal.
@@ -172,6 +176,7 @@ export default defineFacet((host) => {
   let current: Turn | undefined;
   function stop(t = current) {
     if (!t) return;
+    t.controller.abort();
     clearTimeout(t.timer);
     t.link?.close();
     t.renderer?.close();
@@ -222,8 +227,13 @@ export default defineFacet((host) => {
           throw error;
         }
       }
-      async function main(ctx: Ctx<PiRoamPrincipal>) {
-        const access = await requirePrivate(session, ctx);
+      async function main(ctx: Ctx<PiRoamPrincipal>, cleanupOnly = false) {
+        const access = await requirePrivate(
+          session,
+          ctx,
+          undefined,
+          cleanupOnly,
+        );
         if (!access.ticks.includes("send")) throw Error();
         const agent = await ctx.get(AgentKind.contract, {
           workspace: session,
@@ -237,7 +247,10 @@ export default defineFacet((host) => {
         change: async (input, ctx): Promise<State> => {
           const { provider, action } = input,
             scope = { person, provider };
-          const conversation = await main(ctx);
+          const conversation = await main(
+            ctx,
+            action === "remove" || action === "cancel",
+          );
           const old = await index.read(scope, ctx);
           const state = {
             revision: old.revision,
@@ -278,7 +291,8 @@ export default defineFacet((host) => {
                 return fail(
                   "No supported streaming models found. Key not saved.",
                 );
-              if ((await main(ctx)) !== conversation) throw Error();
+              if ((await main(ctx, action === "remove")) !== conversation)
+                throw Error();
               let handle = action === "refresh" ? old.handle : "";
               if (action === "connect") {
                 const value = new TextEncoder().encode(key);
@@ -340,6 +354,7 @@ export default defineFacet((host) => {
             if (!model || !old.handle || !old.models.includes(model))
               return fail("Choose a listed model.");
             const t: Turn = {
+              controller: new AbortController(),
               live: model === LIVE && provider === "OpenAI",
               id: randomUUID(),
               person,
@@ -352,6 +367,13 @@ export default defineFacet((host) => {
             current = t;
             expire(t, 15);
             try {
+              await guard(
+                runtime.value,
+                session,
+                principal,
+                t.controller.signal,
+                () => stop(t),
+              );
               await use(async (key) => {
                 if (current !== t) throw Error();
                 t.link = stream(provider, model, key);
@@ -360,7 +382,8 @@ export default defineFacet((host) => {
               if (
                 (await main(ctx)) !== conversation ||
                 current !== t ||
-                (await index.read(scope, ctx)).revision !== t.revision
+                (await index.read(scope, ctx)).revision !== t.revision ||
+                current !== t
               )
                 throw Error();
               t.phase = "listening";

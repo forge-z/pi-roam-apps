@@ -9,13 +9,21 @@ import {
   type Ctx,
   type PiRoamPrincipal,
   type SessionId,
+  ThingsList,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { admitOwner, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ask } from "./plugin.ts";
-import { Panel, Request, Tools, names, type Card } from "./contract.ts";
+import {
+  available,
+  Panel,
+  Request,
+  Tools,
+  names,
+  type Card,
+} from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 import { valid, pending, telegram } from "./core.ts";
 const switches = ask.thingValue(Tools, "switches", switchesValue(names));
@@ -83,6 +91,17 @@ export default defineFacet((host) => {
         const source = telegram(author, request, owner);
         if (!owner || (!source && author !== owner) || active.has(session))
           return none;
+        // A live question can also be waiting on Telegram, with no panel open.
+        const tools = await ctx.get(ThingsList, {
+          workspace: session,
+          kind: Tools.name,
+          from: "",
+        });
+        const watch = await tools.list.watch(ctx);
+        if (!watch.value.rows.some(available) || active.has(session)) {
+          await watch.stop();
+          return none;
+        }
         const q = pending(
           {
             ...input,
@@ -123,6 +142,11 @@ export default defineFacet((host) => {
         };
         if (source) bus.subscribe(offer);
         try {
+          watch.start(async (call) => {
+            if (call.kind === "failed" || !call.value.rows.some(available))
+              q.finish(-1);
+          });
+          void watch.closed.then(() => q.finish(-1));
           notify(session);
           const index = await q.promise;
           if (index < 0 || (await verify(session, main, ctx)) !== owner)
@@ -136,6 +160,7 @@ export default defineFacet((host) => {
           if (source) bus.unsubscribe(offer);
           active.delete(session);
           notify(session);
+          await watch.stop();
         }
       },
     }),

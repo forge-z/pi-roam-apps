@@ -3,7 +3,7 @@ name: install-pi-voice
 description: Install the web voice beta without using the microphone or paid services.
 ---
 
-# Install Pi Voice 0.4.0
+# Install Pi Voice 0.4.2
 
 1. Review a trusted revision of `plugins/voice`, the web beta limits and both provider protocols. Ask before installation, restart, provider use or wider access. Require Pi Roam 1.12.0, Pi Secrets, Node 26 and a secure browser origin with microphone support.
 2. With matching development dependencies run `node --test *.test.mjs`, `tsc --noEmit -p .`, `pi-roam plugin check . --json` here. Tests use synthetic data and no external account. Stop on failures. Install just this directory through native controls; verify loaded state and errors. No Telegram changes.
@@ -17,3 +17,7 @@ description: Install the web voice beta without using the microphone or paid ser
 Reopening or updating a connection retries cleanup of provider keys. Use synthetic fixtures to check interrupted writes and concurrent changes. Confirm index state separately from Vault removal. Never sweep the Vault or promise recovery of unjournaled handles.
 
 Verify the 0.3.4 session shortcut on desktop and phone: direct when installed alone, under **Tools** with other participating plugins. Check collapse and reopen without granting access or starting any operation.
+
+**0.4.1 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show or hide the microphone beside Send. Tools → Voice still works. This does not start or stop recording, choose a provider or grant access.
+
+**0.4.2 · Local access.** In isolated owner fixtures only, check **Settings → Voice access → Disable here** for a chat or bot session and a project. Verify the shortcut, command, pane and server are unavailable there and below, not in sibling projects. Restore via **Disabled here → Enable** at the same place. Verify that the microphone shortcut disappears, the old turn cannot continue and saved connections survive. Use synthetic providers only. Never widen permissions or change live switches for testing.

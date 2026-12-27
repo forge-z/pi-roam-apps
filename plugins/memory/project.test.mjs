@@ -14,7 +14,7 @@ function held(depth, thing, notes) {
   return {
     depth,
     thing,
-    workspace: "w" + depth,
+    workspace: "session",
     granted,
     ref: {
       granted,
@@ -40,13 +40,14 @@ function setup() {
     note("memory.auto", "Docker"),
   ]);
   const root = held(2, "root", [note("root", "Docker")]);
-  const run = (input = "Docker", person = "p") =>
+  const run = (input = "Docker", person = "p", project = "project") =>
     projectContext(
       [local, parent, root],
       local,
       local.ref.data.value,
       person,
       input,
+      project,
     );
   const send = (cmd) => run("Pi Memory: " + cmd).command({});
   return { local, parent, run, send };
@@ -61,6 +62,12 @@ test("explicit pin, local precedence, immediate parent only, revocation and unli
   assert.deepEqual(keys(), ["local.test"]);
   await send("project parent");
   assert.deepEqual(keys(), ["local.test", "deploy"]);
+  assert.deepEqual(
+    run("Docker", "p", "other-project")
+      .hits()
+      .map((n) => n.key),
+    ["local.test"],
+  );
   assert.deepEqual(run("PostgreSQL").hits(), []);
   assert.deepEqual(run("Docker", "other").hits(), []);
   parent.granted.clear();

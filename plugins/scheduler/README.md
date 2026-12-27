@@ -1,12 +1,24 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.23.1 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.26.1 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
 Supports relative times, local dates, daily, weekdays (Mon–Fri) and a named weekday. Default America/Sao_Paulo. Recurring DST gaps shift forward and folds run once; ambiguous one-time dates are rejected. Limit 16 items per pairing; only recurring ones can be paused.
 
-Telegram polls the scheduler every five seconds in-process via `forge.scheduler.telegram.v1` (trusted server plugins only), separately from the chat model. Requires verified binding and session access. Disabling either stops delivery. Overdue occurrences coalesce to one per reminder upon return. Claim before send: ambiguous or failed sends are not retried. Cancellation cannot recall a claimed message. `/quiet` silences notifications. Server-local `server/forge-scheduler/agenda.sqlite` holds plaintext reminders, last command receipt and up to 50 delivery states per binding (reserving one slot for the latest pending AI claim during its 30-minute tracking window). Protect backups. Unpairing does not delete records. No browser UI in this release.
+Telegram polls the scheduler every five seconds in-process via `forge.scheduler.telegram.v1` (trusted server plugins only), separately from the chat model. Requires verified binding and session access. Pausing a Telegram binding stops new delivery claims for it after reload, without cancelling approvals. This differs from disabling an agent tool. Overdue occurrences coalesce to one per reminder upon return. Claim before send: ambiguous or failed sends are not retried. Cancellation cannot recall a claimed message. `/quiet` silences notifications. Server-local `server/forge-scheduler/agenda.sqlite` holds plaintext reminders, last command receipt and up to 50 delivery states per binding (reserving one slot for the latest pending AI claim during its 30-minute tracking window). Protect backups. Unpairing does not delete records. Manage schedules in Telegram, not in the web settings.
+
+## Agent tools · 0.8.4
+
+Keep the default in **Global → Settings → Agent tools → Scheduler**. To exclude one chat or project, open **Settings → Agent tools → Scheduler** there and choose **Disable here** on the inherited entry. Restore it under **Settings → Disabled here → Scheduler → Enable** at the same place. The next request loses or regains `reminders` in that chat or in existing and future chats inheriting from that project. Other projects and nearer overrides keep their settings.
+
+This doesn't stop a running call, change permissions, disconnect Telegram or alter schedules. With Telegram 0.26.1, this also blocks new Cron commands, menus and activations. Deliveries and previously approved work can continue. Pause schedules first if needed. Configuration tools may still appear; changes require Admin. To pause the bridge for just one bot, see [Pi Telegram](../telegram/). On resume overdue reminders may arrive, AI tasks may run and time-limited slots may lapse.
+
+For individual switches, choose **⋯ → Override here** on **Scheduler**. The local copy starts with the inherited switches. From the next request, the nearest set wins; later changes above don’t merge into it. Delete only the local copy to inherit again.
+
+**Manage reminders and propose AI tasks or delivery watches** (`reminders`) controls the agent’s reminders and proposals. It does not pair a chat, grant approval or stop existing schedules. Pause or delete them in Telegram under **Tools → Crons**.
+
+**Agents pick their own tools** controls the configuration tools separately. Agents still need Admin to change switches.
 
 ## Scheduled AI tasks (0.3)
 

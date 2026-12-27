@@ -1,6 +1,6 @@
 ---
 name: install-pi-backups
-description: Install Pi Backups 0.2.1 file readiness in Pi Roam 1.12.0 without exporting data or enabling backups.
+description: Install Pi Backups 0.3.0 file readiness in Pi Roam 1.12.0 without exporting data or enabling backups.
 ---
 
 1. Verify a trusted checkout, Linux and Node 26 with SQLite deserialize. Review README and both backup scopes. Run `node --test plugins/backups/*.test.mjs tests/backups.test.mjs tests/catalog.test.mjs`, TypeScript and `pi-roam plugin check plugins/backups --json` from the catalog.
@@ -8,3 +8,5 @@ description: Install Pi Backups 0.2.1 file readiness in Pi Roam 1.12.0 without e
 3. The recovery commands are for a human on a trusted offline machine only. Do not generate, collect or transmit keys, archives, paths, bot files or decrypted records. Do not run against live stores or resume schedules. Old Scheduler copies can restore revoked approvals and stale event cursors: require offline isolation and fresh owner review before any resumption. Use only disposable synthetic fixtures in agent tests. Never publish recovery material.
 
 **0.2.1** · Offline checks now reject incomplete Skills revision records. Existing archives without Skills remain supported.
+
+**0.3.0** · Verify both the legacy array and Telegram 0.26.0's optional `{bots, defaults}` format with synthetic `kit.test.mjs` fixtures. This kit or newer is needed for archives with defaults. It does not apply preferences or resolve secrets. Remind the owner to check account defaults and per-bot exceptions privately before any resumption.

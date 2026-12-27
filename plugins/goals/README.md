@@ -1,6 +1,6 @@
 # Pi Goals
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.4.0 · Pi Roam 1.12.0 + Pi Tasks 0.1.4
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.4.2 · Pi Roam 1.12.0 + Pi Tasks 0.1.6
 
 Let the main agent work through a reviewed checklist, one step at a time. Off by default. In a private owner-only session, create one active local Pi Tasks checklist. For example, ask for a three-step review of a synthetic draft, without starting work yet. Open **Goals** on the rail or **Open Goals**, inspect every step, choose the limits and confirm **Review & start**. No agent tool, Telegram message, scheduled task or other person can activate the loop. Closing the panel does not pause it.
 
@@ -36,3 +36,7 @@ The latest optional review is stored in a native server table for this owner and
 - **Off** after a restart means no run was restored. Active or paused work without a recorded completion becomes **Unknown**, never eligible for confirmation. Goals does not resume, retry a turn, send a notice or renew any approval or scheduling permission. A turn already sent to Pi may still finish. Inspect it before approving any new run.
 - Reopen Goals for **Unverified** or **Verified** results. A new confirmation still requires the same completed checklist, main conversation and model/tool binding, a fresh review and your explicit evidence. Old controls cannot be replayed. The deadline does not move. Optional Pi Proactive 0.3+ can show only status, deadline and lateness on request, not evidence.
 - **Delete review** requires confirmation after work stops. Starting another run (even without review) replaces the previous review. Neither action deletes Tasks or chat. Reviews expire one hour after the deadline, including verified results. Goals enforces expiry on access and cleans up on startup, periodically while enabled and on permanent session or person removal. Delete before sharing or uninstalling. No migration of older in-memory reviews; finish reviewing before upgrading.
+
+**0.4.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Set proposed turns, minutes and tokens independently. These only prefill the start form. Check the actual limits and confirm each run separately. Active runs and notification consent are unaffected.
+
+**Local access.** Install once. In the chat, bot session or project’s **Settings**, select **Goals access → Disable here**. It applies here and below, including future chats, not elsewhere. Restore at the same place under **Disabled here → Enable**. An active or paused run loses approval. Start again only after review. Use Pi Stop for already dispatched work. Saved reviews keep their usual expiry.

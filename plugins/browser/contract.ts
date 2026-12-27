@@ -1,6 +1,6 @@
 // What the plugin's facets share: the tools' switches, and what a picked element is in a message.
 
-import { int, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import { int, obj, oneOf, opt, type Static, type ThingListRow, str } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { browserPlugin } from "./plugin.ts";
@@ -25,6 +25,11 @@ export const BrowserToolsKind = browserPlugin.thing("tools", {
 	...toolSwitches(BROWSER_SWITCHES, "Browser tools"),
 	version: 2,
 });
+
+// Disable here hides the inherited thing. Individual switches only affect agent tools.
+export function available(row: ThingListRow) {
+	return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 
 /** What a person picked in a page. Its picture stays on the server, found by `pick`. */
 export const PickSubject = obj({

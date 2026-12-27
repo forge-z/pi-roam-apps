@@ -1,3 +1,4 @@
+import { Availability } from "./plugin.ts";
 import { channel } from "node:diagnostics_channel";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import test from "node:test";
@@ -147,6 +148,32 @@ test(
     };
     await assert.rejects(attention(guest));
     assert.equal(await attention(), null);
+    const toggle = async (shown) =>
+      (await server.client(admin, ctx)).root(async (root) => {
+        const workspace = h.session;
+        const marker = await root.get(ThingsList, {
+          workspace,
+          kind: Availability.name,
+          from: "",
+        });
+        const { rows } = await until(
+          marker.list,
+          (v) => v.rows.length > 0,
+          root,
+        );
+        await withTicks(
+          await root.get(Workspace, { workspace }),
+          "hide",
+        ).hideThing({ thing: rows[0].thing, shown }, root);
+      }, ctx);
+    await act("start");
+    await toggle(false);
+    await assert.rejects(get());
+    await assert.rejects(attention());
+    await toggle(true);
+    s = await get();
+    assert.equal(s.status, "Stopped");
+    assert.equal(s.used, 0);
     const stale = s.revision;
     s = await call({
       action: "start",

@@ -2,7 +2,13 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.12.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.6
+[English](README.md) · Português · 0.3.7
+
+## Desativar a Exa em um chat ou projeto
+
+Basta instalar uma vez. Chats novos e existentes herdam **Exa access** de Global. No Pi 1.12, use **Disable here** explicitamente. O controle **Inherit things** não desativa esse acesso protegido por administrador. Nas configurações do chat ou projeto, o dono pode selecionar **Exa access → Disable here**. Isso vale também para bots desse chat e chats dentro do projeto. Para restaurar, use **Disabled here → Exa access → Enable** no mesmo local. Não exclua o painel nem desconecte a chave.
+
+O atalho desaparece e o painel, as ferramentas e os novos pedidos ficam bloqueados ali. O Pi ainda pode listar o painel salvo. Para usar o painel padrão privado, a Exa precisa estar ativa tanto na origem quanto no chat que faz o pedido. Desativar a origem impede outros chats de usar essa chave. Reabra os outros chats para atualizar os atalhos. Os trabalhos já iniciados, as cobranças, o recebimento de webhooks assinados e o histórico continuam. Enquanto a origem estiver desativada, os alertas de monitores no Telegram ficam suspensos. Encerre os trabalhos remotos separadamente.
 
 ## Conectar
 

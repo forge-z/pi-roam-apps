@@ -7,12 +7,18 @@ import {
   opt,
   str,
   type Static,
+  type ThingListRow,
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { office } from "./plugin.ts";
 export { office };
 export const names = ["document"] as const;
 export const Tools = office.thing("tools", toolSwitches(names, "Office"));
+// Disable here hides the inherited thing. Individual switches only affect agent tools.
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
+
 export const args = obj({
   action: oneOf("status", "inspect", "create", "edit"),
   format: oneOf("xlsx", "docx", "pptx"),

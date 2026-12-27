@@ -1,5 +1,6 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
 import {
+  ThingsList,
   type Ctx,
   forbidden,
   NO_THING,
@@ -13,6 +14,8 @@ import {
   SessionAccess,
   Things,
 } from "@earendil-works/pi-roam/v1/server";
+
+import { Tools, available } from "./contract.ts";
 
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
@@ -75,6 +78,15 @@ export async function requirePrivate(
       throw denied();
     }
   }
+  const tools = await ctx.get(ThingsList, {
+    workspace: session,
+    kind: Tools.name,
+    from: "",
+  });
+  const watch = await tools.list.watch(ctx);
+  const enabled = watch.value.rows.some(available);
+  await watch.stop();
+  if (!enabled) throw forbidden("Office is disabled here.");
   ctx.abortSignal?.throwIfAborted();
   return answer;
 }

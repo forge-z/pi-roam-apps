@@ -1,6 +1,6 @@
 # Pi Backups
 
-[Português](README.pt-BR.md) · 0.2.1 · Pi Roam 1.12.0 · Linux, Node 26.15.1 with `node:sqlite` deserialize.
+[Português](README.pt-BR.md) · 0.3.0 · Pi Roam 1.12.0 · Linux, Node 26.15.1 with `node:sqlite` deserialize.
 
 **A supplement, not a whole-Pi backup.** The native `pi.backup` handles server and session stores. These add-ons also use separate files. Install this directory through Pi's plugin controls for **This Pi → Pi Backups · Add-on files → Check files**. Only the owner can check the four file states. **Present** means basic size, permission and SQLite sidecar checks passed, not that a file is backed up. No contents, paths, keys or export operations in the remote. No agent tools, timers, cloud or changes to native backup. The offline utility also works without installing the panel.
 
@@ -31,3 +31,5 @@ Extraction writes plaintext only into a new private directory (0700, files 0600)
 **Keep Scheduler and Telegram stopped during recovery.** An older agenda can reinstate revoked approvals and roll back event cursors. Never copy it into a running service. Before any manual migration, reconcile pending work, schedules, remaining runs, cursors, Telegram offsets and token validity. Require fresh owner review of authorizations before resuming; otherwise work or deliveries could repeat. Never run two pollers with the same token. Keep the original safe; remove plaintext staging securely when finished. Native restore is separate, to a new supervised Pi; see `pi.backup` documentation.
 
 **0.2.1** · Offline checks now reject incomplete Skills revision records. Existing archives without Skills remain supported.
+
+**0.3.0** · The offline kit accepts the original Telegram array and Telegram 0.26.0's optional `{bots, defaults}` format. It preserves the file byte for byte without resolving credentials or applying preferences. Use this kit or newer to read archives with that format. Review account defaults and individual exceptions before resuming: defaults also affect future matching bots.

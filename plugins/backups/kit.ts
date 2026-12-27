@@ -132,6 +132,67 @@ function validateSkills(db: DatabaseSync) {
     }
   }
 }
+// Offline shape check only. Preserve the original bytes; never resolve a
+// secret, apply defaults or depend on the Telegram plugin being installed.
+function telegramBots(value: unknown) {
+  if (Array.isArray(value)) return value;
+  check(
+    value &&
+      typeof value === "object" &&
+      "bots" in value &&
+      "defaults" in value,
+  );
+  check(
+    Object.keys(value).length === 2 &&
+      Array.isArray(value.defaults) &&
+      value.defaults.length <= 32,
+  );
+  const seen = new Set<string>();
+  const fields = [
+    "person",
+    "user",
+    "menu",
+    "progress",
+    "quiet",
+    "receipts",
+    "usage",
+  ];
+  for (const row of value.defaults) {
+    check(
+      row &&
+        Object.keys(row).every((k) => fields.includes(k)) &&
+        typeof row.person === "string" &&
+        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(row.person) &&
+        typeof row.user === "string" &&
+        /^\d{1,16}$/.test(row.user),
+    );
+    const key = `${row.person}:${row.user}`;
+    check(!seen.has(key));
+    seen.add(key);
+    check(
+      row.menu === undefined ||
+        row.menu === "essential" ||
+        row.menu === "complete",
+    );
+    for (const flag of [row.progress, row.receipts, row.usage])
+      check(flag === undefined || typeof flag === "boolean");
+    const q = row.quiet;
+    if (q !== undefined) {
+      check(
+        q &&
+          Object.keys(q).length === 3 &&
+          typeof q.zone === "string" &&
+          q.zone.length <= 80 &&
+          [q.start, q.end].every(
+            (h) => Number.isInteger(h) && h >= 0 && h < 24,
+          ) &&
+          q.start !== q.end,
+      );
+      new Intl.DateTimeFormat("en", { timeZone: q.zone });
+    }
+  }
+  return value.bots;
+}
 function validate(entries: Entry[]) {
   const names = new Set<string>();
   check(entries.length >= required.length && entries.length <= legacyLimit + 1);
@@ -178,8 +239,9 @@ function validate(entries: Entry[]) {
         new TextDecoder("utf8", { fatal: true }).decode(data),
       );
       if (name === sources.telegram) {
-        check(Array.isArray(value) && value.length <= 32);
-        for (const bot of value)
+        const bots = telegramBots(value);
+        check(Array.isArray(bots) && bots.length <= 32);
+        for (const bot of bots)
           check(
             bot &&
               typeof bot.session === "string" &&

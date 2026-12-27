@@ -11,4 +11,10 @@ For 0.1.1 verify the optional Proactive read adapter with synthetic tasks. Do no
 
 For 0.1.2 also test the read-only Goals integration in the repository checkout. Do not install Goals or start any autonomous work without separate owner approval.
 
-0.1.4 verification: run the plugin tests, TypeScript check and `pi-roam plugin check . --json` here. When several local boards make the source ambiguous, Proactive treats Tasks as unavailable rather than clearing a previous dismissal.
+0.1.5 verification: also run the TypeScript check here and `node --test tests/scope-workspaces.test.mjs` from the repository root. In existing and new project chats, Proactive and Goals should ignore inherited boards and read only the session’s own board. Multiple local boards still make Tasks unavailable to Proactive.
+
+**0.1.5 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show or hide the progress card. This leaves the local checklist, agent tools and approved work untouched.
+
+**0.1.6 · Local opt-out.** Install once. For a chat, bot session or project, use **Tasks access → Disable here** in its settings. Show the same marker again to restore it. This hides the progress card and checklist, removes the agent tool and prompt reminder, and stops sharing the checklist with Goals and Proactive. It does not stop work or erase the board. Do not change sharing, grants or content to disable a plugin locally. Run `node --test tests/exclude-content.test.mjs` from the repository root with synthetic fixtures.
+
+On Pi Roam 1.12.0, **Inherit things** does not control the admin-protected **Tasks access** setting. An admin must use **Disable here** to turn off the plugin. Content still follows its own inheritance and sharing rules.

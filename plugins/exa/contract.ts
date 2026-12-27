@@ -7,22 +7,10 @@ import {
   opt,
   type IdOf,
 } from "@earendil-works/pi-roam/v1";
-import { exa } from "./plugin.ts";
+import { exa, labels } from "./plugin.ts";
+export { labels };
 export const view = exa.view("explore");
-export const labels = exa.messages({
-  en: {
-    name: "Exa",
-    view: "Research",
-    use: "Use the connected Exa account",
-    configure: "Connect an Exa account",
-  },
-  "pt-BR": {
-    name: "Exa",
-    view: "Pesquisa",
-    use: "Usar a conta Exa",
-    configure: "Conectar uma conta Exa",
-  },
-});
+
 export const input = obj({
   operation: str({ min: 1, max: 80 }),
   json: opt(str({ max: 150000 })),

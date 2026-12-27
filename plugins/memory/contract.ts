@@ -1,4 +1,6 @@
 import {
+  admin,
+  type ThingListRow,
   Server,
   SessionId,
   int,
@@ -34,6 +36,8 @@ export const Reports = memory.remote("recent-reports", {
 export const BookView = memory.view("notes");
 export const labels = memory.messages({
   en: {
+    access: "Memory access",
+    unavailable: "Memory is disabled here and below. Stored content is kept.",
     review: "Manage nightly review",
     title: "Memory book",
     view: "Notes",
@@ -42,6 +46,9 @@ export const labels = memory.messages({
     write: "Edit notes",
   },
   de: {
+    access: "Memory-Zugriff",
+    unavailable:
+      "Memory ist hier und darunter deaktiviert. Die Notizbücher bleiben erhalten.",
     review: "Nächtliche Überprüfung verwalten",
     title: "Notizbuch",
     view: "Notizen",
@@ -68,6 +75,20 @@ export const merge = {
   revision: str({ min: 1, max: 64 }),
   date: str({ max: 32 }),
 };
+// A presence marker only: no content, settings or extra permissions.
+export const Availability = memory.thing("availability", {
+  version: 1,
+  override: true,
+  placeAtLeast: admin,
+  seed: { name: "Memory access", input: {} },
+  input: obj({}),
+  ticks: {
+    read: { atLeast: viewer, label: labels.message("access"), gives: [] },
+  },
+});
+export function visible(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 export const Book = memory.thing("book", {
   version: 2,
   make: { atLeast: editor },

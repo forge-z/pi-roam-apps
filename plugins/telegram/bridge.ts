@@ -5,7 +5,7 @@ import { notice, minute } from "./progress.ts";
 import { isReply, replyContext } from "./reply.ts";
 import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
-import { ask, agendaCommand } from "./agenda.ts";
+import { ask, agendaAvailable, agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
 import { quiet, type Options } from "./options.ts";
 import { isZip, select, type Media } from "./media.ts";
@@ -67,6 +67,8 @@ export type Update = {
     via_bot?: unknown;
     sender_chat?: unknown;
     is_automatic_forward?: boolean;
+    media_group_id?: string;
+    has_protected_content?: boolean;
     quote?: { text: string; position: number };
     external_reply?: unknown;
     reply_to_message?: {
@@ -229,7 +231,15 @@ export async function step(
     if (action === "quiet" || action === "sound") muted = action === "quiet";
     await done(current.delivery);
     if (token.startsWith("a:")) {
-      await decide(api, pi, (data) => ask(cfg, data), id, token, now);
+      await decide(
+        api,
+        pi,
+        (data) => ask(cfg, data),
+        id,
+        token,
+        now,
+        () => agendaAvailable(cfg),
+      );
       return;
     }
     await panel(cfg, pi, api, { ...current, muted }, token, now(), id);
@@ -409,6 +419,7 @@ export async function step(
   };
   // SessionControl deduplicates retries by plugin, conversation and requestId.
   indicate(true);
+  let referenceOK = !quoted;
   if (!pending.sent) {
     if (media) {
       if ((await pi.main()) !== conversation) return done();
@@ -425,14 +436,15 @@ export async function step(
       }
     }
     // A restored pre-upgrade memory-eligible tag must never carry quoted content.
-    const context =
+    const reference =
       quoted &&
       !tag.includes(" @") &&
       (await pi.privateMain?.().catch(() => undefined)) === conversation
         ? replyContext(m, bot, current.since)
-        : "";
-    const text = context
-      ? context + "\n\n[Current Telegram message]\n" + input
+        : undefined;
+    if (reference) referenceOK = reference.verified;
+    const text = reference
+      ? reference.context + "\n\n[Current Telegram message]\n" + input
       : input;
     if (
       !current.pending &&
@@ -450,21 +462,31 @@ export async function step(
   }
   // A receipt means accepted, not successful. Never replay one on journal recovery.
   let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
-  // New, single, plain owner text only. A recovered turn never backfills
-  // commentary. The normal final and the minute counter remain independent.
+  // Only the current owner's request can qualify. A verified reference stays
+  // untrusted; it never enables memory, follow-ups or a replay. The outbound
+  // text still comes exclusively from the exact live provider-marked step.
   let publicUpdates =
     cfg.commentary === true &&
     !!api.completion &&
     !current.pending &&
     !reaction &&
-    !media &&
-    !quoted &&
+    referenceOK &&
+    !m.has_protected_content &&
+    m.media_group_id == null &&
+    (!media ||
+      (!!m.photo &&
+        typeof m.caption === "string" &&
+        !!m.caption.trim() &&
+        m.caption.length <= 1024)) &&
     !m.via_bot &&
     !m.sender_chat &&
     !m.is_automatic_forward &&
     last === n &&
     !muted &&
     !quiet(cfg, started);
+  if (publicUpdates && media && !quoted)
+    publicUpdates =
+      (await pi.privateMain?.().catch(() => undefined)) === conversation;
   let nextSample = started + (publicUpdates ? 3000 : 12000);
   const prompts = questions(cfg, api, pi, conversation, n, last);
   const notify = async (text: string) => {

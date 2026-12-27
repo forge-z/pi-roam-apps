@@ -1,3 +1,10 @@
+import { Availability } from "./plugin.ts";
+import {
+  ThingsList,
+  until,
+  Workspace,
+  withTicks,
+} from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -187,6 +194,37 @@ test(
     assert.equal(fallback.text, matched);
     assert.equal(fallback.clip, undefined);
     assert.ok((await call(pending)).message);
+    const toggle = async (shown) =>
+      (await server.client(admin, ctx)).root(async (root) => {
+        const workspace = h.session;
+        const marker = await root.get(ThingsList, {
+          workspace,
+          kind: Availability.name,
+          from: "",
+        });
+        const { rows } = await until(
+          marker.list,
+          (v) => v.rows.length > 0,
+          root,
+        );
+        await withTicks(
+          await root.get(Workspace, { workspace }),
+          "hide",
+        ).hideThing({ thing: rows[0].thing, shown }, root);
+      }, ctx);
+    await act("start", { model: "synthetic" });
+    const audio = {
+      action: "audio",
+      id: s.id,
+      revision: s.revision,
+      data: "AAAA",
+    };
+    await toggle(false);
+    await assert.rejects(call(audio));
+    await assert.rejects(call({ action: "get" }));
+    await toggle(true);
+    assert.match((await call(audio)).message, /unavailable/);
+    assert.deepEqual((await call({ action: "get" })).models, s.models);
     await act("remove");
     assert.equal(s.revision, "");
   },

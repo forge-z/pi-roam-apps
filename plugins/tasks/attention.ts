@@ -6,6 +6,7 @@ import {
   type PiRoamPrincipal,
   type SessionId,
 } from "@earendil-works/pi-roam/v1";
+import { requireAccess } from "./availability.ts";
 import { Board } from "./contract.ts";
 // Trusted, in-process integration. Use the person's own read grant. The attention feed never returns a note or checklist.
 export function offerTasks() {
@@ -19,7 +20,7 @@ export function offerTasks() {
     const found = await ctx.get(ThingsList, {
       workspace: session,
       kind: Board.name,
-      from: "",
+      from: "here",
     });
     const w = await found.list.watch(ctx);
     const rows = w.value.rows;
@@ -27,6 +28,7 @@ export function offerTasks() {
     // Proactive treats null as confirmed absence and forgets prior dismissals.
     if (attention && rows.length > 1) throw Error("Unavailable");
     if (rows.length !== 1) return null;
+    await requireAccess(session, ctx);
     const id = rows[0]!.thing;
     const ref = withTicks(
       await ctx.get(Board.contract, {

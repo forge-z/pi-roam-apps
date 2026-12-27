@@ -1,6 +1,8 @@
 import { channel } from "node:diagnostics_channel";
 import {
   contribute,
+  ThingsList,
+  type SessionId,
   untilAborted,
   type Ctx,
   type PiRoamPrincipal,
@@ -31,7 +33,13 @@ import {
   thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { Account, Logins, metadata, type Item } from "./contract.ts";
+import {
+  Availability,
+  Account,
+  Logins,
+  metadata,
+  type Item,
+} from "./contract.ts";
 import { fillCurrent } from "./fill.ts";
 import { loginsPlugin as plugin } from "./plugin.ts";
 
@@ -134,6 +142,7 @@ export default defineFacet((host) => {
   // A live writer pins its fresh, never-reused Secrets token. Correctness
   // doesn't depend on the pin: publishing must consume Staged atomically,
   // so a late commit cannot resurrect a token already claimed for removal.
+  thingServer(host, Availability, { implement: () => ({}) });
   const writing = new Set<string>();
   // Only publish the server adapter. Never publish raw values or vault handles.
   contribute(host, plugin.id("browser"), (self) => {
@@ -150,12 +159,31 @@ export default defineFacet((host) => {
         throw Error("Owner required");
       return who.person;
     }
+    // The owner vault is global; every Browser use must identify its actual session.
+    async function available(ctx: Page, session: SessionId) {
+      if (!session) return false;
+      try {
+        const list = await ctx.get(ThingsList, {
+          workspace: session,
+          kind: Availability.name,
+          from: "",
+        });
+        const watch = await list.list.watch(ctx);
+        const allowed = watch.value.rows.some(
+          (r) => r.available && r.letIn && !r.hidden && !r.blocked,
+        );
+        await watch.stop();
+        return allowed && !ctx.abortSignal?.aborted;
+      } catch {
+        return false;
+      }
+    }
     const last = new Map<string, number>();
     const adapter = {
       grantDays: 30,
       async grant(
         ctx: Page,
-        session: string,
+        session: SessionId,
         choice: {
           days: 30;
           origin: string;
@@ -169,7 +197,7 @@ export default defineFacet((host) => {
         const { origin, id, revision, url, shape } = choice;
         if (
           choice.days !== 30 ||
-          !session ||
+          !(await available(ctx, session)) ||
           website(url) !== url ||
           new URL(url).origin !== origin ||
           !shape ||
@@ -196,8 +224,9 @@ export default defineFacet((host) => {
         const person = await owner(ctx);
         await index.revoke({ person, session, origin }, ctx);
       },
-      async allowed(ctx: Page, session: string, origin: string) {
+      async allowed(ctx: Page, session: SessionId, origin: string) {
         const person = await owner(ctx);
+        if (!(await available(ctx, session))) return false;
         return !!(await index.permit({ person, session, origin }, ctx)).nonce;
       },
       async submit(
@@ -224,8 +253,10 @@ export default defineFacet((host) => {
         const key = { person, session: caller.session, origin };
         const permit = await index.permit(key, ctx);
         if (!permit.nonce || permit.url !== url) return false;
-        const check = () =>
-          index.authorized({ ...key, nonce: permit.nonce }, ctx);
+        const check = async () =>
+          (await available(ctx, caller.session))
+            ? index.authorized({ ...key, nonce: permit.nonce }, ctx)
+            : "";
         const token = await check();
         if (!token) return false;
         const bucket = JSON.stringify(key),
@@ -254,8 +285,9 @@ export default defineFacet((host) => {
           ctx,
         );
       },
-      async choices(ctx: Page, origin: string) {
+      async choices(ctx: Page, origin: string, session: SessionId) {
         const person = await owner(ctx);
+        if (!(await available(ctx, session))) return [];
         return (await index.list({ person }, ctx))
           .filter((row) => matches(row.url, row.websites ?? [], origin))
           .map(({ name, id, revision }) => ({ name, id, revision }));
@@ -264,13 +296,17 @@ export default defineFacet((host) => {
         ctx: Page,
         choice: { origin: string; id: string; revision: string },
         apply: (username: string, password: string) => Promise<boolean>,
+        session: SessionId,
       ) {
         const person = await owner(ctx),
           thing = seed.value;
         const { origin, id, revision } = choice;
         if (!thing || !origin.startsWith("https://")) return false;
         return fillCurrent(
-          () => index.matching({ person, origin, id, revision }, ctx),
+          async () =>
+            (await available(ctx, session))
+              ? index.matching({ person, origin, id, revision }, ctx)
+              : "",
           (token, deliver) => withSecret(vault, { thing, token }, deliver, ctx),
           async (bytes) => {
             const item = JSON.parse(new TextDecoder().decode(bytes));

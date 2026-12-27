@@ -92,13 +92,15 @@ test(
     assert.equal(s.enabled, true);
     assert.equal(s.alerts, false);
     assert.equal(seen, 0);
-    await act("tasksOn");
+    const local = (source, mode) =>
+      act("chat", { source, mode, expected: s.settings.version });
+    await local("tasks", "on");
     await act("get");
     assert.equal(s.items[0]?.kind, "blocked");
     await act("alertsOn");
     assert.equal(s.alerts, true);
     assert.equal(checks, 0);
-    await act("goalsOn");
+    await local("goals", "on");
     assert.equal(checks, 1);
     assert.deepEqual(s.objective, {
       outcome: "Unverified",
@@ -142,7 +144,7 @@ test(
       goals.unsubscribe(offer);
       await act("resume");
       assert.equal(s.objective.outcome, "Unknown");
-      await act("goalsOff");
+      await local("goals", "off");
       await act("returnsOn");
       assert.ok(s.returns);
       returns = [
@@ -235,7 +237,7 @@ test(
     assert.ok(a.settings);
     assert.ok(!JSON.stringify(a.settings).includes("sample-"));
     assert.ok(!JSON.stringify(a.settings).includes("a".repeat(64)));
-    assert.equal(a.settings.rows[0].universal, "unset");
+    assert.equal(a.settings.rows[0].levels[0].mode, "default");
     await assert.rejects(choice(0, a, "universal", "returns", "on", guest));
     const on = await choice(0, a, "universal", "returns", "on");
     assert.equal(on.message, "");
@@ -246,7 +248,7 @@ test(
     assert.equal((await get(1)).returns, true);
     let one = await choice(1, await get(1), "override", "returns", "off");
     assert.equal(one.returns, false);
-    assert.equal(one.settings.rows[0].local, "off");
+    assert.equal(one.settings.rows[0].levels.at(-1).mode, "off");
     assert.equal((await get(0)).returns, true);
     assert.equal(
       (await choice(0, await get(0), "universal", "goals", "on")).goals,
@@ -258,7 +260,10 @@ test(
     const future = await call(2, "change", { action: "enable", revision: 0 });
     assert.equal(future.alerts, false);
     assert.equal(future.returns, false);
-    assert.equal(future.settings, undefined);
+    assert.deepEqual(
+      future.settings.rows.map((r) => r.source),
+      ["tasks", "goals"],
+    );
     const paired = await call(2, "change", {
       action: "alertsOn",
       revision: future.revision,
@@ -280,7 +285,10 @@ test(
       action: "alertsOff",
       revision: bypass.revision,
     });
-    assert.equal(off.settings, undefined);
+    assert.deepEqual(
+      off.settings.rows.map((r) => r.source),
+      ["tasks", "goals"],
+    );
     assert.equal(off.returns, false);
     assert.equal(off.goals, false);
     assert.equal((await get(0)).returns, true);

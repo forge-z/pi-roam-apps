@@ -1,6 +1,6 @@
 # Pi Voice
 
-0.4.0 · Web beta
+0.4.2 · Web beta
 
 [Português](README.pt-BR.md) · [Installation](SKILL.md) · Pi Roam 1.12.0
 
@@ -8,7 +8,7 @@ Talk to the **current main agent**, not a second assistant. In the main conversa
 
 **Open Voice** brings up the same panel as **Tools → Voice**. It leaves the typed draft alone. Opening the panel does not request microphone access, start a call, send a message or contact a speech provider. Choose **Record & review** for manual input or **Start call** for hands-free mode.
 
-On a phone with several extra buttons, look under **More (⋯)** beside Send. The shortcut needs the session's native side area and private access on both the session and its agent. It stays hidden on the new-session screen, in subagent tabs and while access is unresolved. The **Open Voice** command remains available in session frames.
+On a phone with several extra buttons, look under **More (⋯)** beside Send. The shortcut needs the session's native side area and private access on both the session and its agent. It stays hidden on the new-session screen, in subagent tabs and while access is unresolved. The **Open Voice** command remains available in enabled session frames.
 
 **Test mic & speaker · local** asks to record three seconds of your own voice and replay it on the device. No provider call, transcript, upload or save. If you hear nothing, check microphone permission, media volume and Bluetooth before starting a paid turn.
 
@@ -43,3 +43,7 @@ Only the listed adapters are supported. The main agent writes the answer. The UI
 **0.3.2** · Reopening or updating a connection retries cleanup of provider keys. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.
 
 **0.3.4** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
+
+**0.4.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Show or hide the microphone beside Send. Tools → Voice still works. This does not start or stop recording, choose a provider or grant access.
+
+**Local access.** Install once. In the chat, bot session or project’s **Settings**, select **Voice access → Disable here**. It applies here and below, including future chats, not elsewhere. Restore at the same place under **Disabled here → Enable**. The microphone shortcut disappears and any open Voice turn ends. This cannot recall sent requests or charges. Keys stay connected elsewhere. Enabling access does not start a call.

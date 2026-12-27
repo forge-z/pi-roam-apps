@@ -1,4 +1,6 @@
 import {
+  admin,
+  type ThingListRow,
   arr,
   editor,
   int,
@@ -14,6 +16,8 @@ import { tasks } from "./plugin.ts";
 export const view = tasks.view("checklist");
 export const labels = tasks.messages({
   en: {
+    access: "Tasks access",
+    unavailable: "Tasks is disabled here and below. Stored content is kept.",
     displayGroup: "Chat & project defaults",
     prefProgress: "Tasks · progress card",
     name: "Tasks",
@@ -22,6 +26,9 @@ export const labels = tasks.messages({
     write: "Update task",
   },
   "pt-BR": {
+    access: "Acesso a Tasks",
+    unavailable:
+      "Tasks está desativado aqui e abaixo. As listas foram preservadas.",
     displayGroup: "Chat & project defaults",
     prefProgress: "Tasks · progress card",
     name: "Tarefas",
@@ -74,6 +81,20 @@ export const empty: Plan = {
   note: "",
 };
 export const result = obj({ message: str(), plan: state });
+// A presence marker only: no content, settings or extra permissions.
+export const Availability = tasks.thing("availability", {
+  version: 1,
+  override: true,
+  placeAtLeast: admin,
+  seed: { name: "Tasks access", input: {} },
+  input: obj({}),
+  ticks: {
+    read: { atLeast: viewer, label: labels.message("access"), gives: [] },
+  },
+});
+export function visible(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 export const Board = tasks.thing("board", {
   version: 1,
   make: { atLeast: editor },

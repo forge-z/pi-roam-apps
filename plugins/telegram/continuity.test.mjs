@@ -2,9 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Availability as BridgeAccess } from "./plugin.ts";
+import {
+  ThingsList,
+  until,
+  BACKGROUND_CONTEXT as ctx,
+} from "@earendil-works/pi-roam/v1";
 import {
   callAnswer,
+  within,
   testServer,
   testModelProvider,
   ids,
@@ -137,6 +143,19 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
         followups: true,
         followupRounds: repeat || extra,
       };
+      // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
+      await server.host.root(async (root) => {
+        const list = await root.get(ThingsList, {
+          workspace: cfg.session,
+          kind: BridgeAccess.name,
+          from: "",
+        });
+        await until(
+          list.list,
+          (v) => v.rows.some((r) => r.available && r.letIn),
+          within("Telegram seed", root),
+        );
+      }, ctx);
       const pi = adapter(server.host, cfg, ctx);
       let state = { since: 1, offset: 0 };
       const save = async (s) => {
@@ -208,7 +227,7 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
 // success from the latter must not cross a changed privacy or plan boundary.
 test("revoked grants, changed task plan, workspace, owner or main suppress a verified worker result", async (t) => {
   const { channel } = await import("node:diagnostics_channel");
-  const { constant, Workspace, ShareList } =
+  const { ThingsList, constant, Workspace, ShareList } =
     await import("@earendil-works/pi-roam/v1");
   const { SessionAccess } = await import("@earendil-works/pi-roam/v1/server");
   const { AgentKind } = await import("@earendil-works/pi-roam/v1/sessions");
@@ -227,6 +246,7 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
   for (const change of [
     (s) => (s.main = "2"),
     (s) => (s.owner = "guest"),
+    (s) => (s.hidden = true),
     (s) => s.ticks.pop(),
     (s) => s.rows.push({ party: { kind: "group" } }),
     (s) => (s.place.parent = "other"),
@@ -249,6 +269,13 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
     };
     const get = async (type) => {
       const ref = { release() {} };
+      if (type === ThingsList)
+        return {
+          ...ref,
+          list: constant({
+            rows: [{ available: true, letIn: true, hidden: state.hidden }],
+          }),
+        };
       if (type === Things) return { ...ref, owner: async () => state.owner };
       if (type === SessionAccess)
         return {

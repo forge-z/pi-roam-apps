@@ -1,5 +1,6 @@
 import type { BridgeConfig } from "./bridge.ts";
 export type Options = {
+  disabled?: boolean;
   menu?: "essential" | "complete";
   media?: boolean;
   zip?: boolean;
@@ -16,6 +17,7 @@ export function checkOptions(c: Options) {
   if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
     throw Error("Invalid menu");
   for (const flag of [
+    c.disabled,
     c.media,
     c.zip,
     c.followups,
@@ -107,6 +109,7 @@ function configuredBots(raw: string) {
       "topic",
       "token",
       "secret",
+      "disabled",
       ...preferences,
       "media",
       "zip",

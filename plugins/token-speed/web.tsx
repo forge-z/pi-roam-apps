@@ -1,7 +1,15 @@
 import { display, useDisplay } from "./display.tsx";
-import { prefSpeed, tokenSpeedPlugin } from "./plugin.ts";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { appearance, Availability, visible, prefSpeed } from "./plugin.ts";
 import {
+  ThingsList,
+  type SessionId,
+  defineFacet,
+  Translations,
+} from "@earendil-works/pi-roam/v1";
+import {
+  MonitoringIcon,
+  thingPage,
+  useHeld,
   Components,
   componentOf,
   type TranscriptItem,
@@ -37,11 +45,23 @@ function Footer(props: ComposerFooterViewProps) {
   // Pi 1.12.0 supplies the conversation model on the built-in figures element.
   // Keep the original footer untouched if that internal prop changes.
   const { BuiltIn, figures } = props;
-  const model = isValidElement<{ model?: Source }>(figures)
-    ? figures.props.model
-    : undefined;
+  const { model, session } = isValidElement<{
+    model?: Source;
+    session?: SessionId;
+  }>(figures)
+    ? figures.props
+    : {};
+  const access = useHeld(
+    ThingsList,
+    session
+      ? { workspace: session, kind: Availability.name, from: "" }
+      : undefined,
+    ["list"],
+  );
   if (
     useDisplay(prefSpeed) !== "Show" ||
+    access.kind !== "ready" ||
+    !access.held.data.list.rows.some(visible) ||
     typeof model?.items !== "function" ||
     typeof model.subscribe !== "function"
   )
@@ -58,14 +78,16 @@ function Footer(props: ComposerFooterViewProps) {
     />
   );
 }
-const appearance = tokenSpeedPlugin.messages({
-  en: {
-    displayGroup: "Chat & project defaults",
-    prefSpeed: "Token Speed · composer",
-  },
-});
+
 export default defineFacet((_host, self) => {
   self.contribute(Translations, appearance.translations);
+  thingPage(self, Availability, {
+    title: appearance.message("access"),
+    icon: MonitoringIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: appearance.message("unavailable"),
+  });
   display(
     self,
     prefSpeed,

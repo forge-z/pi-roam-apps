@@ -1,4 +1,7 @@
 import {
+  admin,
+  viewer,
+  type ThingListRow,
   plugin,
   WorkspaceId,
   arr,
@@ -7,6 +10,35 @@ import {
   type Static,
 } from "@earendil-works/pi-roam/v1";
 export const goals = plugin("forge.goals");
+
+// Presence only: the native switch controls availability, not owner permissions.
+export const labels = goals.messages({
+  en: {
+    access: "Goals access",
+    unavailable:
+      "Goals is disabled here and below. No further turns are approved. Saved reviews keep their usual expiry.",
+
+    displayGroup: "Chat & project defaults",
+    prefTurns: "Goals · proposed turns",
+    prefMinutes: "Goals · proposed minutes",
+    prefTokens: "Goals · proposed token limit",
+    title: "Goals",
+    open: "Open Goals",
+  },
+});
+export const Availability = goals.thing("availability", {
+  version: 1,
+  override: true,
+  placeAtLeast: admin,
+  seed: { name: "Goals access", input: {} },
+  input: obj({}),
+  ticks: {
+    read: { atLeast: viewer, label: labels.message("access"), gives: [] },
+  },
+});
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 
 const prefTurnsValue = oneOf("1", "2", "3", "5", "10");
 const prefTurnsSchema = obj({

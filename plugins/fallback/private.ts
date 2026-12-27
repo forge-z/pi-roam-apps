@@ -1,3 +1,5 @@
+import type { Action } from "./route.ts";
+import { available } from "./plugin.ts";
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
 import {
   type Ctx,
@@ -18,6 +20,7 @@ import {
 export async function requirePrivate(
   session: SessionId,
   ctx: Ctx<PiRoamPrincipal>,
+  operation?: Action["op"],
 ) {
   const denied = () => forbidden("Fallback requires an owner-only session.");
   const principal = ctx.principal;
@@ -62,6 +65,10 @@ export async function requirePrivate(
       throw denied();
     }
   }
+  // A pause already reviewed by the owner remains safe. Never return a
+  // disabled plan to a worker: paused plans still dispatch to the primary.
+  if (operation !== "disable" && !(await available(session, ctx)))
+    throw forbidden("Fallback disabled here");
   ctx.abortSignal?.throwIfAborted();
   return answer;
 }

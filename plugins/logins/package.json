@@ -1,6 +1,6 @@
 {
   "name": "forge-logins",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "description": "Owner-only website logins backed by Pi Secrets.",
   "keywords": ["pi-roam-plugin"],

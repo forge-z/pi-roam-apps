@@ -120,6 +120,7 @@ export async function decide(
   message: number,
   token: string,
   now: () => number,
+  available?: () => Promise<boolean>,
 ) {
   const cards = pending.get(api),
     card = cards?.get(message);
@@ -131,6 +132,7 @@ export async function decide(
   const activate = token === card.yes;
   const ok =
     state?.main === main &&
+    (!activate || !available || (await available())) &&
     card.live() &&
     now() < card.until &&
     (!card.isolated ||

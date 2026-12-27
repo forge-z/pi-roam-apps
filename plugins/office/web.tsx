@@ -1,7 +1,12 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+  defineFacet,
+  ThingsList,
+  Translations,
+  type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -23,7 +28,14 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { office, Desk, names, type PanelInput, Tools } from "./contract.ts";
+import {
+  office,
+  Desk,
+  names,
+  type PanelInput,
+  Tools,
+  available,
+} from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.office").sidePart<string | undefined>("pane");
 const labels = office.messages({
@@ -33,7 +45,7 @@ const labels = office.messages({
     note: "Agents work with Office attachments in private owner sessions on This device. This switch doesn’t change your access to the Office panel.",
     document: "Preview documents and create or edit copies",
     hidden:
-      "Agents here and below can’t use Office to preview or edit documents.",
+      "The Office panel and agent tool are disabled here and below. Files are kept.",
   },
 });
 const show = {
@@ -71,14 +83,25 @@ export default defineFacet((_, self) => {
   ]);
   command(self, show);
 });
-function Commands({ open }: SideCommandsProps<string | undefined>) {
-  useCommand(show, () => open());
+function useAvailable(workspace: WorkspaceId | undefined) {
+  const hold = useHeld(
+    ThingsList,
+    workspace ? { workspace, kind: Tools.name, from: "" } : undefined,
+    ["list"],
+  );
+  return hold.kind === "ready" && hold.held.data.list.rows.some(available);
+}
+function Commands({ open, session }: SideCommandsProps<string | undefined>) {
+  useCommand(show, useAvailable(session) ? () => open() : undefined);
   return null;
 }
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
   if (
+    !useAvailable(
+      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
+    ) ||
     page.kind !== "app" ||
     page.focus?.kind !== "workspace" ||
     page.path.at(-1)?.kind !== SessionWorkspace.name
@@ -102,7 +125,10 @@ function Shortcut() {
   );
 }
 const none = [] as const;
-function View({ session }: SidePartProps<string | undefined>) {
+function View(props: SidePartProps<string | undefined>) {
+  return useAvailable(props.session) ? <Enabled {...props} /> : null;
+}
+function Enabled({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Desk, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

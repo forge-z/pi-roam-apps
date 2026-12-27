@@ -1,5 +1,7 @@
 import {
   plugin,
+  admin,
+  viewer,
   WorkspaceId,
   arr,
   obj,
@@ -7,6 +9,27 @@ import {
   type Static,
 } from "@earendil-works/pi-roam/v1";
 export const stats = plugin("forge.stats");
+export const labels = stats.messages({
+  en: {
+    access: "Stats access",
+    unavailable: "Stats is disabled here and below. Stored data is unchanged.",
+    displayGroup: "Chat & project defaults",
+    prefPeriod: "Stats · starting period",
+    prefDepth: "Stats · entry limit",
+    title: "Stats",
+    open: "Open Stats",
+  },
+});
+export const Availability = stats.thing("availability", {
+  version: 1,
+  override: true,
+  placeAtLeast: admin,
+  seed: { name: "Stats access", input: {} },
+  input: obj({}),
+  ticks: {
+    read: { atLeast: viewer, label: labels.message("access"), gives: [] },
+  },
+});
 
 const prefPeriodValue = oneOf("day", "hour", "week", "30d", "90d", "sample");
 const prefPeriodSchema = obj({

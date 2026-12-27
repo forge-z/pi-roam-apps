@@ -10,6 +10,7 @@ import {
   type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import {
+  thingServer,
   admitOwner,
   PersonsRemoved,
   ServerRuntime,
@@ -18,9 +19,15 @@ import {
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { serveReviews, Store, type Assessment } from "./reviews.ts";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { goals, prefTurns, prefMinutes, prefTokens } from "./plugin.ts";
+import {
+  Availability,
+  goals,
+  prefTurns,
+  prefMinutes,
+  prefTokens,
+} from "./plugin.ts";
 import { Gate, Review, type State } from "./contract.ts";
-import { requirePrivate } from "./private.ts";
+import { requirePrivate, guard } from "./private.ts";
 import {
   defaults,
   attention,
@@ -79,6 +86,7 @@ function pairing(session: SessionId, person: Principal["person"]) {
   return offers.length === 1 ? offers[0] : undefined;
 }
 type Job = Run & {
+  controller: AbortController;
   stamp: string;
   notify: string;
   run: string;
@@ -102,6 +110,7 @@ function pending(j: Job): Assessment | undefined {
   };
 }
 export default defineFacet((host, facet) => {
+  thingServer(host, Availability, { implement: () => ({}) });
   facet.contribute(Preferences, [prefTurns, prefMinutes, prefTokens]);
   serveReviews(host);
   const starting = new Set<SessionId>();
@@ -124,6 +133,7 @@ export default defineFacet((host, facet) => {
       Date.now() >=
         (j.objective ? expires(j.objective.due) : j.deadline + 3600000)
     ) {
+      j.controller.abort();
       jobs.delete(session);
       return;
     }
@@ -164,6 +174,7 @@ export default defineFacet((host, facet) => {
     const runtime = self.registry(ServerRuntime);
     const store = self.get(Store, {});
     self.contribute(SessionRemoved, async (session, ctx) => {
+      jobs.get(session)?.controller.abort();
       jobs.delete(session);
       slots.delete(session);
       await store.forgetSession({ session }, ctx);
@@ -171,7 +182,10 @@ export default defineFacet((host, facet) => {
     self.contribute(PersonsRemoved, async (people, ctx) => {
       for (const person of people) {
         for (const [session, j] of jobs)
-          if (j.owner.person === person) jobs.delete(session);
+          if (j.owner.person === person) {
+            j.controller.abort();
+            jobs.delete(session);
+          }
         await store.forgetPerson({ person }, ctx);
       }
     });
@@ -188,6 +202,7 @@ export default defineFacet((host, facet) => {
             ongoing(j) &&
             !ctx.abortSignal?.aborted;
           if (Date.now() >= j.deadline) {
+            j.controller.abort();
             end(j, "Limited", "Time limit. Any current turn may still finish.");
             j.revision = randomUUID();
             return;
@@ -264,6 +279,7 @@ export default defineFacet((host, facet) => {
                         j.status,
                         () =>
                           enabled &&
+                          !j.controller.signal.aborted &&
                           jobs.get(session) === j &&
                           pairing(session, j.owner.person)?.target === j.notify,
                       )
@@ -322,6 +338,7 @@ export default defineFacet((host, facet) => {
             }
           } finally {
             j.checking = false;
+            if (!ongoing(j)) j.controller.abort();
           }
         }
         let sweepAt = Date.now() + 60000;
@@ -344,6 +361,7 @@ export default defineFacet((host, facet) => {
         slots.clear();
         starting.clear();
         clearInterval(timer);
+        for (const job of jobs.values()) job.controller.abort();
         jobs.clear();
       },
     );
@@ -532,6 +550,7 @@ export default defineFacet((host, facet) => {
               return view("Review the deadline again.");
             const cap = now + limits.minutes * 60000;
             const job: Job = {
+              controller: new AbortController(),
               stamp: randomUUID(),
               objective: objective
                 ? { criterion: objective.criterion.trim(), due: objective.due }
@@ -557,9 +576,28 @@ export default defineFacet((host, facet) => {
             };
             if (starting.has(session)) throw Error("Review again");
             const next = pending(job);
-            if (saved || next) {
-              starting.add(session);
-              try {
+            starting.add(session);
+            try {
+              await guard(
+                runtime.value,
+                session,
+                principal,
+                job.controller.signal,
+                () => {
+                  job.controller.abort();
+                  if (ongoing(job)) {
+                    end(
+                      job,
+                      "Stopped",
+                      "Access changed. Review and start again. Use Pi Stop for dispatched work.",
+                    );
+                    job.revision = randomUUID();
+                  }
+                },
+              );
+              job.controller.signal.throwIfAborted();
+              recheck(snap);
+              if (saved || next) {
                 if (
                   !(await store.swap(
                     { ...key, expected: saved?.stamp ?? "", next },
@@ -577,15 +615,17 @@ export default defineFacet((host, facet) => {
                 }
                 recheck(await inspect(session, ctx));
                 if (limit(job, Date.now())) throw Error("Review again");
-              } catch (error) {
-                // A write may have committed. Invalidate every outstanding start
-                // rather than guessing which assessment is still current.
-                if (jobs.get(session) === j) jobs.delete(session);
-                slots.delete(session);
-                throw error;
-              } finally {
-                starting.delete(session);
               }
+              job.controller.signal.throwIfAborted();
+            } catch (error) {
+              job.controller.abort();
+              // A write may have committed. Invalidate every outstanding start
+              // rather than guessing which assessment is still current.
+              if (jobs.get(session) === j) jobs.delete(session);
+              slots.delete(session);
+              throw error;
+            } finally {
+              starting.delete(session);
             }
             slots.delete(session);
             saved = next;
@@ -612,6 +652,7 @@ export default defineFacet((host, facet) => {
             )
               end(j, "Active", "Resumed");
             else return view("Cannot resume. Review the current task.");
+            if (!ongoing(j)) j.controller.abort();
             j.revision = randomUUID();
             return view();
           }

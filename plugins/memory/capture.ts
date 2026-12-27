@@ -33,6 +33,7 @@ export function capture(
   source:
     | readonly HeldThing<typeof Book>[]
     | (() => readonly HeldThing<typeof Book>[]),
+  active: () => boolean = () => true,
 ): Extension["hooks"] {
   const held = () => (typeof source === "function" ? source() : source);
   const writable = (things: readonly HeldThing<typeof Book>[]) =>
@@ -42,6 +43,7 @@ export function capture(
     hook(GenerationTask, {
       async afterRun(run, api, ctx) {
         try {
+          if (!active()) return;
           await review(writable(held()), run, api, ctx);
         } catch {
           /* Fail closed: the main turn has already answered. */
@@ -50,6 +52,7 @@ export function capture(
       },
       async beforeRequest({ messages }, api, ctx) {
         try {
+          if (!active()) return;
           const last = messages.at(-1);
           if (last?.role !== "user") return;
           const records = await api.entries(
@@ -154,6 +157,7 @@ export function capture(
           }
           const content = last.content;
           const append = (block: string) => {
+            if (!active()) return;
             return {
               messages: [
                 ...messages.slice(0, -1),

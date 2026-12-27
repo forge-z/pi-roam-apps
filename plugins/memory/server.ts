@@ -1,3 +1,4 @@
+import { access, requireAccess } from "./availability.ts";
 import { Decisions, decisionServer } from "./decision-server.ts";
 import { botServer } from "./bot-server.ts";
 import { due, summarize } from "./dream.ts";
@@ -6,6 +7,7 @@ import { channel } from "node:diagnostics_channel";
 import { importNotes, transferLimit } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
+  ThingPlace,
   constant,
   allow,
   deny,
@@ -18,7 +20,14 @@ import {
   method,
 } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { Reports, Book, book, change, merge } from "./contract.ts";
+import {
+  Availability,
+  Reports,
+  Book,
+  book,
+  change,
+  merge,
+} from "./contract.ts";
 import { memory } from "./plugin.ts";
 import { update } from "./core.ts";
 const Rows = memory.table("books", {
@@ -51,7 +60,8 @@ export default defineFacet((host) => {
   host.serve(
     Reports,
     (_, __, { session }) => ({
-      context: async (input) => {
+      context: async (input, ctx) => {
+        await requireAccess(session, ctx);
         const offers: (() => Promise<string>)[] = [];
         channel("forge.telegram.reports.v1").publish({
           ...input,
@@ -97,20 +107,38 @@ export default defineFacet((host) => {
           });
           return "reviewed";
         }, ctx),
-      nightly: (_, ctx) =>
-        self.tx(async (tx) => {
-          const now = Date.now();
+      nightly: async (_, ctx) => {
+        // Review only at the book's current home. Never hold a transaction across a lookup.
+        const now = Date.now();
+        const pending = await self.tx(async (tx) => {
+          const books = [];
           for await (const row of tx.rows(reports, query(Reviews))) {
-            if (!due(JSON.parse(row.report).at, now)) continue;
-            const current = await tx.get(rows, { book: row.book });
+            if (due(JSON.parse(row.report).at, now)) books.push(row.book);
+          }
+          return books;
+        }, ctx);
+        for (const book of pending) {
+          try {
+            const place = await ctx.get(ThingPlace, { thing: book });
+            await requireAccess(place.workspace.value, ctx);
+          } catch {
+            ctx.abortSignal?.throwIfAborted();
+            continue;
+          }
+          await self.tx(async (tx) => {
+            const report = await tx.get(reports, { book });
+            if (!report || !due(JSON.parse(report.report).at, now)) return null;
+            const current = await tx.get(rows, { book });
             tx.update(
               reports,
-              { book: row.book },
+              { book },
               { report: JSON.stringify(summarize(current?.data ?? "[]", now)) },
             );
-          }
-          return null;
-        }, ctx),
+            return null;
+          }, ctx);
+        }
+        return null;
+      },
       rows: self.queries(
         rows,
         { map: ({ data }) => ({ data }), reads: ["data"] },
@@ -170,28 +198,45 @@ export default defineFacet((host) => {
       }
     });
   });
+  thingServer(host, Availability, { implement: () => ({}) });
   thingServer(host, Book, {
+    making: ({ workspace }, ctx) => requireAccess(workspace, ctx),
     implement: ({ thing, self, workspace, caller }) => {
+      const allowed = access(self, workspace, caller);
       const store = self.get(Store, {});
       return {
         dream: () =>
           self.derive(
-            [self.liveQuery(store.reports.one, { book: thing }, { first: 1 })],
-            ([{ rows }]) => rows[0]?.report ?? "",
+            [
+              allowed,
+              self.liveQuery(store.reports.one, { book: thing }, { first: 1 }),
+            ],
+            ([on, { rows }]) => (on ? (rows[0]?.report ?? "") : ""),
           ),
-        reviewBook: ({ action }, ctx) =>
-          caller.kind === "person"
+        reviewBook: async ({ action }, ctx) => {
+          await requireAccess(workspace, ctx);
+          return caller.kind === "person"
             ? store.review({ book: thing, action }, ctx)
-            : Promise.resolve("denied"),
+            : "denied";
+        },
         data: () =>
           self.derive(
-            [self.liveQuery(store.rows.one, { book: thing }, { first: 1 })],
-            ([{ rows }]) => rows[0]?.data ?? "[]",
+            [
+              allowed,
+              self.liveQuery(store.rows.one, { book: thing }, { first: 1 }),
+            ],
+            ([on, { rows }]) => (on ? (rows[0]?.data ?? "[]") : "[]"),
           ),
-        loadNotes: (input, ctx) =>
-          store.loadNotes({ book: thing, ...input }, ctx),
-        merge: (input, ctx) => store.merge({ book: thing, ...input }, ctx),
+        loadNotes: async (input, ctx) => {
+          await requireAccess(workspace, ctx);
+          return store.loadNotes({ book: thing, ...input }, ctx);
+        },
+        merge: async (input, ctx) => {
+          await requireAccess(workspace, ctx);
+          return store.merge({ book: thing, ...input }, ctx);
+        },
         change: async (input, ctx) => {
+          await requireAccess(workspace, ctx);
           // Resolve once, at consent time. Persist the exact pin, never a wildcard.
           if (input.key === "memory.telegram" && input.text === "current") {
             const [, person, session] = input.source.split(":");

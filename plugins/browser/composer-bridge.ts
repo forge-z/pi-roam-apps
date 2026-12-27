@@ -6,6 +6,7 @@ import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect } from "react";
+import { useBrowser } from "./contract.web.ts";
 import { PickMention, type PickSubject } from "./contract.ts";
 
 type Insert = (pick: PickSubject) => void;
@@ -21,8 +22,9 @@ export function addToMessage(session: SessionId, pick: PickSubject): void {
 
 export function BridgePart({ where, insert }: ComposerButtonProps) {
 	const { session } = where;
+	const enabled = useBrowser(session);
 	useEffect(() => {
-		if (session === undefined) return;
+		if (!enabled || session === undefined) return;
 		const own: Insert = (pick) =>
 			insert([{ ...mentionPart(PickMention, pick, labelOf(pick)), id: crypto.randomUUID() }]);
 		composers.set(session, [...(composers.get(session) ?? []), own]);
@@ -34,7 +36,7 @@ export function BridgePart({ where, insert }: ComposerButtonProps) {
 			if (left.length === 0) composers.delete(session);
 			else composers.set(session, left);
 		};
-	}, [session, insert]);
+	}, [enabled, session, insert]);
 	return null;
 }
 

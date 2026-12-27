@@ -1,6 +1,6 @@
 # Pi Voice
 
-0.4.1 · Beta web
+0.4.2 · Beta web
 
 [English](README.md) · [Instalação](SKILL.md) · Pi Roam 1.12.0
 
@@ -8,7 +8,7 @@ Converse com o **mesmo agente principal**, sem um segundo assistente. Na convers
 
 **Open Voice** abre o mesmo painel de **Tools → Voice** e mantém o rascunho digitado. Abrir o painel não pede acesso ao microfone, não inicia uma chamada, não envia mensagem nem contata o provedor de voz. Escolha **Record & review** para gravar e revisar ou **Start call** para conversar sem usar as mãos.
 
-No celular, se houver vários botões extras, procure em **More (⋯)** ao lado de Send. O atalho precisa da área lateral nativa da sessão e de acesso privado tanto na sessão quanto no agente. Não aparece na tela de nova sessão, nas abas de subagentes nem enquanto o acesso estiver em verificação. O comando **Open Voice** continua disponível na tela da sessão.
+No celular, se houver vários botões extras, procure em **More (⋯)** ao lado de Send. O atalho precisa da área lateral nativa da sessão e de acesso privado tanto na sessão quanto no agente. Não aparece na tela de nova sessão, nas abas de subagentes nem enquanto o acesso estiver em verificação. O comando **Open Voice** continua disponível se o Voice estiver habilitado na sessão.
 
 **Test mic & speaker · local** pede para gravar três segundos da sua voz e reproduzi-los no próprio dispositivo. Sem chamadas ao provedor, transcrição, envio ou arquivo. Se não ouvir, confira a permissão do microfone, o volume de mídia e o Bluetooth antes de iniciar um turno pago.
 
@@ -45,3 +45,5 @@ Somente os adaptadores listados são compatíveis. O agente principal redige a r
 **0.3.4** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
 
 **0.4.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte o microfone ao lado de Send. Tools → Voice continua disponível. A escolha não inicia nem interrompe a gravação, não escolhe provedor e não concede acesso.
+
+**Acesso local.** Instale uma vez. Em **Settings** do chat, da sessão do bot ou do projeto, escolha **Voice access → Disable here**. A mudança vale só nesse local e abaixo dele, inclusive para novos chats. Para reativar, use **Disabled here → Enable** no mesmo local. O atalho do microfone desaparece e o turno de voz termina. Isso não desfaz envios nem cobranças. As chaves continuam disponíveis nas outras sessões. Reativar o acesso não inicia chamadas.

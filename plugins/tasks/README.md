@@ -17,3 +17,7 @@ Version 0.1.2 adds a separate trusted local read adapter for Pi Goals. It return
 **0.1.5** · Tasks is available in existing and new project chats. Proactive and Goals now read only the session’s board, like the agent. A board in Global or the project neither supplies a default plan nor blocks a local one.
 
 **0.1.5 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Show or hide the progress card. This leaves the local checklist, agent tools and approved work untouched.
+
+**0.1.6 · Disable here.** Install once. In the settings of a chat (including a bot’s session) or project, choose **Tasks access → Disable here**. This applies to everyone there and below, not to other chats. This hides the progress card and checklist, removes the agent tool and prompt reminder, and stops sharing the checklist with Goals and Proactive. It does not stop work or erase the board. Show **Tasks access** again to restore use with the same permissions. Do not delete content or uninstall the plugin to make a local exception.
+
+On Pi Roam 1.12.0, **Inherit things** does not control the admin-protected **Tasks access** setting. An admin must use **Disable here** to turn off the plugin. Content still follows its own inheritance and sharing rules.

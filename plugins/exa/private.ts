@@ -19,7 +19,7 @@ import {
   configFile,
   defineConfigFile,
 } from "@earendil-works/pi-roam/v1/server";
-import { exa } from "./plugin.ts";
+import { exa, available } from "./plugin.ts";
 import { Panel, panel } from "./contract.ts";
 const reporter = exa.id("private-default");
 const file = defineConfigFile({
@@ -94,5 +94,5 @@ export async function privateOwner(
     )
       return;
   }
-  return owner;
+  if (await available(session, ctx)) return owner;
 }

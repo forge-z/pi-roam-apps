@@ -1,5 +1,6 @@
+import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { prefPeriod, prefDepth } from "./plugin.ts";
+import { prefPeriod, prefDepth, Availability } from "./plugin.ts";
 import {
   defineFacet,
   until,
@@ -23,6 +24,7 @@ async function target(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
   return { thing, main };
 }
 export default defineFacet((host, facet) => {
+  thingServer(host, Availability, { implement: () => ({}) });
   facet.contribute(Preferences, [prefPeriod, prefDepth]);
   host.serve(
     Review,

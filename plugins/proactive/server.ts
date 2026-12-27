@@ -9,9 +9,13 @@ import {
   type SessionId,
   type PersonId,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, admitOwner } from "@earendil-works/pi-roam/v1/server";
+import {
+  ServerRuntime,
+  thingServer,
+  admitOwner,
+} from "@earendil-works/pi-roam/v1/server";
 import { privatePath } from "./private.ts";
-import { proactive } from "./plugin.ts";
+import { Availability, proactive } from "./plugin.ts";
 import { Review, type State } from "./contract.ts";
 import {
   claim,
@@ -83,6 +87,7 @@ async function objective(
   }
 }
 export default defineFacet((host) => {
+  thingServer(host, Availability, { implement: () => ({}) });
   let db: ReturnType<typeof store> | undefined;
   function current(
     session: SessionId,

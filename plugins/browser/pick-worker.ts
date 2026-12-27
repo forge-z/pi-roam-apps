@@ -14,11 +14,13 @@ export function pickMentions(self: FacetSelf, session: SessionId): void {
 			return { kind: may ? "readable" : "unavailable" };
 		},
 		expand: async ({ pick, what, url, selector, tag, text, box }, _at, budget, ctx) => {
+			const tools = await ctx.get(BrowserTools, { session });
+			if (!(await tools.may({}, ctx)).may) return { kind: "unavailable" };
 			const about = [
 				`A person picked this ${what === "page" ? "page" : "element"} in the Browser pane. ${UNTRUSTED}`,
 				JSON.stringify({ url, selector, tag, text, box }),
 			].join("\n");
-			const { jpeg } = budget.images > 0 ? await (await ctx.get(BrowserTools, { session })).picture({ pick }, ctx) : {};
+			const { jpeg } = budget.images > 0 ? await tools.picture({ pick }, ctx) : {};
 			return {
 				kind: "expanded",
 				attributes: [],

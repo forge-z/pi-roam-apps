@@ -1,7 +1,7 @@
 {
   "name": "forge.proactive",
   "title": "Pi Proactive",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Private follow-ups with Global, workspace and chat defaults for Tasks and Goals, plus optional count-only alerts.",
   "requires": ["pi.coding", "pi.transcript"]
 }

@@ -22,6 +22,21 @@ export function ask(c: BridgeConfig, data: object) {
   bus.publish(q);
   return q.result;
 }
+// Check new management requests only, not previously authorized deliveries.
+// Older bridges only know the harmless due probe. Never send an unknown operation.
+export async function agendaAvailable(c: BridgeConfig) {
+  const q: {
+    scope: string;
+    op: "due";
+    access?: (session: string) => Promise<boolean>;
+    result?: unknown;
+  } = { scope: bindingScope(c), op: "due" };
+  bus.publish(q);
+  return (
+    q.result !== undefined &&
+    (!q.access || (await q.access(c.session).catch(() => false)))
+  );
+}
 export async function agendaCommand(
   c: BridgeConfig,
   pi: Pi,
@@ -34,6 +49,7 @@ export async function agendaCommand(
   } catch {
     return "Session unavailable.";
   }
+  if (!(await agendaAvailable(c))) return "Scheduler unavailable.";
   return ask(c, { op: "command", request, text }) ?? "Scheduler unavailable.";
 }
 export async function deliver(
@@ -44,7 +60,7 @@ export async function deliver(
   signal: AbortSignal,
   verified = () => true,
 ) {
-  if (signal.aborted || !verified()) return;
+  if (c.disabled || signal.aborted || !verified()) return;
   if (!bus.hasSubscribers || !ask(c, { op: "due" })) return;
   await pi.main();
   const state = await read();
@@ -67,6 +83,7 @@ export async function reminders(
   signal: AbortSignal,
   verified = () => true,
 ) {
+  if (c.disabled) return;
   const bindings = channel("forge.telegram.scheduler.v1");
   const bind = (q: any) => {
     if (q.session !== c.session || !verified() || signal.aborted) return;
@@ -83,6 +100,7 @@ export async function reminders(
       } catch {
         return "Session unavailable.";
       }
+      if (!(await agendaAvailable(c))) return "Scheduler unavailable.";
       if (!live()) return "Pairing changed.";
       const receipt: { id?: number } = {};
       const status =
@@ -131,6 +149,8 @@ export async function reminders(
   const reports = channel("forge.telegram.reports.v1");
   const reader = (q: any) => {
     if (
+      signal.aborted ||
+      !verified() ||
       !c.memory ||
       q?.session !== c.session ||
       q.person !== c.person ||

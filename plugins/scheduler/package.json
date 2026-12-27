@@ -1,6 +1,6 @@
 {
   "name": "forge-scheduler",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "type": "module",
   "private": true,
   "description": "Telegram reminders, approved AI schedules and optional delivery checks. Bot Inbox adapter is offline only.",

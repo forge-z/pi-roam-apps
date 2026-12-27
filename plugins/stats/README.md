@@ -1,6 +1,6 @@
 # Pi Stats
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.1 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.2 · Pi Roam 1.12.0
 
 In an owner-only session, choose **Stats** on the sidebar or phone drawer (under **Tools** when grouped), or run **Open Stats**. **Read stats** defaults to the last 24 hours within the newest 250 entries. Selecting a period or an **Entry limit** starts a fresh read, as does **Refresh**. For a longer history, choose **2,500** or **10,000** entries. **Cancel** stops the scan and discards its results. Nothing polls or collects in the background.
 
@@ -18,3 +18,5 @@ In an owner-only session, choose **Stats** on the sidebar or phone drawer (under
 Owner only. Server checks read access and sharing on the session and agent before and after each scan. The server-only worker endpoint checks the main conversation before and after each page and returns aggregates, including provider, model and tool labels. Stats processes one page at a time. The native cursor and bounded timing samples never leave the worker. Stats does not copy messages, arguments, results or error text into the report, write history, enumerate sessions, call a model or contact external services. Reading can wake the session worker. A snapshot already visible to the owner is not live-revoked; close the pane before sharing. The Tools group may remember its open state locally. Sidebar and access patterns adapted from Pi Browser (MIT notices included).
 
 **0.2.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Choose the initial period and entry limit independently. Reading still requires a click and uses only the current main conversation.
+
+**0.2.2 · Local exclusion.** In a chat, bot session or project, choose **Settings → Stats access → Disable here**. This blocks use here and below, not elsewhere. Restore at the same place under **Disabled here → Enable**. Stored data is unchanged.

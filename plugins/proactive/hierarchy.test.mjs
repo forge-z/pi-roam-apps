@@ -1,3 +1,10 @@
+import { Availability } from "./plugin.ts";
+import {
+  ThingsList,
+  until,
+  Workspace,
+  withTicks,
+} from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -119,8 +126,34 @@ test(
     assert.equal(x.tasks, true);
     assert.equal(x.alerts, false);
     assert.deepEqual(seen, [a]);
+    const toggle = async (shown) =>
+      (await server.client(admin, ctx)).root(async (root) => {
+        const workspace = project;
+        const marker = await root.get(ThingsList, {
+          workspace,
+          kind: Availability.name,
+          from: "",
+        });
+        const { rows } = await until(
+          marker.list,
+          (v) => v.rows.length > 0,
+          root,
+        );
+        await withTicks(
+          await root.get(Workspace, { workspace }),
+          "hide",
+        ).hideThing({ thing: rows[0].thing, shown }, root);
+      }, ctx);
+    await toggle(false);
+    await assert.rejects(call(a));
+    await assert.rejects(call(b));
+    await assert.rejects(call(await chat(team)));
+    seen = [];
     channel("forge.scheduler.maintenance.v1").publish(null);
     await promise;
+    assert.deepEqual(seen, [c]);
+    assert.equal((await call(c)).tasks, true);
+    await toggle(true);
     assert.ok(!seen.includes(never));
     assert.equal((await call(never)).enabled, false);
     assert.match((await change(b, y, "goals", "on", 1)).message, /Refresh/);

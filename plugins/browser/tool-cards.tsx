@@ -12,7 +12,7 @@ import {
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { BROWSER_SWITCHES, BrowserToolsKind } from "./contract.ts";
-import { BrowserPane } from "./contract.web.ts";
+import { BrowserPane, useBrowser } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 export function browserToolCards(self: FacetSelf): void {
@@ -43,10 +43,10 @@ function Output({ call }: { readonly call: ToolCall | NestedCall }) {
 	return text === undefined || text === "" ? null : <CodeSnippet>{text}</CodeSnippet>;
 }
 
-function OpenPane() {
+function OpenPane({ call }: { call: CardCall }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
-	if (side === undefined) return null;
+	if (!useBrowser(call.session) || side === undefined) return null;
 	const open = () => side.open(BrowserPane);
 	return (
 		<FileCard.Root>

@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { telegram } from "./plugin.ts";
+import { available, telegram } from "./plugin.ts";
 import type { BridgeConfig, Pi } from "./bridge.ts";
 
 // Keep Telegram messages attributed to the plugin, never impersonate a browser user.
@@ -52,6 +52,8 @@ export function adapter(
       });
       const main = await until(agent.main, (v) => v !== undefined, root);
       if (!main) throw Error("Session not ready");
+      if (cfg.disabled || !(await available(session, root)))
+        throw Error("Telegram disabled here");
       return fn(root, main, agent, rights.ticks.includes("configure"));
     }, scope);
   }

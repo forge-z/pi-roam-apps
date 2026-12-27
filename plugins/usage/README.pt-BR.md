@@ -1,8 +1,8 @@
 # Pi Usage
 
-[English](README.md) · 0.1.4 · Pi Roam 1.12.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
+[English](README.md) · 0.1.5 · Pi Roam 1.12.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
 
-Abra o custo para ver barras monocromáticas, horário da leitura e renovações na hora do navegador. A integração depende da estrutura do painel do Pi 1.12 e pode sumir se ela mudar. Só o proprietário acessa a consulta web. Com o Pi Telegram 0.26.0, Status (`/status` ou menu) mostra as cotas disponíveis e renovações em horário de São Paulo. Ao ativar uma fonte, os indicadores também ficam disponíveis nos chats privados verificados do proprietário, salvo se ocultados no Telegram 0.26.0 ou superior. O Telegram mantém as mensagens enviadas. Sem novos botões ou ferramentas do agente.
+Abra o custo para ver barras monocromáticas, horário da leitura e renovações na hora do navegador. A integração depende da estrutura do painel do Pi 1.12 e pode sumir se ela mudar. Só o proprietário acessa a consulta web. Com o Pi Telegram 0.26.1, Status (`/status` ou menu) mostra as cotas disponíveis e renovações em horário de São Paulo. Ao ativar uma fonte, os indicadores também ficam disponíveis nos chats privados verificados do proprietário, salvo se ocultados no Telegram 0.26.1 ou superior. O Telegram mantém as mensagens enviadas. Sem novos botões ou ferramentas do agente.
 
 ## Configuração opcional
 
@@ -17,4 +17,6 @@ Execute `node --test *.test.mjs` com o pacote Pi correspondente e `tests/usage.t
 
 **0.1.3** · O cliente do Codex informa a versão atual do plugin.
 
-**0.1.4 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte as cotas no painel de custo da web. Isso não ativa nenhum cliente. O Status do Telegram é independente: no Telegram 0.26.0, `"usage":false` dispensa essa consulta na conta ou no bot.
+**0.1.4 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte as cotas no painel de custo da web. Isso não ativa nenhum cliente. O Status do Telegram é independente: no Telegram 0.26.1, `"usage":false` dispensa essa consulta na conta ou no bot.
+
+**0.1.5 · Disable here.** Em um projeto ou chat, use **Settings → Usage access → Disable here**. Para voltar, use **Disabled here → Enable** no mesmo local. Bloqueia novas consultas pela web e pelo Status do Telegram 0.26.1 ou superior. As fontes da conta não mudam.

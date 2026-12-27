@@ -2,7 +2,13 @@
 
 A native research panel and agent tools for Pi Roam 1.12.0. [Install and verify](SKILL.md). Use in **a trusted private session**. The web panel and agent use the same server client and vault entry. Opening the panel does not call Exa.
 
-English · [Português](README.pt-BR.md) · 0.3.6
+English · [Português](README.pt-BR.md) · 0.3.7
+
+## Turn Exa off in one chat or project
+
+Install once. Existing and new chats inherit **Exa access** from Global. On Pi 1.12, use **Disable here** explicitly: **Inherit things** does not hide this admin-protected marker. In the chat's or project's Settings, the owner can choose **Exa access → Disable here**. This also covers bots using that chat and chats below the project. Restore with **Disabled here → Exa access → Enable** at the same level. Do not delete the panel or disconnect the key.
+
+This hides the shortcut and blocks the workbench, tools and new requests here. Pi may still list the saved panel. A private default needs access in both the requesting chat and the source: disabling the source also stops other chats from using that key. Reopen other chats to refresh shortcuts. Existing jobs, charges, signed webhook intake and stored history continue; Telegram monitor alerts are suppressed while the source is disabled. Stop remote work separately.
 
 ## Connect
 

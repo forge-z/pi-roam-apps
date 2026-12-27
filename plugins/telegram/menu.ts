@@ -2,7 +2,7 @@ import { windowLabel } from "./approvals.ts";
 import { usageStatus } from "./usage.ts";
 import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
-import { ask } from "./agenda.ts";
+import { agendaAvailable, ask } from "./agenda.ts";
 import { quiet } from "./options.ts";
 export type Button = { text: string; callback_data: string };
 type Reminder = {
@@ -98,12 +98,12 @@ export async function panel(
   const muted = state.muted === true;
   const [page, value, param, origin, start] = route.split(":");
   const id = Number(value);
-  const available = () => ask(c, { op: "due" }) !== undefined;
+  const available = () => agendaAvailable(c);
   if (/^(model|thinking|select)(\||$)/.test(route)) {
     text = await modelPage(pi, route, row);
   } else if (page === "tools") {
     text += " · Tools";
-    if (available()) row(["Crons", "crons"]);
+    if (await available()) row(["Crons", "crons"]);
     row(["Notifications", "notifications"]);
     row([back, "menu"]);
   } else if (page === "notifications" || page === "quiet" || page === "sound") {
@@ -115,13 +115,14 @@ export async function panel(
       () => true,
       () => false,
     );
-    text += ` · Status\n\n${connected ? "Connected" : "Session unavailable"}\nLast delivery: ${state.delivery ?? "—"}\nSound: ${muted || quiet(c, now) ? "Off" : "On"}\nMedia: ${c.media ? "On" : "Off"}\nZIP: ${c.zip ? "On" : "Off"}\nSubagent follow-ups: ${c.followups ? "On" : "Off"}\nPublic updates: ${c.commentary && c.progress !== false ? "On" : "Off"}${c.commentary && state.updates ? " · last batch confirmed: " + state.updates.confirmed + "/" + state.updates.reserved : ""}\nExtended rounds: ${c.followupRounds ? "On" : "Off"}\nReturn watch: ${state.watching ? "Pending" : "None"}\nLast return issue: ${state.issue?.kind ?? "—"}\nScheduler: ${available() ? "On" : "Off"}`;
-    if (connected && c.usage !== false) text += await usageStatus(pi);
+    text += ` · Status\n\n${connected ? "Connected" : "Session unavailable"}\nLast delivery: ${state.delivery ?? "—"}\nSound: ${muted || quiet(c, now) ? "Off" : "On"}\nMedia: ${c.media ? "On" : "Off"}\nZIP: ${c.zip ? "On" : "Off"}\nSubagent follow-ups: ${c.followups ? "On" : "Off"}\nPublic updates: ${c.commentary && c.progress !== false ? "On" : "Off"}${c.commentary && state.updates ? " · last batch confirmed: " + state.updates.confirmed + "/" + state.updates.reserved : ""}\nExtended rounds: ${c.followupRounds ? "On" : "Off"}\nReturn watch: ${state.watching ? "Pending" : "None"}\nLast return issue: ${state.issue?.kind ?? "—"}\nScheduler: ${(await available()) ? "On" : "Off"}`;
+    if (connected && c.usage !== false)
+      text += await usageStatus(pi, c.session);
     row(["Refresh", "status"]);
     row([back, "menu"]);
   } else if (page === "help") {
     text += " · Help\n\nSend a message to chat. Manage notifications in Tools.";
-    if (available())
+    if (await available())
       text +=
         "\n\nAsk in your own language: “Remind me in 15 minutes to take a break.” Review reminders and proposed AI tasks in Tools → Crons.";
     row([back, "menu"]);
@@ -155,9 +156,8 @@ export async function panel(
     ].includes(page)
   ) {
     const allowed = await pi.main().catch(() => undefined);
-    const items: Reminder[] | undefined = allowed
-      ? ask(c, { op: "rows" })
-      : undefined;
+    const items: Reminder[] | undefined =
+      allowed && (await available()) ? ask(c, { op: "rows" }) : undefined;
     const item = items?.find((x) => x.id === id);
     const manage = (action: string) =>
       ask(c, { op: "manage", input: { action, id } });
@@ -331,6 +331,7 @@ export async function panel(
           state &&
           state.main === allowed &&
           state.main === previous?.main &&
+          (await available()) &&
           watch === (item.mode === "delivery-v1") &&
           (!watch ||
             (pi.launch &&

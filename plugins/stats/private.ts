@@ -1,5 +1,7 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
+import { Availability } from "./plugin.ts";
 import {
+  ThingsList,
   type Ctx,
   forbidden,
   NO_THING,
@@ -24,6 +26,16 @@ export async function requirePrivate(
   if (principal?.kind !== "person") throw denied();
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
   if (principal.person !== owner) throw denied();
+  const accessList = await ctx.get(ThingsList, {
+    workspace: session,
+    kind: Availability.name,
+    from: "",
+  });
+  const w = await accessList.list.watch(ctx);
+  const rows = w.value.rows;
+  await w.stop();
+  if (!rows.some((r) => r.available && r.letIn && !r.hidden && !r.blocked))
+    throw denied();
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(principal),

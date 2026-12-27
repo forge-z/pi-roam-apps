@@ -17,3 +17,7 @@ A versão 0.1.2 permite ao Pi Goals ler a lista local da sessão, sem a nota, co
 **0.1.5** · O Tasks funciona em chats novos e existentes de um projeto. Assim como o agente, o Proactive e o Goals agora consultam apenas o painel da sessão. Um painel no Global ou no projeto não define um plano padrão nem impede o uso do plano local.
 
 **0.1.5 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Mostre ou oculte o cartão de progresso. A lista local, as ferramentas do agente e o trabalho aprovado não mudam.
+
+**0.1.6 · Desativar neste local.** Instale uma vez. Nas configurações do chat (inclusive a sessão de um bot) ou projeto, escolha **Tasks access → Disable here**. A mudança vale para todos nesse local e nos chats abaixo, sem afetar os demais. O cartão e a lista ficam ocultos. A ferramenta e o lembrete saem do contexto do agente, e Goals e Proactive deixam de receber a lista. Isso não interrompe o trabalho nem apaga o painel. Volte a exibir **Tasks access** para restaurar o uso com as mesmas permissões. Não exclua conteúdo nem desinstale o plugin para abrir uma exceção local.
+
+No Pi Roam 1.12.0, **Inherit things** não controla a configuração protegida **Tasks access**. Para desativar o plugin, peça a um administrador que use **Disable here**. As permissões e a herança de conteúdo continuam valendo.

@@ -5,7 +5,7 @@ import { notice, minute } from "./progress.ts";
 import { isReply, replyContext } from "./reply.ts";
 import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
-import { ask, agendaCommand } from "./agenda.ts";
+import { ask, agendaAvailable, agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
 import { quiet, type Options } from "./options.ts";
 import { isZip, select, type Media } from "./media.ts";
@@ -229,7 +229,15 @@ export async function step(
     if (action === "quiet" || action === "sound") muted = action === "quiet";
     await done(current.delivery);
     if (token.startsWith("a:")) {
-      await decide(api, pi, (data) => ask(cfg, data), id, token, now);
+      await decide(
+        api,
+        pi,
+        (data) => ask(cfg, data),
+        id,
+        token,
+        now,
+        () => agendaAvailable(cfg),
+      );
       return;
     }
     await panel(cfg, pi, api, { ...current, muted }, token, now(), id);

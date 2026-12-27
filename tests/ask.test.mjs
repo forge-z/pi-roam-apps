@@ -2,8 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Availability as BridgeAccess } from "../plugins/telegram/plugin.ts";
 import {
+  ThingsList,
+  until,
+  BACKGROUND_CONTEXT as ctx,
+} from "@earendil-works/pi-roam/v1";
+import {
+  within,
   testServer,
   testModelProvider,
   ids,
@@ -77,6 +83,19 @@ test(
       user: "42",
       token: "123456:synthetic",
     };
+    // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
+    await server.host.root(async (root) => {
+      const list = await root.get(ThingsList, {
+        workspace: c.session,
+        kind: BridgeAccess.name,
+        from: "",
+      });
+      await until(
+        list.list,
+        (v) => v.rows.some((r) => r.available && r.letIn),
+        within("Telegram seed", root),
+      );
+    }, ctx);
     const pi = adapter(server.host, c, ctx);
     const sent = [],
       requests = [];

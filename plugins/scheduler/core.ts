@@ -51,7 +51,10 @@ function stamp(ms: number, zone: string) {
     zone
   );
 }
-export function openAgenda(file: string) {
+export function openAgenda(
+  file: string,
+  access?: (session: string) => Promise<boolean>,
+) {
   const db = new DatabaseSync(file);
   db.exec(`CREATE TABLE IF NOT EXISTS reminders(id INTEGER PRIMARY KEY AUTOINCREMENT,scope TEXT,body TEXT,due INTEGER,mode TEXT,clock TEXT,zone TEXT,paused INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS upcoming ON reminders(scope,paused,due);
@@ -595,6 +598,7 @@ export function openAgenda(file: string) {
   const bus = channel("forge.scheduler.telegram.v1");
   const receive = (q: any) => {
     try {
+      if (q.op === "due" && access) q.access = access;
       q.result = handle(q);
     } catch {
       console.warn("Scheduler: operation failed");

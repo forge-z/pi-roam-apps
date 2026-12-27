@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.26.0
+# Pi Telegram 0.26.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.8.3 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.8.4 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -23,9 +23,19 @@ Digite o token **somente no prompt oculto**, nunca no chat ou no comando. Para u
 ## Cuidados e limites
 
 - Quem controla a conta Telegram vinculada pode interagir com as ferramentas da sessão. A mensagem é identificada como entrada do plugin. O Pi verifica se a pessoa configurada pode ler e enviar. Não há login adicional pelo Telegram. Bots não usam criptografia de ponta a ponta.
-- O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin ou remova o vínculo no arquivo para desconectar. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
+- O token fica em texto simples em `server/forge-telegram/bots.json` dentro dos dados do Pi, com modo 0600. Proteja o volume e os backups: processos e agentes com acesso aos arquivos do mesmo usuário podem ler o token. Não use em ambiente compartilhado sem isolamento. Desative o plugin apenas para desconectar todos os bots. A configuração é relida a cada cinco segundos. Revogue tokens expostos pelo BotFather.
 - Até 32 pares distintos. Não aceita grupos, encaminhamentos ou aprovação de permissões do agente. O dono pode ativar propostas de Crons com IA pelos botões próprios. Processa uma mensagem por vez por bot e espera até 60 minutos. Ao reiniciar, usa o estado salvo e depende da retenção de mensagens no Telegram. Prioriza não duplicar notificações: uma falha no envio pode perder a notificação. Confira o histórico do Pi. Erro 409: verifique webhook ou outra instância. Erro 401: verifique o token.
 - Testes: `node --test *.test.mjs` com o pacote Pi Roam correspondente. A API do Telegram e o modelo são simulados nos testes. A validação com um bot real é feita no passo 4.
+
+## Pausar apenas um bot · 0.26.1
+
+Em **Settings → Telegram access → Disable here** na sessão do bot ou no projeto, pause os vínculos locais. Para reativar, use **Disabled here → Enable** no mesmo lugar. Espere o bot ficar livre antes de pausar. A mudança vale na próxima verificação, em geral em até cinco segundos. **Não envie comandos durante a pausa**: mensagens retidas podem ser executadas na volta.
+
+**Opcional: bloqueio no servidor.** Se o vínculo estiver desativado no arquivo, **Enable** não anula essa escolha. Se você é o dono, espere o bot ficar livre. Em um terminal privado, adicione `"disabled": true` **só ao vínculo desejado** em `bots.json` (na lista antiga ou em um item de `bots`, nunca em `defaults`). Preserve os IDs, o tópico, o token ou a referência ao segredo e as demais opções. Salve de forma atômica, com o usuário do serviço e modo 0600. Para retomar, remova o campo ou use `false`. A mudança vale na próxima leitura, em geral em até cinco segundos. Não precisa reiniciar nem refazer o vínculo.
+
+- Durante a pausa, o bot não consulta o Telegram, não oferece integrações nem reserva tarefas do Scheduler. Os demais bots sem alterações continuam conectados. O vínculo pausado ainda reserva o bot e a sessão. Configuração inválida, segredo ausente ou vínculo duplicado interrompe **todos** os bots até a correção. Não volte a versões antigas com vínculos pausados: elas podem ignorar a opção na lista ou recusar o formato de objeto.
+- **Pausar não cancela o trabalho.** Execuções e envios iniciados podem terminar. Menus, retornos de subagentes e acompanhamento podem expirar. A pausa não apaga agendamentos, autorizações nem registros. Para suspender um agendamento, confira antes **Tools → Crons**. Na volta, lembretes atrasados podem chegar, tarefas de IA aprovadas podem rodar e horários perdidos podem expirar.
+- O mesmo vínculo retoma do ponto salvo. **Não envie mensagens nem comandos durante a pausa**: o Telegram pode reter entradas ainda não processadas e o Pi pode agir sobre elas na volta. Turnos pendentes podem continuar ou expirar. Respostas com envio já reservado não são reenviadas. Confira o histórico do Pi e dos Crons antes de repetir um pedido. Nunca zere nem restaure um registro antigo de progresso. O Pi Backups preserva a opção, mas recusa registros com turnos pendentes.
 
 ## Padrões opcionais para bots privados atuais e futuros · 0.26.0
 
@@ -190,3 +200,5 @@ Só entram etapas concluídas do assistente antes de ferramentas, com um único 
 A primeira verificação ocorre a partir de três segundos e as seguintes a cada 12 segundos enquanto o turno está ativo. Até quatro reservas por turno, com no máximo 700 unidades UTF-16 por aviso. Turnos curtos e avisos entre a última verificação e a resposta final podem ficar sem mensagem separada. Silêncio, modo mudo e `"progress":false` suspendem os avisos. O registro guarda a reserva antes da única tentativa de envio e os contadores, sem texto. Sem reenvios, recuperação retroativa ou chamadas extras de IA.
 
 **0.25.2** · Para o Pi Proactive 0.6.0, um vínculo verificado fornece um identificador estável do dono e da conta para **Universal settings**. Ele não autoriza alertas. Bot, pessoa, usuário, tópico e sessão ainda precisam corresponder ao destino autorizado separadamente. A atualização não ativa fontes nem alertas.
+
+Com Usage 0.1.5 e Scheduler 0.8.4, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.

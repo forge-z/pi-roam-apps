@@ -1,6 +1,12 @@
 # Pi Fallback
 
-[Português](README.pt-BR.md) · v0.2.1 · Pi Roam 1.12.0 · [Installation](SKILL.md)
+[Português](README.pt-BR.md) · v0.2.2 · Pi Roam 1.12.0 · [Installation](SKILL.md)
+
+## Turn Fallback off in one chat or project
+
+Install once. Existing and new chats inherit **Fallback access** from Global. On Pi 1.12, use **Disable here** explicitly: **Inherit things** does not hide this admin-protected marker. Access alone never enables routing. First wait for idle, use **Pause fallback** and select a regular model in each affected chat using Auto. In the chat's or project's Settings, the owner can then choose **Fallback access → Disable here**. This includes bots in the same chat and chats below that project. Restore at that level with **Disabled here → Fallback access → Enable**.
+
+The panel, setup, manual recovery and new Auto calls to **either** model are blocked here. The virtual model may still be listed; leaving Auto selected causes requests to fail rather than silently switching models. Disabling does not cancel requests already sent, change selections or erase the saved pair, archived slots or consent. Restoring access can make a previously enabled route usable again.
 
 ## Automatic fallback · Preview (off by default)
 

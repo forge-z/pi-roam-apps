@@ -14,9 +14,11 @@ import {
   inputAuthor,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
+  WorkerRuntime,
   AgentDoc,
   InboxDoc,
   LiveDoc,
+  CompactionTask,
   GenerationTask,
   ToolTask,
   hook,
@@ -29,7 +31,7 @@ import {
   SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Gate, type Signal } from "./contract.ts";
-import { fallback } from "./plugin.ts";
+import { fallback, available } from "./plugin.ts";
 import { exhausted, interactive } from "./core.ts";
 const target = (provider: string, model: string) =>
   createHash("sha256")
@@ -50,54 +52,77 @@ async function recovering(api: HookApi, ctx: Parameters<HookApi["agent"]>[0]) {
   const live = await api.snapshot(LiveDoc, api.conversationId, ctx);
   return live?.run?.inputs.some((id) => id === mark.id) ? mark : undefined;
 }
-const guard = defineExtension({
-  name: fallback.id("guard"),
-  hooks: [
-    hook(GenerationTask, {
-      async beforeRequest({ messages }, api, ctx) {
-        const mark = await recovering(api, ctx);
-        if (!mark) return;
-        const { model } = await api.agent(ctx);
-        if (!model || mark.target !== target(model.provider, model.modelId))
-          return { messages: [] };
-        const names = new Set(
-          messages.flatMap((m) =>
-            m.role === "system" ? (m.toolsAdded?.map((t) => t.name) ?? []) : [],
-          ),
-        );
-        return {
-          messages: [
-            ...messages,
-            {
-              role: "system" as const,
-              timestamp: api.now(),
-              content:
-                "Answer only from the existing conversation and committed results. Do not repeat actions or call tools. Report missing work and uncertainties to the owner.",
-              toolsRemoved: [...names].map((name) => ({ name })),
-            },
-          ],
-        };
-      },
-    }),
-    hook(ToolTask, {
-      async beforeTool(_, api, ctx) {
-        if (await recovering(api, ctx))
-          return { block: "Answer-only recovery" };
-      },
-      async afterTool(_, result, api, ctx) {
-        if (await recovering(api, ctx))
-          return { ...result, control: { terminate: true } };
-      },
-    }),
-  ],
-});
+const guard: Parameters<typeof routerWorker>[2] = (runtime, open) => {
+  const enabled = (ctx: Parameters<HookApi["agent"]>[0]) =>
+    runtime.host
+      .root((root) => available(runtime.session, root), ctx)
+      .catch(() => false);
+  return defineExtension({
+    name: fallback.id("guard"),
+    hooks: [
+      hook(GenerationTask, {
+        async beforeRequest({ messages }, api, ctx) {
+          const mark = await recovering(api, ctx);
+          if (!mark) return;
+          const { model } = await api.agent(ctx);
+          // Returning empty messages (or throwing from a hook) still sends a
+          // provider request in 1.12. Abort only this recovery generation.
+          if (
+            !model ||
+            mark.target !== target(model.provider, model.modelId) ||
+            !(await enabled(ctx))
+          ) {
+            await open()?.durable.abortTask(api.taskId, ctx);
+            return { messages: [] };
+          }
+          const names = new Set(
+            messages.flatMap((m) =>
+              m.role === "system"
+                ? (m.toolsAdded?.map((t) => t.name) ?? [])
+                : [],
+            ),
+          );
+          return {
+            messages: [
+              ...messages,
+              {
+                role: "system" as const,
+                timestamp: api.now(),
+                content:
+                  "Answer only from the existing conversation and committed results. Do not repeat actions or call tools. Report missing work and uncertainties to the owner.",
+                toolsRemoved: [...names].map((name) => ({ name })),
+              },
+            ],
+          };
+        },
+      }),
+      hook(CompactionTask, {
+        async beforeCompact(_, api, ctx) {
+          if ((await recovering(api, ctx)) && !(await enabled(ctx)))
+            return { kind: "decline" as const };
+        },
+      }),
+      hook(ToolTask, {
+        async beforeTool(_, api, ctx) {
+          if (await recovering(api, ctx))
+            return { block: "Answer-only recovery" };
+        },
+        async afterTool(_, result, api, ctx) {
+          if (await recovering(api, ctx))
+            return { ...result, control: { terminate: true } };
+        },
+      }),
+    ],
+  });
+};
 const none: Signal = { status: "unavailable", source: "", revision: "" };
 export default defineFacet((host, part) => {
   routerWorker(host, part, guard);
   host.serve(
     Gate,
     (_, __, ___, self) => {
-      const harness = self.registry(SessionHarness),
+      const runtime = self.registry(WorkerRuntime),
+        harness = self.registry(SessionHarness),
         settings = self.registry(SessionSettings);
       return {
         check: async (
@@ -111,7 +136,12 @@ export default defineFacet((host, part) => {
             conversationId(main),
             ctx,
           );
-          if (!conv) return none;
+          const { host, session } = runtime.value;
+          if (
+            !conv ||
+            !(await host.root((root) => available(session, root), ctx))
+          )
+            return none;
           return conv.commit(async (tx) => {
             const live = await tx.doc(LiveDoc, conv.id),
               f = live.runFailure;

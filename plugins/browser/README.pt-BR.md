@@ -8,6 +8,10 @@ Use **Take control** antes de digitar dados sensíveis. As ferramentas do Browse
 
 Ao clicar em **Give control back**, o Pi Browser avisa o agente no chat principal da sessão privada. Isso pode iniciar uma resposta ou colocá-la na fila sem outra mensagem sua. O aviso não inclui dados da página ou da conta, não confirma login e não autoriza nova tentativa. Não há alerta separado pelo Telegram.
 
+## Ferramentas do agente · 0.5.6
+
+Instale uma vez em **Global**. Chats e projetos atuais e novos herdam Browser tools, salvo quando **Inherit things** está desligado. Para desativar em um chat (inclusive na sessão de um bot) ou em um projeto e nos chats que herdam dele, abra **Settings → Agent tools → Browser tools** nesse local e escolha **Disable here** na opção herdada. Use **Enable** no mesmo local para reativar. Nada muda nos demais locais. O painel se desconecta e o Browser não aceita novas ações, inclusive de login. Isso não devolve o controle, não encerra a sessão no site nem revoga autorizações de login. As abas temporárias ainda expiram por inatividade. Para limitar só os agentes, use **Override here** e ajuste as opções individuais. O painel continua disponível.
+
 ## Instalação do Chromium
 
 O Browser reutiliza o Chromium configurado ou detectado. Se não encontrar nenhum em Linux x64 sem root, o proprietário pode clicar em **Install Chromium** no painel vazio. Ao confirmar, o plugin baixa a versão definida pelo Playwright (Chrome for Testing e FFmpeg, algumas centenas de MB) em um cache separado do usuário no servidor. Depois testa uma aba em branco com o sandbox ativo. Reabrir o painel mostra o andamento. **Check again** repete o teste sem baixar novamente.
@@ -47,3 +51,5 @@ Com a conexão opcional ao Logins e controle manual em página HTTPS corresponde
 **0.5.5** · Na barra lateral da sessão ou no menu do celular, abra **Tools** abaixo de Search quando houver dois ou mais atalhos compatíveis instalados. Um atalho sozinho continua visível diretamente. O grupo começa fechado e salva apenas a preferência de abrir ou fechar neste navegador, se o armazenamento estiver disponível.
 
 **0.5.5** · As capturas de texto incluem linhas que cabem exatamente no limite.
+
+Com Logins 0.5.4 ou superior, **Settings → Logins access → Disable here** bloqueia o preenchimento e o login automático sem desligar o Browser. Para revogar permissões existentes, faça isso antes do bloqueio.

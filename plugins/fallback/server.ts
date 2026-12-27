@@ -1,12 +1,18 @@
+import { Availability } from "./plugin.ts";
 import { routerServer } from "./router-server.ts";
 import { createHash } from "node:crypto";
 import { defineFacet, until } from "@earendil-works/pi-roam/v1";
-import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+  admitOwner,
+  ServerRuntime,
+  thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { Review, Gate, type State } from "./contract.ts";
 import { requirePrivate } from "./private.ts";
 export default defineFacet((host, part) => {
+  thingServer(host, Availability, { implement: () => ({}) });
   routerServer(host, part);
   host.serve(
     Review,

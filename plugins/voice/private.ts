@@ -1,5 +1,9 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
+import { Availability, available } from "./plugin.ts";
 import {
+  ThingsList,
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
   type Ctx,
   forbidden,
   NO_THING,
@@ -10,6 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import {
   callerKey,
+  type ServerRuntime,
   SessionAccess,
   Things,
 } from "@earendil-works/pi-roam/v1/server";
@@ -18,7 +23,8 @@ import {
 export async function requirePrivate(
   session: SessionId,
   ctx: Ctx<PiRoamPrincipal>,
-  live?: { revoke: () => void; cleanup: (stop: () => void) => void },
+  revoke?: () => void,
+  cleanupOnly = false,
 ) {
   const denied = () => forbidden("Voice requires an owner-only session.");
   const principal = ctx.principal;
@@ -30,6 +36,22 @@ export async function requirePrivate(
     throw denied();
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
   if (principal.kind === "person" && principal.person !== owner) throw denied();
+  if (!cleanupOnly) {
+    const marker = await ctx.get(ThingsList, {
+      workspace: session,
+      kind: Availability.name,
+      from: "",
+    });
+    const watch = await marker.list.watch(ctx);
+    if (revoke) {
+      watch.start(async (change) => {
+        if (change.kind !== "value" || !change.value.rows.some(available))
+          revoke();
+      });
+      void watch.closed.then(revoke);
+    } else await watch.stop();
+    if (!watch.value.rows.some(available)) throw denied();
+  }
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(principal),
@@ -47,17 +69,12 @@ export async function requirePrivate(
       (value) => value !== undefined,
       ctx,
     );
-    if (live) {
+    if (revoke) {
       const watch = await share.list.watch(ctx);
-      live.cleanup(() => {
-        void watch.stop();
-      });
       if (JSON.stringify(current) !== JSON.stringify(watch.value))
         throw denied();
-      watch.start(async () => live.revoke());
-      void watch.closed.then((end) => {
-        if (end.kind !== "stopped") live.revoke();
-      });
+      watch.start(async () => revoke());
+      void watch.closed.then(revoke);
     }
     const { rows } = current;
     if (
@@ -77,4 +94,37 @@ export async function requirePrivate(
   }
   ctx.abortSignal?.throwIfAborted();
   return answer;
+}
+
+// Hold the owner's native references between calls. Even a brief loss of
+// availability or privacy ends this approval. Aborting releases every watch.
+export function guard(
+  runtime: ServerRuntime,
+  session: SessionId,
+  principal: PiRoamPrincipal,
+  signal: AbortSignal,
+  revoke: () => void,
+) {
+  const ready = Promise.withResolvers<void>();
+  const lost = () => {
+    if (!signal.aborted) revoke();
+  };
+  void runtime.host
+    .root(
+      async (ctx) => {
+        await requirePrivate(session, ctx, lost);
+        signal.throwIfAborted();
+        ready.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      },
+      withAbortSignal(signal, BACKGROUND_CONTEXT),
+      { principal },
+    )
+    .catch((error) => {
+      ready.reject(error);
+      lost();
+    });
+  return ready.promise;
 }

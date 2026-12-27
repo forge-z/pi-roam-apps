@@ -12,6 +12,7 @@ import { startTyping } from "./feedback.ts";
 import { constants } from "node:fs";
 import { open, rename, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BridgeConfig, type Pi, type Checkpoint, step } from "./bridge.ts";
 import { transport, ApiError } from "./transport.ts";
@@ -122,6 +123,7 @@ export function offerPairing(cfg: BridgeConfig, verified: () => boolean) {
   const answer = (message: unknown) => {
     const q = message as { session: string; person: string; matches: string[] };
     if (
+      !cfg.disabled &&
       cfg.memory &&
       verified() &&
       q?.session === cfg.session &&
@@ -231,8 +233,6 @@ async function listen(
     await timer;
   }
 }
-// A fixed, private, server-side config. Absence disables the bridge. Reloading
-// first stops and joins old long polls so a bot never has two local consumers.
 // Optional account-scoped default for bridge metadata only. Pi Memory still
 // requires a separate verified pin and local opt-in in every session.
 export async function applyMemoryDefault(
@@ -258,50 +258,73 @@ export async function run(
   signal: AbortSignal,
   make: (c: BridgeConfig, s: AbortSignal) => Pi,
   http: typeof fetch = fetch,
+  allowed?: (session: string) => Promise<boolean>,
 ) {
-  const readBindings = async () =>
-    JSON.stringify(
-      await applyMemoryDefault(
-        dir,
-        await resolveBindings(await config(join(dir, "bots.json")), (name) =>
-          readFile(join("/run/secrets", name), "utf8"),
-        ),
+  const readBindings = async () => {
+    const entries = await resolveBindings(
+      await config(join(dir, "bots.json")),
+      (name) => readFile(join("/run/secrets", name), "utf8"),
+    );
+    // Even a paused binding reserves its bot and session. Validate the entire
+    // file before deciding which listeners may open a journal or contact Pi.
+    const bindings = validate(await applyMemoryDefault(dir, entries));
+    // Missing sessions and unavailable access affect only their own listener.
+    const admitted = await Promise.all(
+      bindings.map(
+        async (c) =>
+          !c.disabled &&
+          (!allowed || (await allowed(c.session).catch(() => false))),
       ),
     );
-  let active: string | undefined;
-  let controller = new AbortController();
-  let tasks: Promise<void>[] = [];
-  const stop = async () => {
-    controller.abort();
+    return new Map(
+      bindings.filter((_, i) => admitted[i]).map((c) => [c.session, c]),
+    );
+  };
+  const active = new Map<
+    string,
+    {
+      cfg: BridgeConfig;
+      controller: AbortController;
+      task: Promise<void>;
+    }
+  >();
+  // Join all changed listeners before starting replacements, even on a swap.
+  // Unrelated bots keep their long polls, menus and in-memory watches.
+  const stop = async (keep?: Map<string, BridgeConfig>) => {
+    const tasks = [];
+    for (const [session, listener] of active) {
+      if (isDeepStrictEqual(keep?.get(session), listener.cfg)) continue;
+      listener.controller.abort();
+      active.delete(session);
+      tasks.push(listener.task);
+    }
     await Promise.allSettled(tasks);
-    tasks = [];
-    active = undefined;
   };
   try {
     while (!signal.aborted) {
       try {
-        const raw = await readBindings();
-        if (raw !== active) {
-          await stop();
-          const bindings = validate(JSON.parse(raw));
-          controller = new AbortController();
+        const bindings = await readBindings();
+        await stop(bindings);
+        if (signal.aborted) return;
+        for (const [session, cfg] of bindings) {
+          if (active.has(session)) continue;
+          const controller = new AbortController();
           const combined = AbortSignal.any([controller.signal, signal]);
-          active = raw;
-          tasks = bindings.map((c) =>
-            listen(
-              dir,
-              c,
-              combined,
-              make(c, combined),
-              http,
-              async () => active === raw && (await readBindings()) === raw,
-            ).catch(() => {
-              if (!combined.aborted) {
-                active = undefined;
-                console.warn("Pi Telegram: listener stopped");
-              }
-            }),
-          );
+          const task = listen(
+            dir,
+            cfg,
+            combined,
+            make(cfg, combined),
+            http,
+            async () =>
+              isDeepStrictEqual((await readBindings()).get(session), cfg),
+          ).catch(() => {
+            if (!combined.aborted) {
+              active.delete(session);
+              console.warn("Pi Telegram: listener stopped");
+            }
+          });
+          active.set(session, { cfg, controller, task });
         }
       } catch (e) {
         await stop();

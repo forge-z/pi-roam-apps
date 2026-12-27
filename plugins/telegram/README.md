@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.26.0 — Optional Pi Scheduler 0.8.3: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.26.1 — Optional Pi Scheduler 0.8.4: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -21,9 +21,19 @@ Use the current Pi instance data folder (the folder containing `server/` and `wo
 ## Security and operation
 
 - This is an administrator-configured gateway to an agent with real tools. Pair **only your own** verified IDs. Incoming messages have plugin identity, not the person's identity. The plugin checks the configured Pi person's read/send grants; it does not authenticate a separate Pi login on Telegram. Anyone controlling the paired Telegram account can act through the session. Never use with untrusted co-tenants or share secrets in messages. Bot chats are not end-to-end encrypted.
-- `DATA_DIR/server/forge-telegram/bots.json` is **plaintext**. By default it holds an array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. To disconnect, disable the plugin or remove the binding locally, keeping file permissions. Revoke compromised tokens via BotFather. Changes to configuration restart all listeners.
+- `DATA_DIR/server/forge-telegram/bots.json` is **plaintext**. By default it holds an array of `{session, person, user, token, topic?}`. IDs except `topic` are strings. The helper creates a private directory and a 0600 file. Keep the data volume persistent and protect backups. Processes and agents with filesystem access as the Pi user may access this file; use an isolated service account and restrict agent filesystem access. Do not commit or paste it. Config is re-read every five seconds. Revoke compromised tokens via BotFather. Disable the plugin only to disconnect all bots.
 - Only original private input from the configured chat, sender and topic is accepted. No groups, forwarded messages or approval of agent permissions. The owner can activate scheduled AI proposals via dedicated buttons. No web transcript is exported. Only a matching final answer is sent, not tool output streams. Review requests for approvals in Pi Roam.
 - One in-flight update per bot. A checkpoint records the offset and pending metadata, not message text. Pi receives a stable request ID; the final answer must match the per-update plugin author tag. On restart, pending work depends on Telegram retaining the unacknowledged update. Old messages before first activation are ignored. A pending interactive response expires after 60 minutes. Outbound delivery favors no duplicates: the offset is saved before sending, so ambiguous failures may lose a reply. Read the Pi transcript if delivery fails. A 409 means check for another poller or webhook; 401 means check the bot token. Do not share raw HTTP logs.
+
+## Pause one bot · 0.26.1
+
+In the bot session or project, choose **Settings → Telegram access → Disable here**. To restore, use **Disabled here → Enable** at the same place. Wait for idle first. The listener stops on its next check, normally within five seconds. **Do not send commands while paused**: queued messages can run on resume.
+
+**Optional server-side stop.** If the binding is disabled in the file, **Enable** cannot override that choice. Wait for the bot to be idle. As the owner, use a private terminal to add `"disabled": true` to **that binding only** in `bots.json` (the array or one entry in `bots`, never `defaults`). Preserve the IDs, topic, token or secret reference and other settings. Save atomically as the service user with mode 0600. Remove the field or use `false` to resume. Changes take effect on reload, normally within five seconds. No restart or new pairing.
+
+- While paused, the bot doesn't poll Telegram, offer integrations or claim Scheduler work. Unchanged bots stay connected. A paused row still reserves the bot and session. Invalid settings, duplicate bindings or missing secrets stop **all** listeners until corrected. Don't downgrade with paused bindings: older versions may ignore the flag in arrays or reject the object format.
+- **Pause is not cancellation.** Work or sends already started may finish. Menus, follow-ups and tracking can lapse. Pausing doesn't delete schedules, approvals or journal entries. To suspend an approved schedule, review **Tools → Crons** first. On return, overdue reminders may arrive, approved AI tasks may run and missed slots may expire.
+- The same binding resumes at its saved offset. **Don't send messages or commands while paused**: Telegram can retain unprocessed updates and Pi may act on them after resume. Pending turns may resume or expire; reserved outbound replies aren't replayed. Check Pi and Cron history before retrying. Never reset or roll back the journal. Pi Backups preserves the flag but rejects journals with pending turns.
 
 ## Optional defaults for current and future private bots · 0.26.0
 
@@ -194,3 +204,5 @@ Only completed assistant steps before tools with a single text block carrying pi
 The first sample is due after three seconds, then every 12 seconds while the turn remains active. At most four slots per turn and 700 UTF-16 units each. Short turns or updates between the last sample and the final reply may produce no separate notice. Quiet hours, mute and `"progress":false` suppress these messages. The checkpoint reserves an entry before the one send attempt and records counters, not the text. No retry or backlog. No additional model calls.
 
 **0.25.2** · With Pi Proactive 0.6.0, a verified offer includes a stable owner/account fingerprint for **Universal settings**. The fingerprint is not an alert grant. The exact bot, person, user, topic and session still have to match the separately approved delivery target. No source or alert is enabled on upgrade.
+
+With Usage 0.1.5 and Scheduler 0.8.4, chat exclusions also block Status quota reads and new Cron commands, menus and activations. Pause schedules separately before excluding Scheduler.

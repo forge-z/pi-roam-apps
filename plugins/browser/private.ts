@@ -1,5 +1,6 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
 import {
+	ThingsList,
 	type Ctx,
 	forbidden,
 	NO_THING,
@@ -10,11 +11,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 
+import { BrowserToolsKind, available } from "./contract.ts";
+
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
 	session: SessionId,
 	ctx: Ctx<PiRoamPrincipal>,
-	live?: { revoke: () => void; cleanup: (stop: () => void) => void },
+	live?: { disabled: () => void; revoke: () => void; cleanup: (stop: () => void) => void },
 ) {
 	const denied = () => forbidden("Browser requires an owner-only session.");
 	const principal = ctx.principal;
@@ -51,6 +54,25 @@ export async function requirePrivate(
 			if (party.kind === "agent" && party.session === session) continue;
 			throw denied();
 		}
+	}
+	const tools = await ctx.get(ThingsList, { workspace: session, kind: BrowserToolsKind.name, from: "" });
+	const watch = await tools.list.watch(ctx);
+	const enabled = watch.value.rows.some(available);
+	if (!live || !enabled) await watch.stop();
+	if (!enabled) throw forbidden("Browser is disabled here.");
+	if (live) {
+		let stopped = false;
+		live.cleanup(() => {
+			stopped = true;
+			void watch.stop();
+		});
+		if (stopped) throw denied();
+		watch.start(async (call) => {
+			if (!stopped && (call.kind === "failed" || !call.value.rows.some(available))) live.disabled();
+		});
+		void watch.closed.then((end) => {
+			if (!stopped && end.kind !== "stopped") live.disabled();
+		});
 	}
 	ctx.abortSignal?.throwIfAborted();
 	return answer;

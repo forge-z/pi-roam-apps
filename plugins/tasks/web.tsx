@@ -4,6 +4,7 @@ import {
   idOf,
   Translations,
   type SessionId,
+  type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
   BuildIcon,
@@ -18,7 +19,14 @@ import {
   type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import { Board, labels, view, type Plan } from "./contract.ts";
+import {
+  Availability,
+  visible,
+  Board,
+  labels,
+  view,
+  type Plan,
+} from "./contract.ts";
 import { tasks, prefProgress } from "./plugin.ts";
 import { ongoing } from "./core.ts";
 import css from "./web.module.css";
@@ -32,6 +40,13 @@ export default defineFacet((_host, self) => {
     { Show: "Show", Hide: "Hide" },
   );
   self.contribute(Translations, labels.translations);
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: BuildIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
   thingPage(self, Board, {
     title: labels.message("name"),
     icon: BuildIcon,
@@ -51,6 +66,10 @@ export default defineFacet((_host, self) => {
     component: Progress,
   });
 });
+function useAvailable(workspace: WorkspaceId) {
+  const access = useThings(workspace, { kind: Availability });
+  return access.kind === "ready" && access.rows.some(visible);
+}
 const read = ["plan"] as const;
 function Progress({ where, insert, focus }: ComposerButtonProps) {
   return useDisplay(prefProgress) === "Show" && where.session ? (
@@ -66,13 +85,11 @@ function Progress({ where, insert, focus }: ComposerButtonProps) {
     />
   ) : null;
 }
-function Chip({
-  session,
-  draft,
-}: {
-  session: SessionId;
-  draft: (revision: number) => void;
-}) {
+type ChipProps = { session: SessionId; draft: (revision: number) => void };
+function Chip(props: ChipProps) {
+  return useAvailable(props.session) ? <ActiveChip {...props} /> : null;
+}
+function ActiveChip({ session, draft }: ChipProps) {
   const listed = useThings(session, { kind: Board });
   const rows =
     listed.kind === "ready"
@@ -133,7 +150,11 @@ function Steps({ plan: p }: { plan: Plan }) {
     </>
   );
 }
-function Page({ held }: ThingViewProps<typeof Board, ["plan"]>) {
+type Props = ThingViewProps<typeof Board, ["plan"]>;
+function Page(props: Props) {
+  return useAvailable(props.workspace) ? <PlanPage {...props} /> : null;
+}
+function PlanPage({ held }: Props) {
   const p = held.data.plan,
     write = held.can.write;
   const action = useAction(write);

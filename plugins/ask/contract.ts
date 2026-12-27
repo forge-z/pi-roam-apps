@@ -12,6 +12,7 @@ import {
   opt,
   bool,
   type Static,
+  type ThingListRow,
 } from "@earendil-works/pi-roam/v1";
 import {
   toolSwitches,
@@ -20,6 +21,11 @@ import {
 import { ask } from "./plugin.ts";
 export const names = ["choose"] as const;
 export const Tools = ask.thing("tools", toolSwitches(names, "Ask"));
+// Disable here hides the inherited thing. Individual switches only affect agent tools.
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
+
 const fields = {
   question: str({ min: 1, max: 300 }),
   choices: arr(str({ min: 1, max: 48 }), { min: 2, max: 5 }),

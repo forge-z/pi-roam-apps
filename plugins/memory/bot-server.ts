@@ -15,6 +15,7 @@ import {
   type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
+import { requireAccess } from "./availability.ts";
 import { memory } from "./plugin.ts";
 import {
   BotAccess,
@@ -234,6 +235,7 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
       return {
         change: async (input, ctx) => {
           if (who.kind !== "person") throw Error("Owner only");
+          await requireAccess(session, ctx);
           const owner = who.person;
           const offer = await verified(session, owner);
           const identity = { owner, ...(offer ?? { pin: "", binding: "" }) };
@@ -251,6 +253,7 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
       const store = self.get(Store, {});
       return {
         use: async (input, ctx) => {
+          await requireAccess(session, ctx);
           const owner = input.person;
           const offer = await verified(session, owner, input.main);
           if (!offer || (input.peer && offer.pin !== input.peer)) return empty;

@@ -18,6 +18,7 @@ import {
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { Book, book } from "./contract.ts";
+import { requireAccess } from "./availability.ts";
 import { memory } from "./plugin.ts";
 import { enabled } from "./automatic.ts";
 import { requirePrivate } from "./private.ts";
@@ -55,6 +56,7 @@ async function check(
   ctx: Ctx<PiRoamPrincipal>,
   request?: Static<typeof lookup>,
 ) {
+  await requireAccess(session, ctx);
   const list = await ctx.get(ThingsList, {
     workspace: session,
     kind: Book.name,

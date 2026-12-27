@@ -1,6 +1,12 @@
 # Pi Fallback
 
-[English](README.md) · v0.2.1 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
+[English](README.md) · v0.2.2 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
+
+## Desativar o Fallback em um chat ou projeto
+
+Basta instalar uma vez. Chats novos e existentes herdam **Fallback access** de Global. No Pi 1.12, use **Disable here** explicitamente. O controle **Inherit things** não desativa esse acesso protegido por administrador. Esse acesso não ativa a troca de modelo. Antes de desativar, aguarde o fim do trabalho, use **Pause fallback** e escolha um modelo comum em cada chat afetado que usa Auto. Nas configurações do chat ou projeto, o dono pode selecionar **Fallback access → Disable here**. Isso inclui bots do mesmo chat e chats dentro do projeto. Para restaurar, use **Disabled here → Fallback access → Enable** no mesmo local.
+
+O painel, a configuração, a recuperação manual e novas chamadas do Auto aos **dois** modelos ficam bloqueados ali. O modelo virtual pode continuar na lista. Se o Auto ficar selecionado, o pedido falha em vez de trocar de modelo por conta própria. Desativar não cancela pedidos já enviados, não altera a seleção nem apaga o par salvo, os agentes arquivados ou a autorização. Restaurar o acesso pode reativar uma rota já autorizada.
 
 ## Troca automática · Prévia (desativada por padrão)
 

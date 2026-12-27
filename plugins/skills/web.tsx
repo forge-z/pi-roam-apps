@@ -1,3 +1,5 @@
+import { ThingsList, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { thingPage } from "@earendil-works/pi-roam/v1/web";
 import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
 import { tool } from "./tools.tsx";
@@ -22,18 +24,11 @@ import {
   type SideCommandsProps,
   type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { skills, prefSort } from "./plugin.ts";
+import { Availability, labels, skills, prefSort } from "./plugin.ts";
 import { Library, type Command } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.skills").sidePart<string | undefined>("pane");
-const labels = skills.messages({
-  en: {
-    displayGroup: "Chat & project defaults",
-    prefSort: "Skills · draft order",
-    title: "Skills",
-    open: "Open Skills",
-  },
-});
+
 const show = {
   id: skills.id("open"),
   title: labels.message("open"),
@@ -49,6 +44,13 @@ export default defineFacet((_host, self) => {
     { Recent: "Recent", Name: "Name" },
   );
   self.contribute(Translations, labels.translations);
+  thingPage(self, Availability, {
+    title: labels.message("access"),
+    icon: MenuBookIcon,
+    configuration: true,
+    views: [],
+    hiddenLine: labels.message("unavailable"),
+  });
   self.contribute(SessionParts, [
     sidePart({
       token: pane,
@@ -68,14 +70,30 @@ export default defineFacet((_host, self) => {
   ]);
   command(self, show);
 });
-function Commands({ open }: SideCommandsProps<string | undefined>) {
-  useCommand(show, () => open());
+function useAvailable(workspace: WorkspaceId | undefined) {
+  const found = useHeld(
+    ThingsList,
+    workspace ? { workspace, kind: Availability.name, from: "" } : undefined,
+    ["list"],
+  );
+  return (
+    found.kind === "ready" &&
+    found.held.data.list.rows.some(
+      (r) => r.available && r.letIn && !r.hidden && !r.blocked,
+    )
+  );
+}
+function Commands({ open, session }: SideCommandsProps<string | undefined>) {
+  useCommand(show, useAvailable(session) ? () => open() : undefined);
   return null;
 }
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
   if (
+    !useAvailable(
+      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
+    ) ||
     page.kind !== "app" ||
     page.focus?.kind !== "workspace" ||
     page.path.at(-1)?.kind !== SessionWorkspace.name
@@ -99,7 +117,10 @@ function Shortcut() {
   );
 }
 const none = [] as const;
-function View({ session }: SidePartProps<string | undefined>) {
+function View(props: SidePartProps<string | undefined>) {
+  return useAvailable(props.session) ? <Enabled {...props} /> : null;
+}
+function Enabled({ session }: SidePartProps<string | undefined>) {
   const hold = useHeld(Library, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

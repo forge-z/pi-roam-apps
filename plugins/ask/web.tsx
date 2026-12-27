@@ -10,6 +10,7 @@ import {
   useAction,
   useHeld,
   useMe,
+  useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
@@ -17,7 +18,7 @@ import {
   type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ask } from "./plugin.ts";
-import { names, Panel, Tools } from "./contract.ts";
+import { available, names, Panel, Tools } from "./contract.ts";
 import css from "./web.module.css";
 
 const labels = ask.messages({
@@ -26,7 +27,7 @@ const labels = ask.messages({
     note: "Agents can ask the owner to clarify a choice in a private main conversation. A choice never grants approval.",
     choose: "Ask a question with buttons",
     hidden:
-      "Agents here and below can’t use Ask to show questions with buttons.",
+      "Ask is disabled here and below. Pending questions close without a choice.",
   },
 });
 
@@ -62,13 +63,15 @@ function Question({ where }: ComposerButtonProps) {
 }
 const read = ["card"] as const;
 function Owner({ session, main }: { session: SessionId; main: string }) {
-  const hold = useHeld(Panel, { session }, read);
+  const tools = useThings(session, { kind: Tools });
+  const enabled = tools.kind === "ready" && tools.rows.some(available);
+  const hold = useHeld(Panel, enabled ? { session } : undefined, read);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(api);
   const [busy, set] = useState("");
   const [error, warn] = useState("");
   const card = hold.kind === "ready" ? hold.held.data.card : null;
-  if (!api || !card || card.main !== main) return null;
+  if (!enabled || !api || !card || card.main !== main) return null;
   const { id, question, choices, language } = card;
   const pt = language === "pt-BR";
   const pick = async (index: number) => {

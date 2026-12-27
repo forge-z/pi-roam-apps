@@ -1,6 +1,6 @@
 # Pi Health
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.1 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.2 · Pi Roam 1.12.0
 
 Open **Health** from the rail or phone drawer (under **Tools** when grouped), or use **Open Health** in an owner-only session. **Both modes are off by default.** Opening the panel checks for an existing watch; it never starts one. Only the owner can opt in, separately for each session. Both modes start at the current end of the main conversation, without backfill.
 
@@ -22,3 +22,5 @@ The server verifies the owner and sharing of both the session and agent before a
 Health keeps counts, the last signal per tool and up to 30 incident/recovery transitions in memory per panel or continuous watch. Only the server keeps cursor and access bindings. No diagnostics database, agent tools, AI turns, network probes, notifications, retries or other catalog plugins. Clearing Health does not change Pi’s history. The shared Tools disclosure remembers only its open/closed preference in browser storage. Rail and access checks adapted from Pi Browser (MIT notices included).
 
 **0.2.1 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Show the latest 5, 10 or 30 transitions. This is a display limit only. It never starts a watch, changes retention or merges sessions.
+
+**Local access.** Install once. In the chat, bot session or project’s **Settings**, select **Health access → Disable here**. It applies here and below, including future chats, not elsewhere. Restore at the same place under **Disabled here → Enable**. This stops monitoring and drops its temporary results. Restoring access never restarts observation.

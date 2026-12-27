@@ -5,6 +5,7 @@ import {
   defineFacet,
   ThingsList,
   Translations,
+  type SessionId,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
@@ -25,8 +26,6 @@ import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import {
   SessionParts,
   sidePart,
-  type SideCommandsProps,
-  type SidePartProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
   office,
@@ -37,7 +36,7 @@ import {
   available,
 } from "./contract.ts";
 import { Editor } from "./editor.tsx";
-const pane = plugin("forge.office").sidePart<string | undefined>("pane");
+const pane = plugin("forge.office").sidePart<undefined>("pane");
 const labels = office.messages({
   en: {
     title: "Office",
@@ -69,12 +68,12 @@ export default defineFacet((_, self) => {
       token: pane,
       title: labels.message("title"),
       icon: DescriptionIcon,
-      component: View,
-      commands: Commands,
-      route: {
-        parse: (segments) =>
-          segments.length === 0 ? { value: undefined, inner: [] } : undefined,
-        format: () => [],
+      component: function View({ session }) {
+        return useAvailable(session) ? <Enabled session={session} /> : null;
+      },
+      commands: function Commands({ open, session }) {
+        useCommand(show, useAvailable(session) ? () => open() : undefined);
+        return null;
       },
     }),
   ]);
@@ -91,44 +90,32 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return hold.kind === "ready" && hold.held.data.list.rows.some(available);
 }
-function Commands({ open, session }: SideCommandsProps<string | undefined>) {
-  useCommand(show, useAvailable(session) ? () => open() : undefined);
-  return null;
-}
 function Shortcut() {
   const page = usePageView(),
     links = useLinks();
+  const here = page.kind === "app" ? page.path.at(-1) : undefined;
   if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
+    !useAvailable(here?.workspace) ||
+    here?.kind !== SessionWorkspace.name ||
     page.kind !== "app" ||
-    page.focus?.kind !== "workspace" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
+    page.focus?.kind !== "workspace"
   )
     return null;
   const place = page.focus;
+  const open = () =>
+    links.open(place, {
+      kind: "app",
+      app: CodingApp,
+      piece: ["~side", pane.part],
+    });
   return (
-    <Button
-      hierarchy="tertiary"
-      iconStart={<DescriptionIcon />}
-      onClick={() =>
-        links.open(place, {
-          kind: "app",
-          app: CodingApp,
-          piece: ["~side", pane.part],
-        })
-      }
-    >
+    <Button hierarchy="tertiary" iconStart={<DescriptionIcon />} onClick={open}>
       Office
     </Button>
   );
 }
 const none = [] as const;
-function View(props: SidePartProps<string | undefined>) {
-  return useAvailable(props.session) ? <Enabled {...props} /> : null;
-}
-function Enabled({ session }: SidePartProps<string | undefined>) {
+function Enabled({ session }: { session: SessionId }) {
   const hold = useHeld(Desk, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);

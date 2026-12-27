@@ -2,11 +2,11 @@ import {
   plugin,
   admin,
   viewer,
+  type ThingListRow,
   WorkspaceId,
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const skills = plugin("forge.skills");
 // A presence marker only. Disable here hides it without touching any plugin data.
@@ -31,19 +31,17 @@ export const Availability = skills.thing("availability", {
     read: { atLeast: viewer, label: labels.message("access"), gives: [] },
   },
 });
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 
-const prefSortValue = oneOf("Recent", "Name");
-const prefSortSchema = obj({
-  base: prefSortValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefSortValue }), {
-    max: 256,
+export const sortOptions = ["Recent", "Name"] as const;
+const value = oneOf(...sortOptions);
+export const prefSort = skills.preference("display-sort", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "Recent", overrides: [] },
 });
-export const prefSort = skills.preference<Static<typeof prefSortSchema>>(
-  "display-sort",
-  {
-    version: 1,
-    schema: prefSortSchema,
-    default: { base: "Recent", overrides: [] },
-  },
-);

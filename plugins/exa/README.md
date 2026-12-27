@@ -2,7 +2,7 @@
 
 A native research panel and agent tools for Pi Roam 1.12.0. [Install and verify](SKILL.md). Use in **a trusted private session**. The web panel and agent use the same server client and vault entry. Opening the panel does not call Exa.
 
-English · [Português](README.pt-BR.md) · 0.3.7
+English · [Português](README.pt-BR.md) · 0.3.8
 
 ## Turn Exa off in one chat or project
 

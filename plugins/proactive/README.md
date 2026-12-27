@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.7.1 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.7.2 · Pi Roam 1.12.0
 
 Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. Open **Source defaults** to configure Tasks and Goals without Telegram. Alerts are a separate choice in **Sources & alerts**. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 

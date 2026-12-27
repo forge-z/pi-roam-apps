@@ -3,7 +3,7 @@ name: install-pi-health
 description: Install and verify Pi Health without enabling observation or probing services.
 ---
 
-# Install Pi Health 0.2.2
+# Install Pi Health 0.2.3
 
 1. Review `plugins/health` at a trusted revision. Verify Pi Roam 1.12.0, matching development dependencies and Node 26.15. In this directory run `node --test *.test.mjs`, `tsc --noEmit -p .` and `pi-roam plugin check . --json`. Stop on failure. The tests use synthetic data, a disposable local server, one real 30-second interval and isolated React rendering. Report tests separately from live verification.
 2. Ask before installing, upgrading, reloading or restarting. Install only this plugin directory through native controls. Check loaded state and errors. No additional plugins, scheduled jobs, credentials or grants are needed.
@@ -12,4 +12,4 @@ description: Install and verify Pi Health without enabling observation or probin
 
 **0.2.1 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show the latest 5, 10 or 30 transitions. This is a display limit only. It never starts a watch, changes retention or merges sessions.
 
-**0.2.2 · Local access.** In isolated owner fixtures only, check **Settings → Health access → Disable here** for a chat or bot session and a project. Verify the shortcut, command, pane and server are unavailable there and below, not in sibling projects. Restore via **Disabled here → Enable** at the same place. A continuous watch stops even if access is restored before the next poll. Never widen permissions or change live switches for testing.
+**0.2.3 · Local access.** In isolated owner fixtures only, check **Settings → Health access → Disable here** for a chat or bot session and a project. Verify the shortcut, command, pane and server are unavailable there and below, not in sibling projects. Restore via **Disabled here → Enable** at the same place. A continuous watch stops even if access is restored before the next poll. Never widen permissions or change live switches for testing.

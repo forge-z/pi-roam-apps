@@ -4,22 +4,16 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const tasks = plugin("forge.tasks");
 
-const prefProgressValue = oneOf("Show", "Hide");
-const prefProgressSchema = obj({
-  base: prefProgressValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefProgressValue }), {
-    max: 256,
+export const progressOptions = ["Show", "Hide"] as const;
+const value = oneOf(...progressOptions);
+export const prefProgress = tasks.preference("display-progress", {
+  version: 1,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
   }),
+  default: { base: "Show", overrides: [] },
 });
-export const prefProgress = tasks.preference<Static<typeof prefProgressSchema>>(
-  "display-progress",
-  {
-    version: 1,
-    schema: prefProgressSchema,
-    default: { base: "Show", overrides: [] },
-  },
-);

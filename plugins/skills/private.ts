@@ -1,5 +1,5 @@
 // Owner/share checks adapted from Roland Kákonyi's pi-roam-browser (MIT; LICENSE.roland).
-import { Availability } from "./plugin.ts";
+import { Availability, available } from "./plugin.ts";
 import {
   ThingsList,
   type Ctx,
@@ -31,11 +31,8 @@ export async function requirePrivate(
     kind: Availability.name,
     from: "",
   });
-  const w = await accessList.list.watch(ctx);
-  const rows = w.value.rows;
-  await w.stop();
-  if (!rows.some((r) => r.available && r.letIn && !r.hidden && !r.blocked))
-    throw denied();
+  const { rows } = await until(accessList.list, () => true, ctx);
+  if (!rows.some(available)) throw denied();
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(principal),
@@ -53,21 +50,13 @@ export async function requirePrivate(
       (value) => value !== undefined,
       ctx,
     );
-    const { rows } = current;
-    if (
-      !rows.some(
-        (row) =>
-          row.owner &&
-          row.party.kind === "person" &&
-          row.party.person === owner,
-      )
-    )
-      throw denied();
-    for (const { party } of rows) {
-      if (party.kind === "person" && party.person === owner) continue;
+    let hasOwner = false;
+    for (const { party, owner: isOwner } of current.rows) {
       if (party.kind === "agent" && party.session === session) continue;
-      throw denied();
+      if (party.kind !== "person" || party.person !== owner) throw denied();
+      if (isOwner) hasOwner = true;
     }
+    if (!hasOwner) throw denied();
   }
   ctx.abortSignal?.throwIfAborted();
   return owner;

@@ -3,6 +3,7 @@ import { channel } from "node:diagnostics_channel";
 import {
   BACKGROUND_CONTEXT,
   ThingsList,
+  until,
   type Ctx,
   type SessionId,
   defineFacet,
@@ -28,10 +29,8 @@ export default defineFacet((host, facet) => {
       from: "",
     });
     const allowed = async () => {
-      const watch = await list.list.watch(ctx);
-      const ok = watch.value.rows.some(visible);
-      await watch.stop();
-      if (!ok) throw Error("Usage disabled here");
+      const { rows } = await until(list.list, () => true, ctx);
+      if (!rows.some(visible)) throw Error("Usage disabled here");
       ctx.abortSignal?.throwIfAborted();
     };
     await allowed();

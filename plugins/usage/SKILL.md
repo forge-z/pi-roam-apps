@@ -1,6 +1,6 @@
 ---
 name: install-pi-usage
-description: Install owner-only Pi Usage 0.1.5 with optional official CLI quota sources on Pi Roam 1.12.0.
+description: Install owner-only Pi Usage 0.1.6 with optional official CLI quota sources on Pi Roam 1.12.0.
 ---
 
 1. Review the README, trusted revision, server account isolation and version. Run the plugin and repository usage tests. Ask before installing this directory, any CLI, changing settings, sharing counters with private owner Telegram chats or restarting Pi.
@@ -13,4 +13,4 @@ description: Install owner-only Pi Usage 0.1.5 with optional official CLI quota 
 
 **0.1.4 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show or hide quota details in the web cost popup. This never enables a CLI. Telegram Status is separate: with Telegram 0.26.1, set `"usage":false` for an account or bot to skip that query.
 
-**0.1.5 · Disable here.** In a project or chat, use **Settings → Usage access → Disable here**. Restore with **Disabled here → Enable** at the same place. Blocks new web and Telegram Status reads (Telegram 0.26.1+). Does not change account sources. Verify only in isolation: `node --test tests/usage.test.mjs` at the repository root.
+**0.1.6 · Disable here.** In a project or chat, use **Settings → Usage access → Disable here**. Restore with **Disabled here → Enable** at the same place. Blocks new web and Telegram Status reads (Telegram 0.26.1+). Does not change account sources. Verify only in isolation: `node --test tests/usage.test.mjs` at the repository root.

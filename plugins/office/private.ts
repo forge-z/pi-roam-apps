@@ -62,31 +62,21 @@ export async function requirePrivate(
         if (end.kind !== "stopped") live.revoke();
       });
     }
-    const { rows } = current;
-    if (
-      !rows.some(
-        (row) =>
-          row.owner &&
-          row.party.kind === "person" &&
-          row.party.person === owner,
-      )
-    )
-      throw denied();
-    for (const { party } of rows) {
-      if (party.kind === "person" && party.person === owner) continue;
+    let hasOwner = false;
+    for (const { party, owner: isOwner } of current.rows) {
       if (party.kind === "agent" && party.session === session) continue;
-      throw denied();
+      if (party.kind !== "person" || party.person !== owner) throw denied();
+      if (isOwner) hasOwner = true;
     }
+    if (!hasOwner) throw denied();
   }
   const tools = await ctx.get(ThingsList, {
     workspace: session,
     kind: Tools.name,
     from: "",
   });
-  const watch = await tools.list.watch(ctx);
-  const enabled = watch.value.rows.some(available);
-  await watch.stop();
-  if (!enabled) throw forbidden("Office is disabled here.");
+  const { rows } = await until(tools.list, () => true, ctx);
+  if (!rows.some(available)) throw forbidden("Office is disabled here.");
   ctx.abortSignal?.throwIfAborted();
   return answer;
 }

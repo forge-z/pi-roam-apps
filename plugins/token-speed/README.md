@@ -10,4 +10,4 @@ Web display only. The server registers a personal display choice. No measurement
 
 **0.1.3 · Personal defaults.** In **Your preferences → Preferences → Chat & project defaults**, expand the option. Set **All chats** or a project or chat on the current page’s path. **Inherit** removes just that exception. Show or hide tok/s next to the cost. Hiding it keeps the native footer. No request data is saved in preferences.
 
-**0.1.4 · Disable here.** In a project or chat, use **Settings → Token Speed access → Disable here**. Restore with **Disabled here → Enable** at the same place. The native footer stays, without a speed subscription.
+**0.1.5 · Disable here.** In a project or chat, use **Settings → Token Speed access → Disable here**. Restore with **Disabled here → Enable** at the same place. The native footer stays, without a speed subscription.

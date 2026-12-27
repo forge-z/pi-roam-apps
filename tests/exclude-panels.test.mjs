@@ -4,9 +4,12 @@ import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
   until,
+  NO_THING,
+  ShareList,
   ThingsList,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
+import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -137,3 +140,53 @@ test(
     }, ctx);
   },
 );
+
+test("both share lists require the actual owner and exclude every foreign party", async () => {
+  const principal = { kind: "person", person: "owner" };
+  const ownerRow = { party: principal, owner: true };
+  const agent = { party: { kind: "agent", session: "here" } };
+  const valid = [agent, ownerRow];
+  const snapshot = (value) => ({
+    watch: async () => ({ value, stop: async () => {} }),
+  });
+  const shares = new Map();
+  const fixture = {
+    principal,
+    async get(type, { thing }) {
+      if (type === Things) return { owner: async () => principal.person };
+      if (type === ThingsList)
+        return { list: snapshot({ rows: [{ available: true, letIn: true }] }) };
+      if (type === SessionAccess)
+        return { answer: snapshot({ agentThing: "agent", ticks: ["read"] }) };
+      assert.equal(type, ShareList);
+      return { list: snapshot({ rows: shares.get(thing) }) };
+    },
+  };
+  for (const name of [
+    "crm",
+    "goals",
+    "office",
+    "proactive",
+    "skills",
+    "stats",
+    "voice",
+  ]) {
+    const { requirePrivate } = await import(`../plugins/${name}/private.ts`);
+    const check = () => requirePrivate("here", fixture);
+    for (const thing of [NO_THING, "agent"]) {
+      shares.set(NO_THING, valid).set("agent", valid);
+      await check();
+      for (const rows of [
+        [],
+        [agent],
+        [{ party: principal, owner: false }],
+        [...valid, { party: { kind: "person", person: "another" } }],
+        [...valid, { party: { kind: "agent", session: "other" } }],
+        [{ party: { kind: "group" } }, ...valid],
+      ]) {
+        shares.set(thing, rows);
+        await assert.rejects(check(), /owner-only/, name);
+      }
+    }
+  }
+});

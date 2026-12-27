@@ -1,6 +1,6 @@
 # Pi Fallback
 
-[English](README.md) · v0.2.2 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
+[English](README.md) · v0.2.3 · Pi Roam 1.12.0 · [Instalação](SKILL.md)
 
 ## Desativar o Fallback em um chat ou projeto
 

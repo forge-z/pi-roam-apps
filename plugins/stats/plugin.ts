@@ -2,11 +2,11 @@ import {
   plugin,
   admin,
   viewer,
+  type ThingListRow,
   WorkspaceId,
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const stats = plugin("forge.stats");
 export const labels = stats.messages({
@@ -30,34 +30,33 @@ export const Availability = stats.thing("availability", {
     read: { atLeast: viewer, label: labels.message("access"), gives: [] },
   },
 });
+export function available(row: ThingListRow) {
+  return row.available && row.letIn && !row.hidden && !row.blocked;
+}
 
-const prefPeriodValue = oneOf("day", "hour", "week", "30d", "90d", "sample");
-const prefPeriodSchema = obj({
-  base: prefPeriodValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefPeriodValue }), {
-    max: 256,
-  }),
-});
-export const prefPeriod = stats.preference<Static<typeof prefPeriodSchema>>(
-  "display-period",
-  {
+function choice<T extends string>(
+  key: string,
+  options: readonly T[],
+  base: NoInfer<T>,
+) {
+  const value = oneOf(...options);
+  return stats.preference(key, {
     version: 1,
-    schema: prefPeriodSchema,
-    default: { base: "day", overrides: [] },
-  },
-);
-const prefDepthValue = oneOf("250", "2500", "10000");
-const prefDepthSchema = obj({
-  base: prefDepthValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefDepthValue }), {
-    max: 256,
-  }),
-});
-export const prefDepth = stats.preference<Static<typeof prefDepthSchema>>(
-  "display-depth",
-  {
-    version: 1,
-    schema: prefDepthSchema,
-    default: { base: "250", overrides: [] },
-  },
-);
+    schema: obj({
+      base: value,
+      overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
+    }),
+    default: { base, overrides: [] },
+  });
+}
+export const periodOptions = [
+  "day",
+  "hour",
+  "week",
+  "30d",
+  "90d",
+  "sample",
+] as const;
+export const prefPeriod = choice("display-period", periodOptions, "day");
+export const depthOptions = ["250", "2500", "10000"] as const;
+export const prefDepth = choice("display-depth", depthOptions, "250");

@@ -19,7 +19,7 @@ import {
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 
-export const pane = plugin("forge.voice").sidePart<string | undefined>("pane");
+export const pane = plugin("forge.voice").sidePart<undefined>("pane");
 export function MicIcon() {
   return (
     <svg

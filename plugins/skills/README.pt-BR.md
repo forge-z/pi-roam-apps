@@ -1,6 +1,6 @@
 # Pi Skills
 
-[English](README.md) · [Instalação e verificação](SKILL.md) · 0.1.2 · Pi Roam 1.12.0
+[English](README.md) · [Instalação e verificação](SKILL.md) · 0.1.3 · Pi Roam 1.12.0
 
 Abra **Skills** numa sessão exclusiva do proprietário (em **Tools** se houver outros atalhos) ou use **Open Skills**. A **biblioteca de rascunhos** é a mesma nas sessões privadas do proprietário neste Pi. Não lista skills instaladas: consulte as configurações nativas de Skills ou digite `@` no campo de mensagem. Na versão 1.12.0, o contrato público de prompt expõe os controles de ativação, não a lista descoberta. Este plugin não varre pastas nem conversas, não altera instruções, não instala skills, não chama modelos, não oferece ferramentas aos agentes e não sincroniza dados externos.
 
@@ -13,4 +13,4 @@ SQLite local sem criptografia em diretório privado do plugin. Não insira segre
 
 **0.1.1 · Padrões pessoais.** Em **Your preferences → Preferences → Chat & project defaults**, abra a opção. Escolha **All chats** ou um projeto ou chat no caminho da página atual. **Inherit** remove só aquela exceção. Ordene os rascunhos pela última alteração ou pelo nome. A escolha não copia, instala nem executa rascunhos.
 
-**0.1.2 · Desativação local.** No chat, na sessão do bot ou no projeto, use **Settings → Skills access → Disable here**. O bloqueio vale só ali e nos níveis abaixo. Para voltar, use **Disabled here → Enable** no mesmo local. Os dados salvos não mudam.
+**0.1.3 · Desativação local.** No chat, na sessão do bot ou no projeto, use **Settings → Skills access → Disable here**. O bloqueio vale só ali e nos níveis abaixo. Para voltar, use **Disabled here → Enable** no mesmo local. Os dados salvos não mudam.

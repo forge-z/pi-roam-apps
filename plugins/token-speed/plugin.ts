@@ -7,7 +7,6 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const tokenSpeedPlugin = plugin("forge.token-speed");
 export const appearance = tokenSpeedPlugin.messages({
@@ -31,17 +30,13 @@ export const Availability = tokenSpeedPlugin.thing("availability", {
 export const visible = (row: ThingListRow) =>
   row.available && row.letIn && !row.hidden && !row.blocked;
 
-const prefSpeedValue = oneOf("Show", "Hide");
-const prefSpeedSchema = obj({
-  base: prefSpeedValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefSpeedValue }), {
-    max: 256,
-  }),
-});
-export const prefSpeed = tokenSpeedPlugin.preference<
-  Static<typeof prefSpeedSchema>
->("display-speed", {
+export const speedOptions = ["Show", "Hide"] as const;
+const value = oneOf(...speedOptions);
+export const prefSpeed = tokenSpeedPlugin.preference("display-speed", {
   version: 1,
-  schema: prefSpeedSchema,
+  schema: obj({
+    base: value,
+    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
+  }),
   default: { base: "Show", overrides: [] },
 });

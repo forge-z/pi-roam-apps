@@ -1,5 +1,11 @@
 import { display, useDisplay } from "./display.tsx";
-import { appearance, Availability, visible, prefSpeed } from "./plugin.ts";
+import {
+  appearance,
+  Availability,
+  visible,
+  prefSpeed,
+  speedOptions,
+} from "./plugin.ts";
 import {
   ThingsList,
   type SessionId,
@@ -93,7 +99,7 @@ export default defineFacet((_host, self) => {
     prefSpeed,
     appearance.message("displayGroup"),
     appearance.message("prefSpeed"),
-    { Show: "Show", Hide: "Hide" },
+    speedOptions,
   );
   self.contribute(Components, [
     componentOf(ComposerFooterView, Footer, { replaces: true }),

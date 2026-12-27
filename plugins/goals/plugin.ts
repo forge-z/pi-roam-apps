@@ -7,7 +7,6 @@ import {
   arr,
   obj,
   oneOf,
-  type Static,
 } from "@earendil-works/pi-roam/v1";
 export const goals = plugin("forge.goals");
 
@@ -40,48 +39,30 @@ export function available(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
 }
 
-const prefTurnsValue = oneOf("1", "2", "3", "5", "10");
-const prefTurnsSchema = obj({
-  base: prefTurnsValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefTurnsValue }), {
-    max: 256,
-  }),
-});
-export const prefTurns = goals.preference<Static<typeof prefTurnsSchema>>(
-  "display-turns",
-  {
+function choice<T extends string>(
+  key: string,
+  options: readonly T[],
+  base: NoInfer<T>,
+) {
+  const value = oneOf(...options);
+  return goals.preference(key, {
     version: 1,
-    schema: prefTurnsSchema,
-    default: { base: "3", overrides: [] },
-  },
-);
-const prefMinutesValue = oneOf("5", "10", "15", "30", "60");
-const prefMinutesSchema = obj({
-  base: prefMinutesValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefMinutesValue }), {
-    max: 256,
-  }),
-});
-export const prefMinutes = goals.preference<Static<typeof prefMinutesSchema>>(
-  "display-minutes",
-  {
-    version: 1,
-    schema: prefMinutesSchema,
-    default: { base: "10", overrides: [] },
-  },
-);
-const prefTokensValue = oneOf("10000", "30000", "60000", "100000", "200000");
-const prefTokensSchema = obj({
-  base: prefTokensValue,
-  overrides: arr(obj({ workspace: WorkspaceId, value: prefTokensValue }), {
-    max: 256,
-  }),
-});
-export const prefTokens = goals.preference<Static<typeof prefTokensSchema>>(
-  "display-tokens",
-  {
-    version: 1,
-    schema: prefTokensSchema,
-    default: { base: "60000", overrides: [] },
-  },
-);
+    schema: obj({
+      base: value,
+      overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
+    }),
+    default: { base, overrides: [] },
+  });
+}
+export const turnsOptions = ["1", "2", "3", "5", "10"] as const;
+export const prefTurns = choice("display-turns", turnsOptions, "3");
+export const minutesOptions = ["5", "10", "15", "30", "60"] as const;
+export const prefMinutes = choice("display-minutes", minutesOptions, "10");
+export const tokensOptions = [
+  "10000",
+  "30000",
+  "60000",
+  "100000",
+  "200000",
+] as const;
+export const prefTokens = choice("display-tokens", tokensOptions, "60000");

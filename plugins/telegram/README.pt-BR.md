@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.26.1
+# Pi Telegram 0.26.2
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -191,11 +191,13 @@ Continuam valendo os 60 minutos do pedido original e as verificações de privac
 
 O registro privado guarda o horário de início do retorno pendente observado e o problema mais recente de interrupção ou entrega incerta, sem respostas nem títulos. Esses dados não permitem retomar o envio. O Pi Proactive 0.4.0 pode consultar os sinais com autorização separada. Se a interrupção ocorrer antes de a ponte identificar uma pendência, pode não haver registro.
 
-### Atualizações públicas durante o pedido · 0.25.0
+### Atualizações públicas durante o pedido · 0.26.2
 
-Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Durante um novo pedido individual de texto simples pelo Telegram, as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
+Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Em um novo pedido de texto ou uma foto individual com legenda (se a mídia estiver permitida), as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
 
-Só entram etapas concluídas do assistente antes de ferramentas, com um único bloco de texto marcado pelo provedor como `phase: commentary` no formato v1 do pi-ai. O worker confere a entrada ativa entre até 200 registros. Não encaminha rascunhos sem marcação, raciocínio, dados de ferramentas, respostas de subagentes, outras atividades da web, pedidos recuperados, lotes, citações ou anexos. Os marcos reconhecidos mantêm o formato atual. Provedores sem essa marcação seguem com o comportamento anterior. Alguns padrões sensíveis são bloqueados, sem garantia de detectar todos os segredos. Use apenas um chat pessoal de confiança.
+Usar **Responder** não impede mais esses avisos quando o plugin confirma a mensagem original no mesmo chat privado e tópico. A citação continua sendo apenas uma referência, não uma instrução. Só a atualização pública do assistente vai para o chat de origem, sem anexar a foto nem citar a mensagem original. Respostas e fotos não iniciam o acompanhamento de subagentes nem a captura automática de memória.
+
+Só entram etapas concluídas do assistente antes de ferramentas, com um único bloco de texto marcado pelo provedor como `phase: commentary` no formato v1 do pi-ai. O worker confere a entrada ativa entre até 200 registros. Não encaminha rascunhos sem marcação, raciocínio, dados de ferramentas, respostas de subagentes, outras atividades da web, pedidos recuperados, lotes, referências inválidas, álbuns, fotos sem legenda ou outros anexos. Os marcos reconhecidos mantêm o formato atual. Provedores sem essa marcação seguem com o comportamento anterior. Alguns padrões sensíveis são bloqueados, sem garantia de detectar todos os segredos. Use apenas um chat pessoal de confiança.
 
 A primeira verificação ocorre a partir de três segundos e as seguintes a cada 12 segundos enquanto o turno está ativo. Até quatro reservas por turno, com no máximo 700 unidades UTF-16 por aviso. Turnos curtos e avisos entre a última verificação e a resposta final podem ficar sem mensagem separada. Silêncio, modo mudo e `"progress":false` suspendem os avisos. O registro guarda a reserva antes da única tentativa de envio e os contadores, sem texto. Sem reenvios, recuperação retroativa ou chamadas extras de IA.
 

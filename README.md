@@ -14,7 +14,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Health](plugins/health/) | Owner-only tool error tracking in a private session, with optional continuous local checks. | 0.2.2 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/health/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.4 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
 | [Pi Memory](plugins/memory/) | Independent notebooks, explicit project links, local search, decisions and optional Dream reviews. | 1.7.3 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
-| [Pi Telegram](plugins/telegram/) | Private Telegram chat with optional account defaults, bot exceptions and verified subagent follow-ups. | 0.26.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
+| [Pi Telegram](plugins/telegram/) | Private Telegram chat with optional account defaults, bot exceptions and verified subagent follow-ups. | 0.26.2 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/) | Subscription usage in cost details and private Telegram Status via optional official CLI sources. | 0.1.5 | Pi Roam 1.12.0 | [Installation skill](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/) | Telegram reminders, approved AI schedules and optional delivery checks. Bot Inbox adapter is offline only. | 0.8.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/scheduler/SKILL.md) |
 | [Pi Tasks](plugins/tasks/) | Local chat checklist, next step and optional progress card. | 0.1.6 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |

@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.26.1 — Optional Pi Scheduler 0.8.4: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.26.2 — Optional Pi Scheduler 0.8.4: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -195,11 +195,13 @@ The original 60-minute clock, private session, access, plan, model and size guar
 
 The private journal records the start time of an observed pending return and the latest interrupted or uncertain attempt, without answers or titles. A lost live watch cannot be resumed from this metadata. Optional Pi Proactive 0.4.0 can review these signals with separate owner opt-in. If no pending work was observed before an interruption, there may be no signal.
 
-### Public in-turn updates · 0.25.0
+### Public in-turn updates · 0.26.2
 
-Off by default. With separate owner approval, set `"commentary":true` on a private bot with progress enabled. During a new single plain Telegram request, eligible provider-marked **commentary** can appear in both the main session and the originating private chat. It remains visible as silent plain text, separate from the temporary minute counter, fixed milestones, final reply and optional subagent returns. `/status` shows **Public updates** and the last batch's Telegram confirmations versus reserved slots. This is not a read receipt.
+Off by default. With separate owner approval, set `"commentary":true` on a private bot with progress enabled. During a new single Telegram text request or one photo with a caption (when media is allowed), eligible provider-marked **commentary** can appear in both the main session and the originating private chat. It remains visible as silent plain text, separate from the temporary minute counter, fixed milestones, final reply and optional subagent returns. `/status` shows **Public updates** and the last batch's Telegram confirmations versus reserved slots. This is not a read receipt.
 
-Only completed assistant steps before tools with a single text block carrying pi-ai v1 `phase: commentary` qualify. The worker checks the active input within 200 entries. No unmarked drafts, reasoning, tool payloads, child replies, other web activity, recovered requests, batches, quotes or attachments. Recognized milestones use their existing templates. Providers without phase metadata keep the existing behavior. Some sensitive patterns are excluded; this is not a complete secret filter. Only pair a trusted personal chat.
+Using **Reply** no longer silences these updates when the parent is verified in the same private chat and topic. The original text or selection is still untrusted. Only the assistant’s public update goes to the original chat, without attaching the photo or quoting the parent. Neither replies nor photos start delegated return watches or automatic memory capture.
+
+Only completed assistant steps before tools with a single text block carrying pi-ai v1 `phase: commentary` qualify. The worker checks the active input within 200 entries. No unmarked drafts, reasoning, tool payloads, child replies, other web activity, recovered requests, batches, invalid references, albums, photos without captions or other attachments. Recognized milestones use their existing templates. Providers without phase metadata keep the existing behavior. Some sensitive patterns are excluded; this is not a complete secret filter. Only pair a trusted personal chat.
 
 The first sample is due after three seconds, then every 12 seconds while the turn remains active. At most four slots per turn and 700 UTF-16 units each. Short turns or updates between the last sample and the final reply may produce no separate notice. Quiet hours, mute and `"progress":false` suppress these messages. The checkpoint reserves an entry before the one send attempt and records counters, not the text. No retry or backlog. No additional model calls.
 

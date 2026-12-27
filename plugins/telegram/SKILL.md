@@ -1,6 +1,6 @@
 ---
 name: install-pi-telegram
-description: Install the Pi Telegram 0.26.1 private text bridge on Pi Roam 1.12.0 and verify continuity.
+description: Install the Pi Telegram 0.26.2 private text bridge on Pi Roam 1.12.0 and verify continuity.
 ---
 
 1. Confirm the person wants a Telegram bridge and select a trusted revision. Review the `plugins/telegram` folder. Check the running version, plugin status and duplicate installations. Do not replace existing bindings.
@@ -51,7 +51,7 @@ Subagent follow-ups (0.25.2): keep `followups` off unless the owner explicitly a
 
 0.24.0: `followupRounds` is a separate private-binding opt-in requiring `followups`. Leave it off unless the owner approves grouping same-owner text requests (three additions, eight fresh children total, up to two reassignments per child). No extension of the 60-minute clock. Verify the synthetic second request, second assignment, revocation, interruption and uncertain-dispatch cases. Explain the timing/status-only journal and optional Pi Proactive 0.4.0 source. Do not enable either source or send anything to test it.
 
-0.25.0: leave `commentary` off without explicit per-binding approval. Explain that public in-turn messages remain visible in Telegram, require provider phase metadata and are distinct from the temporary counter and subagent returns. Run `node --test progress.test.mjs turn.test.mjs` with synthetic inputs. Check opt-out, mismatched turns, ambiguous sends, quiet hours and unchanged final delivery. No live test or access change without permission.
+0.26.2: leave `commentary` off without explicit per-binding approval. Explain that public in-turn messages remain visible in Telegram, require provider phase metadata and are distinct from the temporary counter and subagent returns. Run `node --test progress.test.mjs turn.test.mjs` with synthetic inputs. Check verified Reply and single captioned photos, invalid references, opt-out, mismatched turns, ambiguous sends, quiet hours and unchanged final delivery. Never forward the original reference or file, extend automatic memory capture, or start a delegated watch for those inputs. No live test or access change without permission.
 
 0.25.2: test the stable owner/account fingerprint separately from the per-binding destination in `proactive.test.mjs`. Pi Proactive 0.6.0 uses it to resolve universal defaults, never for sending. Do not set defaults, approve destinations or contact a live account.
 

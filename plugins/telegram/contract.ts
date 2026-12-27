@@ -53,12 +53,16 @@ export const Lane = telegram.remote("scheduled-turn", {
 // One live server reference per opted-in input. A newly bound reference cannot
 // reconstruct the observer or its receipts from session history after a reload.
 export const Continuation = telegram.remote("continuation", {
-  version: 1,
+  version: 2,
   params: { session: SessionId, nonce: str({ max: 40 }) },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
-    arm: method(obj({ main: ConversationKey, tag: str({ max: 150 }) }), bool()),
+    arm: method(
+      obj({ main: ConversationKey, tag: str({ max: 150 }), rounds: bool() }),
+      bool(),
+    ),
+    extend: method(obj({ tag: str({ max: 150 }) }), bool()),
     check: method(
       obj({}),
       obj({ kind: oneOf("skip", "wait", "reply"), text: str({ max: 4000 }) }),

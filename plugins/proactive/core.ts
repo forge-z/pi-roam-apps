@@ -14,7 +14,19 @@ type Entry = {
   lead?: number;
   overdueAlert?: boolean;
 };
+export type ReturnStatus = {
+  started: number;
+  kind: "waiting" | "interrupted" | "uncertain";
+};
+type ReturnItem = ReturnStatus & {
+  sent: boolean;
+  snooze: number;
+  hidden: boolean;
+};
 export type Data = {
+  returnsSince?: number;
+  returnsUnavailable?: boolean;
+  returns?: ReturnItem[];
   revision: number;
   paused: boolean;
   pin: string;
@@ -48,6 +60,56 @@ export function observe(d: Data, t: Task | null | undefined, now: number) {
   else delete d.seen;
   d.revision++;
 }
+function disconnectReturns(d: Data) {
+  delete d.returnsSince;
+  delete d.returns;
+  delete d.returnsUnavailable;
+}
+// Keep dismissals across outages. A changed outcome for the same watch is a
+// new review, not a replay of the result or permission to restart anything.
+export function observeReturns(
+  d: Data,
+  rows: ReturnStatus[] | undefined,
+  now: number,
+) {
+  if (!d.returnsSince || !d.pin || d.paused) return;
+  const since = d.returnsSince;
+  const available =
+    Array.isArray(rows) &&
+    rows.length <= 2 &&
+    new Set(rows.map((x) => x?.started)).size === rows.length &&
+    rows.every(
+      (x) =>
+        x &&
+        Number.isSafeInteger(x.started) &&
+        x.started > 0 &&
+        x.started <= now &&
+        ["waiting", "interrupted", "uncertain"].includes(x.kind),
+    );
+  const items = available
+    ? rows
+        .filter((x) => x.started >= since)
+        .map(
+          ({ started, kind }) =>
+            d.returns?.find(
+              (i) => i.started === started && i.kind === kind,
+            ) ?? { started, kind, sent: false, snooze: 0, hidden: false },
+        )
+    : d.returns;
+  if (
+    d.returnsUnavailable === !available &&
+    JSON.stringify(d.returns) === JSON.stringify(items)
+  )
+    return;
+  d.returns = items;
+  d.returnsUnavailable = !available;
+  d.revision++;
+}
+const returnTitles = {
+  waiting: "Still waiting for a delegated result",
+  interrupted: "Return tracking stopped before confirmation",
+  uncertain: "Result delivery could not be confirmed",
+};
 function candidates(d: Data, t: Task | null | undefined, now: number) {
   const list = d.items.map((i) => ({
     id: i.id,
@@ -57,11 +119,26 @@ function candidates(d: Data, t: Task | null | undefined, now: number) {
     start: i.due - (i.lead ?? 24) * hour,
     track: i,
   }));
+  const returns = (
+    !d.returnsSince || !d.pin || d.returnsUnavailable || d.paused
+      ? []
+      : (d.returns ?? [])
+  )
+    .filter((i) => !i.hidden)
+    .map((i) => ({
+      id: "return:" + i.started + ":" + i.kind,
+      kind: i.kind,
+      title: returnTitles[i.kind],
+      due: i.started,
+      start: i.started + (i.kind === "waiting" ? hour / 4 : 0),
+      track: i,
+    }));
   const seen = d.seen;
   if (d.tasks && t && seen && seen.key === t.key && !seen.hidden) {
     const due = seen.since + (t.blocked ? 0 : day);
     const all = [
       ...list,
+      ...returns,
       {
         id: "task:" + seen.key,
         kind: t.blocked ? "blocked" : "stalled",
@@ -75,7 +152,7 @@ function candidates(d: Data, t: Task | null | undefined, now: number) {
       i.kind === "blocked" ? 0 : i.due <= now ? 1 : 2;
     return all.sort((a, b) => priority(a) - priority(b) || a.due - b.due);
   }
-  return list.sort((a, b) => a.due - b.due);
+  return [...returns, ...list].sort((a, b) => a.due - b.due);
 }
 export function view(
   d: Data | undefined,
@@ -90,6 +167,14 @@ export function view(
     tasks: !!d?.tasks,
     goals: !!d?.goals,
     alerts: !!d?.pin,
+    returns: !!d?.returnsSince,
+    returnSource: !d?.returnsSince
+      ? "Off"
+      : d.paused
+        ? "Paused"
+        : d.returnsUnavailable
+          ? "Unavailable"
+          : "Connected",
     message,
     source: !d?.tasks
       ? "Off"
@@ -103,7 +188,7 @@ export function view(
     items: !d
       ? []
       : candidates(d, t, now)
-          .filter((i) => !i.id.startsWith("task:") || i.start <= now)
+          .filter((i) => "due" in i.track || i.start <= now)
           .map((i) => ({
             id: i.id,
             title: i.title,
@@ -143,12 +228,22 @@ export function change(
       d.tasks = false;
       delete d.seen;
       break;
+    case "returnsOn":
+      if (!d.pin || pin !== d.pin || d.paused || d.returnsSince)
+        return "Enable alerts and a verified Telegram return source first.";
+      d.returnsSince = now;
+      break;
+    case "returnsOff":
+      disconnectReturns(d);
+      break;
     case "alertsOn":
       if (!pin) return "Exactly one verified Telegram pairing is required.";
+      if (d.pin !== pin) disconnectReturns(d);
       if (d.pin !== pin) for (const i of d.items) i.overdueAlert = false;
       d.pin = pin;
       break;
     case "alertsOff":
+      disconnectReturns(d);
       d.pin = "";
       for (const i of d.items) i.overdueAlert = false;
       break;
@@ -206,8 +301,8 @@ export function change(
       const item = candidates(d, t, now).find((i) => i.id === c.id);
       if (
         !item ||
-        (c.action === "dismiss" && item.track !== d.seen) ||
-        (c.action === "done" && item.track === d.seen)
+        (c.action === "dismiss" && "due" in item.track) ||
+        (c.action === "done" && !("due" in item.track))
       )
         return "No longer available.";
       if (c.action === "snooze") {
@@ -221,7 +316,7 @@ export function change(
                 .withPlainTime("09:00").epochMilliseconds
             : now + 4 * hour;
         item.track.sent = false;
-      } else if (item.track === d.seen) d.seen!.hidden = true;
+      } else if ("hidden" in item.track) item.track.hidden = true;
       else d.items = d.items.filter((i) => i.id !== c.id);
       break;
     }

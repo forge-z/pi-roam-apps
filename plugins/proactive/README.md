@@ -1,6 +1,6 @@
 # Pi Proactive
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.3.0 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.0 · Pi Roam 1.12.0
 
 Open **Proactive** on the session rail or **Open Proactive**. Only the owner in a private session can select **Enable for this session**. The optional connections under **Sources & alerts** start off. No transcript, inbox, AI review, agent tool, automatic draft, external action or background model turn.
 
@@ -18,3 +18,9 @@ With alerts enabled, a new manual follow-up with an advance review can opt into 
 **0.2.3** · In the session sidebar or phone drawer, expand **Tools** below Search when two or more compatible shortcuts are installed. A single shortcut stays directly accessible. The group starts collapsed and remembers only its open/closed state in this browser when storage is available.
 
 **0.3.0 · Connect Goals** under **Sources & alerts** is separate and off by default. With Pi Goals 0.3+, see this session’s latest retained owner review: Pending, Unverified (reported complete), Verified by owner, Unknown or no retained objective. Deadlines display in São Paulo time, with overdue or late confirmations marked. Missing data never means success. Open Goals to check evidence. Only the connection setting is saved here. No criterion, checklist or evidence is requested from Goals. No background checks, alert counts, messages or resume actions from this source. Pause hides it; Disconnect Goals does not stop a run.
+
+### Delegated returns · 0.4.0
+
+With verified private Telegram alerts and Pi Telegram 0.24.0 follow-ups, the owner can choose **Sources & alerts → Connect returns**. Off by default, independent of extended rounds. Only watches started after connection qualify. The source reads timestamps and status for the observed pending group and the latest recorded interruption or uncertain dispatch, never answers, transcripts or chat identifiers. A pending return is ready for review after 15 minutes; work may still be running. Interruptions and uncertainty qualify on the next check. Early failures before observation may be invisible. This is not a delivery log.
+
+The usual count-only limits, private pairing, quiet hours and idle checks apply. No immediate message is guaranteed. The panel stores timestamps, outcome and review flags locally. **Dismiss** affects this signal only; a change of outcome can qualify again. A confirmed return clears its pending review on refresh. Disconnecting returns or turning alerts off clears the source's local review state, not the Telegram checkpoint. No AI, restart or resend.

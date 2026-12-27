@@ -51,6 +51,7 @@ test(
       alertBus = channel("forge.proactive.telegram.v1"),
       tick = channel("forge.scheduler.maintenance.v1");
     const counts = [];
+    let returns = [];
     let seen = 0;
     const read = (q) =>
       q.offers.push(async () => {
@@ -60,6 +61,7 @@ test(
     const send = (q) =>
       q.offers.push({
         target: "sample",
+        returns: async () => returns,
         deliver: async (fn) => {
           const count = await fn();
           if (count) counts.push(count);
@@ -141,6 +143,17 @@ test(
       await act("resume");
       assert.equal(s.objective.outcome, "Unknown");
       await act("goalsOff");
+      await act("returnsOn");
+      assert.ok(s.returns);
+      returns = [
+        { kind: "uncertain", started: Date.now(), text: "must not cross" },
+      ];
+      await act("get");
+      assert.equal(s.items.filter((i) => i.kind === "uncertain").length, 1);
+      assert.ok(!JSON.stringify(s).includes("must not cross"));
+      await act("alertsOff");
+      assert.equal(s.returns, false);
+      assert.ok(!s.items.some((i) => i.kind === "uncertain"));
       assert.equal(s.objective, undefined);
       await act("clear");
       assert.equal(s.enabled, false);

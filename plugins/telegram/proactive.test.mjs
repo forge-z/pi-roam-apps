@@ -61,3 +61,40 @@ test("verified and idle only, muted defers, opaque count, abort and unsubscribe"
     remove();
   }
 });
+
+test("return source exposes only timing and outcome on its exact live binding", async (t) => {
+  const cfg = { session: "private", person: "owner", followups: true };
+  const stop = new AbortController();
+  let state = {
+    watching: 100,
+    issue: { started: 50, kind: "uncertain", body: "hidden" },
+    pending: { tag: "hidden" },
+  };
+  const close = offerProactive(
+    cfg,
+    "pin",
+    {},
+    {},
+    async () => state,
+    stop.signal,
+    () => true,
+  );
+  t.after(close);
+  const q = { session: cfg.session, person: cfg.person, offers: [] };
+  channel("forge.proactive.telegram.v1").publish(q);
+  const source = q.offers[0].returns;
+  assert.deepEqual(await source(), [
+    { started: 100, kind: "waiting" },
+    { started: 50, kind: "uncertain" },
+  ]);
+  state = {
+    ...state,
+    delivery: "follow-up dispatching",
+    returnAttempt: Date.now(),
+  };
+  assert.equal(await source(), undefined);
+  state.returnAttempt -= 61000;
+  assert.equal((await source()).length, 2);
+  stop.abort();
+  assert.equal(await source(), undefined);
+});

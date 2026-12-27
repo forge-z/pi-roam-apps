@@ -405,3 +405,60 @@ test("one stale, mixed, ambiguous or unproven member closes the whole seven-chil
     );
   }
 });
+
+test("only registered newer tags of the same binding may join; each must bind to its exact input", async () => {
+  const { join } = receipts(1, true);
+  const owner = tag + " @person:42";
+  for (const bad of [
+    owner,
+    "Telegram 123456/8",
+    "Telegram 234567/8 @person:42",
+    "Telegram 123456/8 @person:43",
+    "not a tag",
+  ])
+    assert.equal(join(owner, bad), false);
+  for (const mode of [
+    "valid",
+    "default",
+    "same-id",
+    "foreign",
+    "unexpected",
+    "unbound",
+  ]) {
+    const f = fixture(),
+      group = receipts(1, mode !== "default");
+    const tag2 = "Telegram 123456/8";
+    for (const changes of f.commits.slice(0, -1)) group.advance({ changes });
+    assert.equal(group.join(tag, tag2), mode !== "default");
+    const orig = f.tx.submissionByRequest(),
+      second = {
+        ...orig,
+        id: mode === "same-id" ? orig.id : 16,
+        entry: 15,
+        answer: 17,
+      };
+    f.tx.submissionByRequest = (_, key) =>
+      key.endsWith(":8") && mode !== "unbound" ? second : orig;
+    f.main.splice(
+      3,
+      0,
+      input(15, {
+        kind: "plugin",
+        plugin: mode === "foreign" ? "other" : "forge.telegram",
+        name: tag2,
+      }),
+      answer(17, "Acknowledged"),
+    );
+    group.advance({ changes: [{ type: "submission", value: second }] });
+    if (mode === "unexpected")
+      group.advance({
+        changes: [{ type: "submission", value: { ...second, id: 23 } }],
+      });
+    group.advance({ changes: f.commits.at(-1) });
+    assert.equal(
+      (await completion(f.tx, f.settings, 1, tag, group.chain)).kind,
+      mode === "valid" ? "reply" : "skip",
+      mode,
+    );
+  }
+});

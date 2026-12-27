@@ -8,6 +8,12 @@ const time = (s: string) =>
     timeStyle: "short",
   });
 const hints: Record<string, string> = {
+  waiting:
+    "No confirmed return after 15 minutes. Work may still be running. Check the main session.",
+  interrupted:
+    "Open the main session for the result. This does not mean the work failed.",
+  uncertain:
+    "Check Telegram and the main session before acting. No message will be resent.",
   deadline: "Review the deadline and decide what needs to happen next.",
   reply: "Check the original conversation for a reply before following up.",
   blocked: "Check what is blocking this task in Tasks.",
@@ -75,13 +81,14 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   }, []);
   const ready = s?.items.filter((i) => i.ready) ?? [];
   function card(i: State["items"][number]) {
-    const task = i.kind === "blocked" || i.kind === "stalled";
+    const result = i.id.startsWith("return:");
+    const task = result || i.kind === "blocked" || i.kind === "stalled";
     return (
       <article key={i.id}>
         <small>
           {i.overdue && <b>Overdue · </b>}
-          {task ? "Tasks" : "Manual"} · {i.kind} · {time(i.due)}{" "}
-          {i.snoozed ? " · Snoozed" : ""}
+          {result ? "Telegram" : task ? "Tasks" : "Manual"} · {i.kind} ·{" "}
+          {time(i.due)} {i.snoozed ? " · Snoozed" : ""}
         </small>
         <strong>{i.title}</strong>
         <p>{hints[i.kind]}</p>
@@ -289,6 +296,19 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                 }}
               >
                 {s.alerts ? "Turn off alerts" : "Enable alerts"}
+              </button>
+              <p>Delegated returns · {s.returnSource}</p>
+              <small>
+                Review new pending returns after 15 minutes and interrupted or
+                uncertain deliveries. Includes count-only alerts. No replay or
+                conversation access.
+              </small>
+              <br />
+              <button
+                disabled={!s.returns && (!s.alerts || s.paused)}
+                onClick={() => act(s.returns ? "returnsOff" : "returnsOn")}
+              >
+                {s.returns ? "Disconnect returns" : "Connect returns"}
               </button>
               <hr />
               <button

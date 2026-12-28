@@ -11,6 +11,7 @@ import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ThingBlocks } from "@earendil-works/pi-roam/v1/server";
 import {
   type Cursor,
+  type InboxIdentity,
   validatePage,
   validSource,
   exact,
@@ -71,7 +72,7 @@ function result(raw: unknown, bot: string, cursor?: Cursor) {
   return parsed;
 }
 
-function checkSchema(schema: unknown, operation: string) {
+function mailbox(schema: unknown, dedicated?: string) {
   check(record(schema) && schema.type === "object");
   const { properties, required = [] } = schema;
   check(exact(properties, "operation", "input"));
@@ -81,20 +82,49 @@ function checkSchema(schema: unknown, operation: string) {
   );
   const op = properties.operation;
   check(record(op));
-  if (op.enum === undefined) return check(op.const === operation);
-  check(only(op.enum) === operation);
-  check(op.const === undefined || op.const === operation);
+  const names = op.enum === undefined ? [op.const] : op.enum;
+  check(
+    Array.isArray(names) &&
+      names.length <= 5 &&
+      new Set(names).size === names.length,
+  );
+  if (dedicated) {
+    const operation = dedicated + ".changes";
+    check(
+      only(names) === operation &&
+        (op.const === undefined || op.const === operation),
+    );
+    return { bot: dedicated, names };
+  }
+  // Other apps and writes can coexist, but never another mailbox.
+  check(
+    op.type === "string" &&
+      op.const === undefined &&
+      record(properties.input) &&
+      properties.input.type === "object",
+  );
+  check(typeof names[0] === "string");
+  const bot = names[0].split(".")[0];
+  check(/^[a-z][a-z0-9_]{0,23}$/.test(bot) && bot !== "admin");
+  const allowed = ["list", "thread", "post", "reply", "changes"].map(
+    (k) => bot + "." + k,
+  );
+  check(names.includes(bot + ".changes") && names.includes(bot + ".thread"));
+  const ops = [...names].sort();
+  check(ops.every((n) => allowed.includes(n)));
+  return { bot, names: ops };
 }
 
-// Holding an MCP thing can connect, even to a program. Previews inspect only
-// placement, sharing and policy; keep those live through the entire read.
+// Never hold an arbitrary MCP thing: that can start a program. A dedicated
+// review stays local. Explicit session discovery may connect to list tools,
+// but only a separately approved request can call the single fixed query.
 export async function inboxSource(
   session: SessionId,
   ctx: Ctx<PiRoamPrincipal>,
   request?: {} | Cursor,
   expectedKey?: string,
-  ready?: () => Promise<boolean>,
-): Promise<{ key: string; bot: string; page?: unknown }> {
+  ready?: (shared?: string) => Promise<boolean>,
+): Promise<InboxIdentity & { page?: unknown }> {
   try {
     const { abortSignal } = ctx;
     check(ctx.principal?.kind === "server" && abortSignal && session);
@@ -109,18 +139,22 @@ export async function inboxSource(
     let shareWatch;
     try {
       const local = () => {
-        const matches = list.list.value.rows.filter(
-          (r) => r.from === null && r.name.startsWith("inbox_"),
+        const rows = list.list.value.rows.filter((r) => r.from === null);
+        const matches = rows.filter((r) => r.name.startsWith("inbox_"));
+        const r = only(
+          matches.length
+            ? matches
+            : rows.filter((r) => r.name.toLowerCase() === "executor"),
         );
-        const r = only(matches);
         check(r.kind === kind && r.kept === null && r.blocked === null);
         check(r.hidden === false && r.available === true && r.letIn === true);
-        check(/^inbox_[a-z][a-z0-9_]{0,23}$/.test(r.name));
         return r;
       };
       const { thing, name } = local();
-      const bot = name.slice("inbox_".length);
-      const operation = `${bot}.changes`;
+      const dedicated = name.startsWith("inbox_") ? name.slice(6) : undefined;
+      if (dedicated !== undefined)
+        check(/^[a-z][a-z0-9_]{0,23}$/.test(dedicated));
+      else check(ready && (request === undefined || expectedKey !== undefined));
       const target = { workspace: session, thing };
       const policy = await ctx.get(ThingBlocks, { thing, kind });
       const shares = await ctx.get(ShareList, target);
@@ -128,8 +162,16 @@ export async function inboxSource(
       const destination = () => {
         abortSignal.throwIfAborted();
         if (shares.state) check(shares.state.value.kind === "live");
-        const share = only(shares.list.value.rows);
-        check(share.owner === true && share.party.kind === "person");
+        const { rows } = shares.list.value;
+        check(rows.length === (dedicated ? 1 : 2));
+        check(rows.some((r) => r.owner === true && r.party.kind === "person"));
+        // ShareList contains effective roles only. Even Viewer gives an agent Use.
+        if (!dedicated)
+          check(
+            rows.some(
+              (r) => r.party.kind === "agent" && r.party.session === session,
+            ),
+          );
         const row = local();
         check(list.state.value.kind === "live");
         check(row.thing === thing && row.name === name);
@@ -139,25 +181,35 @@ export async function inboxSource(
         return runs.url;
       };
       const url = destination();
-      const key = fingerprint(session, thing, url, name, operation);
-      if (request === undefined && expectedKey === undefined)
-        return { key, bot };
-      check(key === expectedKey);
-      const cursor = readCursor(request, bot);
-      if (ready) check((await ready()) && destination() === url);
+      const pin = (...ops: string[]) =>
+        fingerprint(session, thing, url, name, ...ops);
+      const shared = dedicated ? undefined : pin();
+      const fixed = dedicated
+        ? { key: pin(dedicated + ".changes"), bot: dedicated }
+        : undefined;
+      if (fixed && request === undefined && expectedKey === undefined)
+        return fixed;
+      if (fixed) check(fixed.key === expectedKey);
+      let cursor = fixed ? readCursor(request, fixed.bot) : undefined;
+      if (ready) check((await ready(shared)) && destination() === url);
       const ref = await ctx.get(McpServerKind.contract, target);
       const identity = () => {
         check(destination() === url && ref.state.value.kind === "live");
         const server = withTicks(ref, "read", "edit", "use");
         check(server);
-        check(server.name.value === name && server.alias.value === name);
+        check(server.name.value === name);
+        const alias = server.alias.value;
+        check(
+          dedicated ? alias === name : alias === "" || alias === "executor",
+        );
         const transport = server.transport.value;
         check(transport?.kind === "http" && transport.url === url);
         check(server.source.value === null && server.signedIn.value === true);
         return server;
       };
-      const { status } = identity();
-      if (request === undefined) return { key, bot }; // Sign-in check only.
+      const { status, alias } = identity();
+      const approvedAlias = alias.value;
+      if (fixed && request === undefined) return fixed;
       if (status.value.kind === "connecting")
         await until(
           status,
@@ -169,20 +221,32 @@ export async function inboxSource(
         check(server.status.value.kind === "connected");
         const names = server.tools.value.map((t) => t.name);
         check(new Set(names).size === names.length);
-        check(only(names.filter((n) => !builtins.includes(n))) === tool);
+        check(server.alias.value === approvedAlias && names.includes(tool));
+        if (dedicated)
+          check(only(names.filter((n) => !builtins.includes(n))) === tool);
         const schemas = server.inputSchemas.value;
         check(exact(schemas, ...names));
-        checkSchema(schemas[tool], operation);
-        return server;
+        const box = mailbox(schemas[tool], dedicated);
+        const who = fixed ?? {
+          bot: box.bot,
+          key: pin(approvedAlias, ...box.names),
+          shared,
+        };
+        if (expectedKey !== undefined) check(expectedKey === who.key);
+        return { server, who };
       };
-      if (ready) check(await ready());
-      const raw = await wrapper().call(
+      if (ready) check(await ready(shared));
+      const { server, who } = wrapper();
+      if (request === undefined) return who;
+      const operation = who.bot + ".changes";
+      if (!fixed) cursor = readCursor(request, who.bot);
+      const raw = await server.call(
         { tool, arguments: { operation, input: { ...cursor } } },
         ctx,
       );
-      if (ready) check(await ready());
+      if (ready) check(await ready(shared));
       wrapper();
-      return { key, bot, page: result(raw, bot, cursor) };
+      return { ...who, page: result(raw, who.bot, cursor) };
     } finally {
       await Promise.all([watch.stop(), shareWatch?.stop()]);
     }

@@ -272,13 +272,14 @@ export type Inbox = {
   due(link: Link): boolean;
   check(link: Link, busy?: boolean): Promise<Hit | undefined>;
 };
+export type InboxIdentity = { key: string; bot: string; shared?: string };
 export type Probe = (
   link: Link,
   request: undefined | {} | Cursor,
   signal: AbortSignal,
   expectedKey?: string,
-  ready?: () => Promise<boolean>,
-) => Promise<{ key: string; bot: string; page?: unknown }>;
+  ready?: (shared?: string) => Promise<boolean>,
+) => Promise<InboxIdentity & { page?: unknown }>;
 
 type Watch = WindowState & {
   scope: string;
@@ -351,7 +352,7 @@ export function validatePage(
   return result;
 }
 
-// Private owner callbacks only. The local probe never opens a remote connection.
+// Private owner callbacks only. Only a review may select a session connection.
 // A pin proves equality with the review; it cannot substitute for live access.
 export function inboxWatch(
   db: DatabaseSync,
@@ -384,12 +385,18 @@ export function inboxWatch(
       AND (${reserved ? 1 : 0}=0 OR due=${r.due})`
     );
   }
-  // Preview checks the scope. Approved reads also check the grant and pin.
+  // A live shared read already verifies its schema and access both before
+  // and after the call. Remember only how to address the next one. Never
+  // use a hint for review, dispatch, a failed read or a different grant.
+  const hints = new WeakMap<Link, { grant: string; who: InboxIdentity }>();
   async function identify(
     link: Link,
     binding: string | Watch,
-    reserved = true,
-    expected?: string,
+    {
+      reserved = true,
+      expected,
+      hint,
+    }: { reserved?: boolean; expected?: string; hint?: InboxIdentity } = {},
   ) {
     const r = typeof binding === "string" ? undefined : binding;
     const valid = () =>
@@ -398,17 +405,25 @@ export function inboxWatch(
       requireValid(valid());
       const main = await bounded(() => link.main());
       if (!present(main) || !valid()) throw Error();
-      const ready = async () => (await link.main()) === main && valid();
-      const { key, bot } = await bounded((signal) =>
-        probe(link, undefined, signal, expected, expected ? ready : undefined),
-      );
+      // Before holding a shared login, check its destination and main against
+      // the review. Dedicated approvals have no suffix and cannot switch.
+      const suffix = (id?: string) => (id ? ":" + fingerprint(main, id) : "");
+      const ready = async (id?: string) =>
+        (!r || !id || r.pin.endsWith(suffix(id))) &&
+        (await link.main()) === main &&
+        valid();
+      const { key, bot, shared } =
+        hint ??
+        (await bounded((signal) =>
+          probe(link, undefined, signal, expected, ready),
+        ));
       requireValid(valid() && sha(key));
       requireValid(
         typeof bot === "string" && /^[a-z][a-z0-9_]{0,23}$/.test(bot),
       );
-      requireValid(await bounded(ready));
-      const pin = fingerprint(main, key, bot);
-      if (!r || r.pin === pin) return { main, key, bot, pin };
+      requireValid(await bounded(() => ready(shared)));
+      const pin = fingerprint(main, key, bot) + suffix(shared);
+      if (!r || r.pin === pin) return { main, key, bot, pin, shared };
     } catch {
       /* No provider diagnostics in Telegram. */
     }
@@ -424,7 +439,7 @@ export function inboxWatch(
   async function read(
     link: Link,
     r: Watch,
-    who: { key: string; main: string; bot: string },
+    who: InboxIdentity & { main: string },
     at?: number,
   ) {
     const timely = () => at === undefined || sameMinute(at);
@@ -433,27 +448,35 @@ export function inboxWatch(
         ? undefined
         : { source: who.bot + "_" + r.generation, after: r.cursor };
     // Keep the expected cursor private. MCP can still be connecting at Stop.
-    const ready = async () =>
-      (await link.main()) === who.main && live(link, r) && timely();
+    const ready = async (id?: string) =>
+      id === who.shared &&
+      (await link.main()) === who.main &&
+      live(link, r) &&
+      timely();
     const result = bounded((signal) =>
       probe(link, { ...cursor }, signal, who.key, ready),
     );
     // Only a poll can issue a warning, and only after revalidating access.
     const response = await (cursor ? result.catch(() => undefined) : result);
-    if (!timely() || !(await identify(link, r)) || !live(link, r)) return;
+    if (!timely()) return;
+    const verified = response?.shared ? response : undefined;
+    if (!(await identify(link, r, { hint: verified })) || !live(link, r))
+      return;
     if (response && (response.key !== who.key || response.bot !== who.bot)) {
       revoke(r.grant);
       return;
     }
     try {
-      return validatePage(response?.page, who.bot, cursor, r.head);
+      const page = validatePage(response?.page, who.bot, cursor, r.head);
+      if (verified) hints.set(link, { grant: r.grant, who });
+      return page;
     } catch {
       return null; // Invalid page, unlike a stale or revoked read (undefined).
     }
   }
 
   const unavailable =
-    "Bot Inbox unavailable or access changed. Check the private pairing and dedicated read-only connection.";
+    "Bot Inbox unavailable. Check private pairing and the local Executor login. It must list .changes and .thread for one mailbox. A dedicated inbox_ connection takes priority.";
   const stale = "Approval unavailable. Review Bot Inbox again.";
   const stopped =
     "Bot Inbox stopped. Already launched work is not cancelled. Other Crons unchanged.";
@@ -467,8 +490,8 @@ export function inboxWatch(
         Watch | undefined;
     for (const [token, item] of pending)
       if (item.scope === scope || item.until <= now()) pending.delete(token);
-    const who = await identify(link, scope);
-    if (!who || (r && (who.pin !== r.pin || !live(link, r, false)))) {
+    const who = await identify(link, r ?? scope, { reserved: false });
+    if (!who || (r && !live(link, r, false))) {
       if (r) revoke(r.grant);
       return {
         text: r ? stopped + " " + unavailable : unavailable,
@@ -486,7 +509,10 @@ export function inboxWatch(
     const { main, key, bot, pin } = who;
     const stop = r?.grant;
     pending.set(token, { scope, main, pin, stop, due, until, expires });
-    const title = `Bot Inbox · ${bot}.changes · dedicated read-only connection ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
+    const source = who.shared
+      ? "existing Executor (login may allow writes; code polls only the operation above)"
+      : "dedicated read-only connection";
+    const title = `Bot Inbox · ${bot}.changes · ${source} ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
     const text = r
       ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
       : [
@@ -494,7 +520,7 @@ export function inboxWatch(
           "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check. Overnight events wait.",
           `Every 60 seconds, 07:00–22:00 inclusive (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 901 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
           `Alerts only: “${notice}” No AI.`,
-          "Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools, not the monitor login, to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.",
+          `Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools (${bot}.thread) to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.`,
           `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
     return { text, active: !!r, token };
@@ -585,7 +611,9 @@ export function inboxWatch(
       RETURNING *` as Watch | undefined;
     if (!r) return;
     empty.set(link, minute(at));
-    const who = await identify(link, r);
+    const prior = hints.get(link);
+    const hint = prior?.grant === r.grant ? prior.who : undefined;
+    const who = await identify(link, r, { hint });
     if (!who || !live(link, r) || !sameMinute(at)) return;
     const page = await read(link, r, who, at);
     if (page === undefined || !sameMinute(at) || !live(link, r)) return;
@@ -596,10 +624,9 @@ export function inboxWatch(
       bot: who.bot,
       current: async (dispatch = false) => {
         try {
-          const key = dispatch && !r.failed ? who.key : undefined;
-          return (
-            !!(await identify(link, r, false, key)) && live(link, r, false)
-          );
+          const expected = dispatch && !r.failed ? who.key : undefined;
+          const same = await identify(link, r, { reserved: false, expected });
+          return !!same && live(link, r, false);
         } catch {
           return false; // e.g. shutdown while waiting for delivery
         }

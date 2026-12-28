@@ -1,9 +1,9 @@
 {
   "name": "forge-scheduler",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "type": "module",
   "private": true,
-  "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks.",
+  "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks with an existing or dedicated Executor login.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": { "./contract.ts": "./contract.ts" },

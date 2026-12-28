@@ -9,15 +9,6 @@ import {
   untilAborted,
   type Ctx,
   type PiRoamPrincipal,
-} from "@earendil-works/pi-roam/v1";
-import {
-  callerKey,
-  OwnerAccess,
-  Things,
-} from "@earendil-works/pi-roam/v1/server";
-import { withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { randomUUID } from "node:crypto";
-import {
   defineFacet,
   BACKGROUND_CONTEXT as recovery,
   eq,
@@ -31,11 +22,15 @@ import {
   type Context,
 } from "@earendil-works/pi-roam/v1";
 import {
+  callerKey,
+  OwnerAccess,
+  Things,
   admitOwner,
   OneThing,
   thingServer,
 } from "@earendil-works/pi-roam/v1/server";
-import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { withSecret, Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { randomUUID } from "node:crypto";
 import {
   Availability,
   visible,
@@ -160,6 +155,10 @@ export default defineFacet((host) => {
       vault = self.get(Secrets, {}),
       seed = self.get(OneThing, { kind: Logins.name }).thing;
     type Page = Ctx<PiRoamPrincipal>;
+    type GrantChoice = Omit<
+      Parameters<typeof index.grant>[0],
+      "person" | "session"
+    >;
     async function owner(ctx: Page) {
       const who = ctx.principal;
       if (
@@ -187,18 +186,7 @@ export default defineFacet((host) => {
     const last = new Map<string, number>();
     const adapter = {
       grantDays: 30,
-      async grant(
-        ctx: Page,
-        session: SessionId,
-        choice: {
-          days: 30;
-          origin: string;
-          id: string;
-          revision: string;
-          url: string;
-          shape: string;
-        },
-      ) {
+      async grant(ctx: Page, session: SessionId, choice: GrantChoice) {
         const person = await owner(ctx);
         const { origin, id, revision, url, shape } = choice;
         if (
@@ -295,7 +283,7 @@ export default defineFacet((host) => {
       },
       async fill(
         ctx: Page,
-        choice: { origin: string; id: string; revision: string },
+        choice: Omit<Static<typeof lookup>, "person">,
         apply: (username: string, password: string) => Promise<boolean>,
         session: SessionId,
       ) {
@@ -398,13 +386,8 @@ export default defineFacet((host) => {
               query(Rows).where((r) => eq(r.person, person)),
             )) {
               const websites = extra(await tx.get(sites, { person, id }));
-              list.push({
-                id,
-                name,
-                url,
-                revision,
-                ...(websites.length ? { websites } : {}),
-              });
+              const item = { id, name, url, revision };
+              list.push(websites.length ? { ...item, websites } : item);
             }
             return list.sort((a, b) => a.name.localeCompare(b.name));
           }, ctx),
@@ -459,7 +442,8 @@ export default defineFacet((host) => {
           }, ctx),
         change: ({ person, id, revision, next, handle }, ctx) =>
           self.tx(async (tx) => {
-            const old = await tx.get(rows, { person, id });
+            const key = { person, id };
+            const old = await tx.get(rows, key);
             if (
               old ? old.revision !== revision : !!revision || !next || !handle
             ) {
@@ -471,7 +455,7 @@ export default defineFacet((host) => {
             }
             if (next && !handle && next.url !== old?.url)
               return "Enter both credentials when changing the URL.";
-            const oldSites = await tx.get(sites, { person, id });
+            const oldSites = await tx.get(sites, key);
             const websites = next?.websites ?? [];
             if (
               next &&
@@ -482,11 +466,9 @@ export default defineFacet((host) => {
               )
             )
               return "Enter both credentials to allow another website.";
-            if (websites.length) {
-              const urls = JSON.stringify(websites);
-              if (oldSites) tx.update(sites, { person, id }, { urls });
-              else tx.put(sites, { person, id, urls });
-            } else if (oldSites) tx.delete(sites, { person, id });
+            if (websites.length)
+              tx.put(sites, { ...key, urls: JSON.stringify(websites) });
+            else if (oldSites) tx.delete(sites, key);
             if (old)
               for await (const grant of tx.rows(
                 grants,
@@ -500,26 +482,14 @@ export default defineFacet((host) => {
                   });
             if (old && (!next || handle))
               tx.put(pending, { person, handle: old.handle });
-            if (!next) tx.delete(rows, { person, id });
-            else if (old)
-              tx.update(
-                rows,
-                { person, id },
-                {
-                  name: next.name,
-                  url: next.url,
-                  revision: next.revision,
-                  handle: handle || old.handle,
-                },
-              );
+            if (!next) tx.delete(rows, key);
             else
               tx.put(rows, {
-                id,
+                ...key,
                 name: next.name,
                 url: next.url,
                 revision: next.revision,
-                person,
-                handle,
+                handle: old && !handle ? old.handle : handle,
               });
             return "ok";
           }, ctx),

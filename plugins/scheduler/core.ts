@@ -78,14 +78,13 @@ export function openAgenda(
   ])
     if (!columns.some((c) => c.name === name))
       db.exec("ALTER TABLE reminders ADD COLUMN " + name + " " + type);
-  const claimWatch = deliveryGate(db);
+  // SQLite binds each tagged expression as a parameter and reuses the statement.
+  const sql = db.createTagStore();
+  const claimWatch = deliveryGate(db, sql);
   function first(scope: string, now: number, isolatedOnly = false) {
-    const target = isolatedOnly ? " AND target LIKE 'isolated:%'" : "";
-    return db
-      .prepare(
-        `SELECT * FROM reminders WHERE scope=? AND paused=0 AND due<=?${target} ORDER BY due,id LIMIT 1`,
-      )
-      .get(scope, now) as Row | undefined;
+    return sql.get`SELECT * FROM reminders WHERE scope=${scope} AND paused=0 AND due<=${now}
+      AND (${isolatedOnly ? 0 : 1} OR target LIKE 'isolated:%') ORDER BY due,id LIMIT 1` as
+      Row | undefined;
   }
   function heading(r: Row) {
     if (r.mode === predicate)
@@ -102,11 +101,7 @@ export function openAgenda(
       .trim();
     if (input === "historico")
       return (
-        db
-          .prepare(
-            "SELECT * FROM history WHERE scope=? ORDER BY rowid DESC LIMIT 10",
-          )
-          .all(scope)
+        sql.all`SELECT * FROM history WHERE scope=${scope} ORDER BY rowid DESC LIMIT 10`
           .map(
             (h) =>
               `#${h.id} · ${({ enviado: "sent", falha: "failed", incerto: "unknown" } as Record<string, string>)[String(h.status)] ?? h.status} · ${stamp(Number(h.at), defaultZone)}`,
@@ -121,23 +116,17 @@ export function openAgenda(
       const r = rows.find((item) => item.id === Number(edit[2]));
       if (!r) return "Reminder not found.";
       if (edit[1] === "cancelar") {
-        db.prepare("DELETE FROM reminders WHERE scope IN (?,?,?) AND id=?").run(
-          scope,
-          taskScope(scope),
-          watchScope(scope),
-          r.id,
-        );
+        sql.run`DELETE FROM reminders
+          WHERE scope IN (${scope}, ${taskScope(scope)}, ${watchScope(scope)}) AND id=${r.id}`;
         return `Deleted #${r.id}.`;
       }
       if (r.remaining) {
         if (edit[1] !== "pausar")
           return "Review and enable this AI task in Tools → Crons.";
-        db.prepare(
-          "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE scope=? AND id=?",
-        ).run(
-          r.mode === predicate ? watchScope(scope) : taskScope(scope),
-          r.id,
-        );
+        const rowScope =
+          r.mode === predicate ? watchScope(scope) : taskScope(scope);
+        sql.run`UPDATE reminders SET paused=1, target=NULL, revision=revision+1
+          WHERE scope=${rowScope} AND id=${r.id}`;
         return "Paused #" + r.id + ".";
       }
       if (r.mode === "em") return "One-time reminders cannot be paused.";
@@ -145,9 +134,8 @@ export function openAgenda(
       if (edit[1] === "retomar" && !r.paused) return describe(r);
       r.paused = Number(edit[1] === "pausar");
       if (!r.paused) r.due = next(now, r.mode, r.clock, r.zone);
-      db.prepare(
-        "UPDATE reminders SET paused=?,due=? WHERE scope=? AND id=?",
-      ).run(r.paused, r.due, scope, r.id);
+      sql.run`UPDATE reminders SET paused=${r.paused}, due=${r.due}
+        WHERE scope=${scope} AND id=${r.id}`;
       return describe(r);
     }
     const once = /^em (\d{1,5}[mhd])\s+(.+)$/s.exec(input);
@@ -165,11 +153,10 @@ export function openAgenda(
     return manage(scope, { action: "create", text: body, when, zone }, now);
   }
   function rowsFor(scope: string) {
-    const rows = db
-      .prepare(
-        "SELECT id,body,due,mode,clock,zone,paused,remaining,target,revision,budget,expires FROM reminders WHERE scope IN (?,?,?) ORDER BY due,id",
-      )
-      .all(scope, taskScope(scope), watchScope(scope)) as Row[];
+    const rows = sql.all`SELECT id,body,due,mode,clock,zone,paused,
+      remaining,target,revision,budget,expires FROM reminders
+      WHERE scope IN (${scope}, ${taskScope(scope)}, ${watchScope(scope)})
+      ORDER BY due,id` as Row[];
     // Preserve byte-for-byte legacy approval snapshots.
     for (const row of rows)
       if (row.mode !== predicate) {
@@ -288,65 +275,42 @@ export function openAgenda(
       if (watch) {
         const expires = now + 86400000;
         if (due >= expires) return "Choose a slot within 24 hours.";
-        const result = db
-          .prepare(
-            "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining,budget,expires) VALUES(?,?,?,?,?,?,1,?,?,?)",
-          )
-          .run(
-            watchScope(scope),
-            body,
-            due,
-            predicate,
-            clock,
-            zone,
-            count,
-            Math.min(count, 3),
-            expires,
-          );
+        const result = sql.run`INSERT INTO reminders
+          (scope,body,due,mode,clock,zone,paused,remaining,budget,expires)
+          VALUES(${watchScope(scope)}, ${body}, ${due}, ${predicate}, ${clock}, ${zone},
+            1, ${count}, ${Math.min(count, 3)}, ${expires})`;
         return `Pending delivery watch #${result.lastInsertRowid} · ${count} checks. Not active. Owner review required in Telegram /menu → Tools → Crons → Pending before the first slot.`;
       }
-      const result = db
-        .prepare(
-          "INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining) VALUES(?,?,?,?,?,?,1,?)",
-        )
-        .run(taskScope(scope), body, due, mode, clock, zone, count);
+      const result = sql.run`INSERT INTO reminders(scope,body,due,mode,clock,zone,paused,remaining)
+        VALUES(${taskScope(scope)}, ${body}, ${due}, ${mode}, ${clock}, ${zone}, 1, ${count})`;
       if (receipt) receipt.id = Number(result.lastInsertRowid);
       return `Pending AI task #${result.lastInsertRowid} · ${stamp(due, zone)} · ${count} run(s). Not active. Review and enable in Telegram /menu → Tools → Crons.`;
     }
     if (old)
-      db.prepare(
-        "UPDATE reminders SET body=?,due=?,mode=?,clock=?,zone=?,paused=? WHERE scope=? AND id=?",
-      ).run(body, due, mode, clock, zone, paused, scope, old.id);
-    else
-      key = Number(
-        db
-          .prepare(
-            "INSERT INTO reminders(scope,body,due,mode,clock,zone) VALUES(?,?,?,?,?,?)",
-          )
-          .run(scope, body, due, mode, clock, zone).lastInsertRowid,
-      );
+      sql.run`UPDATE reminders SET body=${body}, due=${due}, mode=${mode}, clock=${clock},
+        zone=${zone}, paused=${paused} WHERE scope=${scope} AND id=${old.id}`;
+    else {
+      const result = sql.run`INSERT INTO reminders(scope,body,due,mode,clock,zone)
+        VALUES(${scope}, ${body}, ${due}, ${mode}, ${clock}, ${zone})`;
+      key = Number(result.lastInsertRowid);
+    }
     return (
       (old ? "Updated " : "Created ") +
       describe(rowsFor(scope).find((r) => r.id === key)!)
     );
   }
   function record(scope: string, id: number, now: number, status: string) {
-    const ticket = Number(
-      db
-        .prepare("INSERT INTO history VALUES(?,?,?,?)")
-        .run(scope, id, now, status).lastInsertRowid,
-    );
+    const result = sql.run`INSERT INTO history VALUES(${scope}, ${id}, ${now}, ${status})`;
     // Telegram tracks at most one AI turn per binding. Its ticket must
     // survive a burst of reminders, or finish() cannot confirm the report.
-    db.prepare(
-      `DELETE FROM history WHERE scope=? AND rowid NOT IN (
-        SELECT rowid FROM history WHERE scope=?
-        ORDER BY rowid = (SELECT max(rowid) FROM history
-          WHERE scope=? AND status IN ('claimed','diagnostic claimed') AND at BETWEEN ? AND ?) DESC,
-          rowid DESC LIMIT 50
-      )`,
-    ).run(scope, scope, scope, now - 30 * 60_000, now);
-    return ticket;
+    sql.run`DELETE FROM history WHERE scope=${scope} AND rowid NOT IN (
+      SELECT rowid FROM history WHERE scope=${scope}
+      ORDER BY rowid = (SELECT max(rowid) FROM history
+        WHERE scope=${scope} AND status IN ('claimed','diagnostic claimed')
+        AND at BETWEEN ${now - 30 * 60_000} AND ${now}) DESC,
+        rowid DESC LIMIT 50
+    )`;
+    return Number(result.lastInsertRowid);
   }
   function handle(q: any, now = Date.now()) {
     const scope = q.scope;
@@ -354,15 +318,12 @@ export function openAgenda(
     if (q.op === "due" && q.features === predicate) return predicate;
     if (q.op === "due" && q.features) return "isolated-v1";
     if (q.op === "clearReports")
-      return db.prepare("DELETE FROM reports WHERE scope=?").run(scope).changes;
+      return sql.run`DELETE FROM reports WHERE scope=${scope}`.changes;
     if (q.op === "rows" && q.history === true) {
       const id = Number.isSafeInteger(q.id) ? q.id : null;
       return {
-        events: db
-          .prepare(
-            "SELECT id,at,status FROM history WHERE scope=? AND (? IS NULL OR id=?) ORDER BY rowid DESC LIMIT 50",
-          )
-          .all(scope, id, id),
+        events: sql.all`SELECT id,at,status FROM history
+          WHERE scope=${scope} AND (${id} IS NULL OR id=${id}) ORDER BY rowid DESC LIMIT 50`,
       };
     }
     if (q.op === "rows") return rowsFor(scope);
@@ -388,35 +349,23 @@ export function openAgenda(
           !r.budget
         )
           return false;
-        return !!db
-          .prepare(
-            "UPDATE reminders SET target=?,paused=0,approved=? WHERE scope=? AND id=? AND paused=1",
-          )
-          .run("isolated:" + q.target, now, watchScope(scope), q.id).changes;
+        return !!sql.run`UPDATE reminders
+          SET target=${"isolated:" + q.target}, paused=0, approved=${now}
+          WHERE scope=${watchScope(scope)} AND id=${q.id} AND paused=1`.changes;
       }
       if (q.predicate !== undefined) return false;
       if (q.op === "rejectTask")
-        return !!db
-          .prepare(
-            "DELETE FROM reminders WHERE scope=? AND id=? AND paused=1 AND target IS NULL",
-          )
-          .run(taskScope(scope), q.id).changes;
+        return !!sql.run`DELETE FROM reminders WHERE scope=${taskScope(scope)}
+          AND id=${q.id} AND paused=1 AND target IS NULL`.changes;
       // Do not accept a legacy bridge's approval or run a window in the main chat.
       if (r.mode === "window" && (q.window !== true || q.isolated !== true))
         return false;
       if (r.due <= now && (r.mode === "em" || q.inline)) return false;
       const due = r.due > now ? r.due : next(now, r.mode, r.clock, r.zone);
-      return !!db
-        .prepare(
-          "UPDATE reminders SET target=?,paused=0,due=? WHERE scope=? AND id=? AND paused=1",
-        )
-        // Legacy targets are decimal conversation keys; never upgrade a previous approval.
-        .run(
-          q.isolated ? "isolated:" + q.target : q.target,
-          due,
-          taskScope(scope),
-          q.id,
-        ).changes;
+      // Legacy targets are decimal conversation keys; never upgrade a previous approval.
+      const target = q.isolated ? "isolated:" + q.target : q.target;
+      return !!sql.run`UPDATE reminders SET target=${target}, paused=0, due=${due}
+        WHERE scope=${taskScope(scope)} AND id=${q.id} AND paused=1`.changes;
     }
     const watches = q.predicate === predicate;
     if (q.op === "due")
@@ -424,48 +373,38 @@ export function openAgenda(
         !!first(q.task ? taskScope(scope) : scope, now) ||
         !!(q.task && watches && first(watchScope(scope), now))
       );
-    if (q.op === "finish")
-      return db
-        .prepare(
-          `UPDATE history SET status=(CASE WHEN status LIKE 'diagnostic %' THEN 'diagnostic ' ELSE '' END)||?
-           WHERE rowid=? AND scope=? AND status NOT IN ('failed','delivery uncertain','diagnostic delivery uncertain')`,
-        )
-        .run(q.status ?? (q.ok ? "sent" : "failed"), q.ticket, scope).changes;
+    if (q.op === "finish") {
+      const status = q.status ?? (q.ok ? "sent" : "failed");
+      const result = sql.run`UPDATE history SET status=
+        (CASE WHEN status LIKE 'diagnostic %' THEN 'diagnostic ' ELSE '' END)||${status}
+        WHERE rowid=${q.ticket} AND scope=${scope}
+        AND status NOT IN ('failed','delivery uncertain','diagnostic delivery uncertain')`;
+      return result.changes;
+    }
     db.exec("BEGIN IMMEDIATE");
     try {
       if (q.op === "command") {
-        const old = db
-          .prepare("SELECT answer FROM receipts WHERE scope=? AND request=?")
-          .get(scope, q.request);
+        const old = sql.get`SELECT answer FROM receipts
+          WHERE scope=${scope} AND request=${q.request}`;
         if (old) return old.answer;
         const answer = command(scope, q.text, now);
         // Retain only the last command receipt, not the message contents of old reminders.
-        db.prepare("DELETE FROM receipts WHERE scope=?").run(scope);
-        db.prepare("INSERT INTO receipts VALUES(?,?,?)").run(
-          scope,
-          q.request,
-          answer,
-        );
+        sql.run`DELETE FROM receipts WHERE scope=${scope}`;
+        sql.run`INSERT INTO receipts VALUES(${scope}, ${q.request}, ${answer})`;
         return answer;
       }
       if (q.op === "report" || q.op === "context") {
-        const cutoff = now - 86400000;
-        db.prepare("DELETE FROM reports WHERE at<=?").run(cutoff);
+        sql.run`DELETE FROM reports WHERE at<=${now - 86400000}`;
         if (q.op === "report") {
-          if (
-            !db
-              .prepare(
-                "SELECT 1 FROM history WHERE rowid=? AND scope=? AND id=? AND status='answered'",
-              )
-              .get(q.ticket, scope, q.id)
-          )
-            return false;
-          db.prepare(
-            "INSERT OR IGNORE INTO reports(scope,main,at,task,lane,tag,digest) VALUES(?,?,?,?,?,?,?)",
-          ).run(scope, q.main, now, q.id, q.lane, q.tag, q.digest);
-          db.prepare(
-            "DELETE FROM reports WHERE scope=? AND main=? AND rowid NOT IN (SELECT rowid FROM reports WHERE scope=? AND main=? ORDER BY at DESC,rowid DESC LIMIT 3)",
-          ).run(scope, q.main, scope, q.main);
+          const answered = sql.get`SELECT 1 FROM history WHERE rowid=${q.ticket}
+            AND scope=${scope} AND id=${q.id} AND status='answered'`;
+          if (!answered) return false;
+          sql.run`INSERT OR IGNORE INTO reports(scope,main,at,task,lane,tag,digest)
+            VALUES(${scope}, ${q.main}, ${now}, ${q.id}, ${q.lane}, ${q.tag}, ${q.digest})`;
+          sql.run`DELETE FROM reports WHERE scope=${scope} AND main=${q.main} AND rowid NOT IN (
+            SELECT rowid FROM reports WHERE scope=${scope} AND main=${q.main}
+            ORDER BY at DESC,rowid DESC LIMIT 3
+          )`;
           return true;
         }
         if (
@@ -476,20 +415,13 @@ export function openAgenda(
         )
           return [];
         if (q.peek)
-          return !!db
-            .prepare(
-              "SELECT 1 FROM reports WHERE scope=? AND main=? AND (turn IS NULL OR turn=?) AND at<? AND at>? LIMIT 1",
-            )
-            .get(scope, q.main, q.turn, q.at, q.since);
+          return !!sql.get`SELECT 1 FROM reports WHERE scope=${scope} AND main=${q.main}
+            AND (turn IS NULL OR turn=${q.turn}) AND at<${q.at} AND at>${q.since} LIMIT 1`;
         if (!q.check)
-          db.prepare(
-            "UPDATE reports SET turn=? WHERE scope=? AND main=? AND turn IS NULL AND at<? AND at>?",
-          ).run(q.turn, scope, q.main, q.at, q.since);
-        return db
-          .prepare(
-            "SELECT task,lane,tag,digest,at FROM reports WHERE scope=? AND main=? AND turn=? AND at>? ORDER BY at,rowid",
-          )
-          .all(scope, q.main, q.turn, q.since);
+          sql.run`UPDATE reports SET turn=${q.turn} WHERE scope=${scope} AND main=${q.main}
+            AND turn IS NULL AND at<${q.at} AND at>${q.since}`;
+        return sql.all`SELECT task,lane,tag,digest,at FROM reports WHERE scope=${scope}
+          AND main=${q.main} AND turn=${q.turn} AND at>${q.since} ORDER BY at,rowid`;
       }
       if (q.op === "claimTask") {
         const r = first(taskScope(scope), now, q.busy);
@@ -511,34 +443,27 @@ export function openAgenda(
             : undefined;
         const skip = changed || (window?.skip ?? now - r.due > 3600000);
         if (changed)
-          db.prepare(
-            "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE id=?",
-          ).run(r.id);
+          sql.run`UPDATE reminders SET paused=1, target=NULL, revision=revision+1 WHERE id=${r.id}`;
         else if (
           window?.remaining === 0 ||
           r.remaining === 1 ||
           r.mode === "em"
         )
-          db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
-        else
-          db.prepare("UPDATE reminders SET remaining=?,due=? WHERE id=?").run(
-            window?.remaining ?? r.remaining - 1,
-            window?.due ?? next(now, r.mode, r.clock, r.zone),
-            r.id,
-          );
+          sql.run`DELETE FROM reminders WHERE id=${r.id}`;
+        else {
+          const due = window?.due ?? next(now, r.mode, r.clock, r.zone);
+          sql.run`UPDATE reminders SET remaining=${window?.remaining ?? r.remaining - 1},
+            due=${due} WHERE id=${r.id}`;
+        }
         const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
         return { ticket, id: r.id, prompt: r.body, skip, isolated };
       }
       if (q.op !== "claim") throw Error("Unknown operation");
       const r = first(scope, now);
       if (!r) return null;
-      if (r.mode === "em")
-        db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
+      if (r.mode === "em") sql.run`DELETE FROM reminders WHERE id=${r.id}`;
       else
-        db.prepare("UPDATE reminders SET due=? WHERE id=?").run(
-          next(now, r.mode, r.clock, r.zone),
-          r.id,
-        );
+        sql.run`UPDATE reminders SET due=${next(now, r.mode, r.clock, r.zone)} WHERE id=${r.id}`;
       const ticket = record(scope, r.id, now, "unknown");
       return { ticket, text: `⏰ Reminder #${r.id}\n${r.body}` };
     } catch (e) {

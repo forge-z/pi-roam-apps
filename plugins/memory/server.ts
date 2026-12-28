@@ -8,6 +8,8 @@ import { importNotes, transferLimit } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
   ThingPlace,
+  type Context,
+  type IdOf,
   defineFacet,
   eq,
   queries,
@@ -73,6 +75,18 @@ export default defineFacet((host) => {
   host.serve(Store, (_, self) => {
     const rows = self.table(Rows),
       reports = self.table(Reviews);
+    function revise(
+      book: IdOf<typeof Book>,
+      ctx: Context,
+      apply: (data: string) => { status: string; data?: string },
+    ) {
+      return self.tx(async (tx) => {
+        const current = await tx.get(rows, { book });
+        const { data, status } = apply(current?.data ?? "[]");
+        if (data !== undefined) tx.put(rows, { book, data });
+        return status;
+      }, ctx);
+    }
     return {
       reports: self.queries(
         reports,
@@ -134,33 +148,11 @@ export default defineFacet((host) => {
         { one: ({ book }) => query(Rows).where((r) => eq(r.book, book)) },
       ),
       loadNotes: ({ book, json }, ctx) =>
-        self.tx(async (tx) => {
-          const old = await tx.get(rows, { book });
-          const r = importNotes(old?.data ?? "[]", json);
-          if (r.data) {
-            if (old) tx.update(rows, { book }, { data: r.data });
-            else tx.put(rows, { book, data: r.data });
-          }
-          return r.status;
-        }, ctx),
+        revise(book, ctx, (data) => importNotes(data, json)),
       merge: ({ book, ...input }, ctx) =>
-        self.tx(async (tx) => {
-          const old = await tx.get(rows, { book });
-          const result = consolidate(old?.data ?? "[]", input);
-          if (result.data !== undefined)
-            tx.update(rows, { book }, { data: result.data });
-          return result.status;
-        }, ctx),
+        revise(book, ctx, (data) => consolidate(data, input)),
       edit: ({ book, ...input }, ctx) =>
-        self.tx(async (tx) => {
-          const old = await tx.get(rows, { book });
-          const { data, status } = update(old?.data ?? "[]", input);
-          if (data !== undefined) {
-            if (old) tx.update(rows, { book }, { data });
-            else tx.put(rows, { book, data });
-          }
-          return status;
-        }, ctx),
+        revise(book, ctx, (data) => update(data, input)),
       clear: ({ book }, ctx) =>
         self.tx(async (tx) => {
           tx.delete(reports, { book });

@@ -130,6 +130,12 @@ export function Editor({
     create(next);
     move(undefined);
   }
+  function clearDocument() {
+    reset();
+    show(undefined);
+    picture(undefined);
+    magnify(0);
+  }
   async function call(input: PanelInput, quiet = false) {
     if (locked.current) {
       if (!quiet) say("Please try again after refresh.");
@@ -154,42 +160,30 @@ export function Editor({
         r.content === undefined
       ) {
         if (!busy) wait(true);
-        const read = await rpc.current({
-          action: "open",
-          file: r.active,
-          revision: r.revision,
-        });
+        const { active, revision, status } = r;
+        r = await rpc.current({ action: "open", file: active, revision });
         if (!live.current) return;
-        if (read.revision === r.revision && read.content !== undefined)
-          r = {
-            ...read,
-            status: r.status === "Ready" ? read.status : r.status,
-          };
-        else r = read;
+        if (
+          r.revision === revision &&
+          r.content !== undefined &&
+          status !== "Ready"
+        )
+          r = { ...r, status };
       }
       // A follow-up open can observe new bytes or a different tab's selection.
       // Never bind an old field, draft or picture to its revision.
       const changed =
         prev?.revision !== r.revision || prev?.active !== r.active;
-      if (changed || (refresh && r.active && r.content === undefined)) {
-        reset();
-        show(undefined);
-        picture(undefined);
-        magnify(0);
-      }
+      if (changed || (refresh && r.active && r.content === undefined))
+        clearDocument();
       const { download, content, field, image, pages, ...meta } = r;
-      if (input.action === "visual") {
-        if (!changed && image && pages) {
-          picture({
-            data: image.data,
-            page: input.page ?? 1,
-            pages,
-            warning: r.warning ?? "",
-          });
+      const warning = r.warning ?? "";
+      if (input.action === "visual" && !changed) {
+        if (image && pages) {
+          const page = input.page ?? 1;
+          picture({ data: image.data, page, pages, warning });
           magnify(0);
-        } else {
-          picture(undefined);
-        }
+        } else picture(undefined);
       }
       current.current = meta;
       set(meta);
@@ -198,7 +192,7 @@ export function Editor({
           ? "Visual preview unavailable. Showing text instead."
           : r.status,
       );
-      if (content !== undefined) show({ content, warning: r.warning ?? "" });
+      if (content !== undefined) show({ content, warning });
       if (!changed && field !== undefined && input.target && r.taken) {
         write(field);
         load({ target: input.target, original: field });
@@ -216,10 +210,7 @@ export function Editor({
         set(undefined);
         current.current = undefined;
         list([]);
-        show(undefined);
-        picture(undefined);
-        magnify(0);
-        reset();
+        clearDocument();
         say(
           "Unavailable. Check access to this private session and This device.",
         );
@@ -261,6 +252,9 @@ export function Editor({
   const target = fieldPath(position);
   const act = (action: PanelInput["action"], extra: Partial<PanelInput> = {}) =>
     void call({ action, revision: state?.revision, ...extra });
+  function goTo(page: number) {
+    act("visual", { page });
+  }
   function pick(pos: Position) {
     if (!taken || busy || locked.current || creating || !format || !discard())
       return;
@@ -481,9 +475,7 @@ export function Editor({
             <button
               disabled={busy}
               aria-pressed={!!visual}
-              onClick={() =>
-                visual ? picture(undefined) : act("visual", { page: 1 })
-              }
+              onClick={() => (visual ? picture(undefined) : goTo(1))}
             >
               {visual ? "Show text" : "Visual preview"}
             </button>
@@ -491,7 +483,7 @@ export function Editor({
               <>
                 <button
                   disabled={busy || visual.page === 1}
-                  onClick={() => act("visual", { page: visual.page - 1 })}
+                  onClick={() => goTo(visual.page - 1)}
                 >
                   Previous
                 </button>
@@ -500,7 +492,7 @@ export function Editor({
                 </span>
                 <button
                   disabled={busy || visual.page >= visual.pages}
-                  onClick={() => act("visual", { page: visual.page + 1 })}
+                  onClick={() => goTo(visual.page + 1)}
                 >
                   Next
                 </button>
@@ -508,9 +500,7 @@ export function Editor({
                   aria-label="Go to page"
                   disabled={busy}
                   value={visual.page}
-                  onChange={(e) =>
-                    act("visual", { page: Number(e.target.value) })
-                  }
+                  onChange={(e) => goTo(Number(e.target.value))}
                 >
                   {Array.from(
                     { length: Math.min(visual.pages, 200) },

@@ -8,7 +8,7 @@ import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { Book } from "./contract.ts";
-import { parse, manualKey, stamp } from "./core.ts";
+import { parse, manualKey, stamp, stored, type Snapshot } from "./core.ts";
 import { relevant, rank } from "./automatic.ts";
 type Held = HeldThing<typeof Book>;
 const setting = "memory.project";
@@ -18,14 +18,14 @@ const project = /^pi memory: project ([a-z0-9-]{1,80})$/i;
 export async function projectHome(
   things: readonly Held[],
   local: Held,
-  data: string,
+  data: Snapshot,
   input: string,
   ctx: Context,
 ) {
   const command = project.exec(input.trim());
   const id = command
     ? command[1]
-    : parse(data).find((n) => n.key === setting)?.text;
+    : stored(data).find((n) => n.key === setting)?.text;
   const candidate = id && things.find((t) => t.thing === id && t.depth === 1);
   if (!candidate || !withTicks(candidate.ref, "read")) return;
   try {
@@ -63,9 +63,9 @@ export function projectContext(
   person: string,
   input: string,
   home: string | undefined,
+  notes = parse(data),
 ) {
-  const notes = parse(data),
-    pin = notes.find((n) => n.key === setting);
+  const pin = notes.find((n) => n.key === setting);
   // Bind new consent to the verified project, not just to a movable book.
   const source = `project:${person}:${local.workspace}:${home}`;
   function find(id: string) {
@@ -115,7 +115,7 @@ export function projectContext(
     return true;
   }
   function hits() {
-    const own = relevant(data, person, input).map((n) => ({
+    const own = relevant(notes, person, input).map((n) => ({
       ...n,
       scope: "session",
     }));

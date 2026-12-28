@@ -2,6 +2,8 @@ import { randomUUID, createHash } from "node:crypto";
 import type { Pi, Request } from "./bridge.ts";
 
 const trackingMinutes = 30;
+const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 
 function validEvidence(rows: unknown) {
   return (
@@ -41,6 +43,38 @@ export function taskTick(
       polling = false;
     }
   };
+  async function finish(status: string, message?: string) {
+    const { request, ticket, id } = running!;
+    running = undefined;
+    if (signal.aborted || !ask({ op: "finish", ticket, status }) || !message)
+      return;
+    try {
+      await notify(
+        request.diagnostic
+          ? `Delivery diagnostic #${id} · ${message}`
+          : status === "answered"
+            ? message
+            : `AI task #${id} · ${message}`,
+      );
+      if (
+        !request.diagnostic &&
+        status === "answered" &&
+        request.lane &&
+        !signal.aborted
+      )
+        ask({
+          op: "report",
+          ticket,
+          id,
+          main: request.conversation,
+          lane: request.lane,
+          tag: request.tag,
+          digest: digest(message),
+        });
+    } catch {
+      ask({ op: "finish", ticket, status: "delivery uncertain" });
+    }
+  }
   async function tick(now: number) {
     if (signal.aborted || !verified() || !pi.taskState) return;
     if (
@@ -54,48 +88,6 @@ export function taskTick(
       return;
     const state = await pi.taskState();
     if (signal.aborted || !verified()) return;
-    const finish = async (status: string, message?: string) => {
-      const run = running!;
-      running = undefined;
-      if (
-        !signal.aborted &&
-        ask({ op: "finish", ticket: run.ticket, status }) &&
-        message
-      ) {
-        try {
-          await notify(
-            run.request.diagnostic
-              ? `Delivery diagnostic #${run.id} · ${message}`
-              : status === "answered"
-                ? message
-                : `AI task #${run.id} · ${message}`,
-          );
-          if (
-            !run.request.diagnostic &&
-            status === "answered" &&
-            run.request.lane &&
-            !signal.aborted
-          ) {
-            const r = run.request;
-            ask({
-              op: "report",
-              ticket: run.ticket,
-              id: run.id,
-              main: r.conversation,
-              lane: r.lane,
-              tag: r.tag,
-              digest: createHash("sha256").update(message).digest("hex"),
-            });
-          }
-        } catch {
-          ask({
-            op: "finish",
-            ticket: run.ticket,
-            status: "delivery uncertain",
-          });
-        }
-      }
-    };
     if (running) {
       const { request } = running;
       if (state.main !== request.conversation) return finish("session changed");
@@ -134,13 +126,9 @@ export function taskTick(
     }
     const diagnostic = item.predicate === "delivery-v1";
     if (
-      !diagnostic &&
-      (item.predicate !== undefined || typeof item.prompt !== "string")
-    )
-      return;
-    if (
-      diagnostic &&
-      (!item.isolated || !pi.launch || !validEvidence(item.evidence))
+      diagnostic
+        ? !item.isolated || !pi.launch || !validEvidence(item.evidence)
+        : item.predicate !== undefined || typeof item.prompt !== "string"
     )
       return;
     const id = randomUUID();
@@ -152,7 +140,7 @@ export function taskTick(
         : `Scheduled task #${item.id} ${id}`,
       diagnostic,
       started: now,
-      task: true as const,
+      task: true,
     };
     running = { request, ticket: item.ticket, id: item.id };
     try {
@@ -202,10 +190,7 @@ export async function readReports(
       tag: ref.tag,
       started: 0,
     });
-    if (
-      answer.kind === "reply" &&
-      createHash("sha256").update(answer.text).digest("hex") === ref.digest
-    )
+    if (answer.kind === "reply" && digest(answer.text) === ref.digest)
       reports.push({
         task: ref.task,
         delivered: new Date(ref.at).toISOString(),

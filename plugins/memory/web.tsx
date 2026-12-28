@@ -471,29 +471,22 @@ function Notebook({ held, workspace, thing }: Props) {
                     <summary>
                       {a.key} ↔ {b.key} · {p.reason}
                     </summary>
-                    <p>
-                      <b>{a.key}</b> · {a.text}
-                    </p>
-                    <p>
-                      <b>{b.key}</b> · {b.text}
-                    </p>
-                    {merge && a.text === b.text && (
-                      <button
-                        onClick={async () => {
-                          if (
-                            confirm(
-                              `Keep ${a.key} and permanently remove ${b.key} and its history? The kept text will be: ${a.text}`,
-                            )
-                          )
-                            await merge(
-                              { keep: a, drop: b, text: a.text },
-                              "Merge failed",
-                            );
-                        }}
-                      >
-                        Keep {a.key} only
-                      </button>
-                    )}
+                    {[a, b].map((n) => (
+                      <p key={n.key}>
+                        <b>{n.key}</b> · {n.text}
+                      </p>
+                    ))}
+                    {merge &&
+                      a.text === b.text &&
+                      confirmChange(
+                        `Keep ${a.key} only`,
+                        `Keep ${a.key} and permanently remove ${b.key} and its history? The kept text will be: ${a.text}`,
+                        () =>
+                          void merge(
+                            { keep: a, drop: b, text: a.text },
+                            "Merge failed",
+                          ),
+                      )}
                   </details>
                 );
               })}

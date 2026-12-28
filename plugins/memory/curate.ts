@@ -94,8 +94,8 @@ export function stale(data: Snapshot, now = Date.now()) {
     })
     .sort((a, b) => b.days - a.days);
 }
-export function weekly(data: string, person: string, now = Date.now()) {
-  const notes = parse(data);
+export function weekly(data: Snapshot, person: string, now = Date.now()) {
+  const notes = stored(data);
   const setting = notes.find(
     (n) => n.key === "memory.review" && n.text === `weekly:${person}`,
   );

@@ -17,8 +17,7 @@ export function Editor({
     [optIn, alerts] = useState(""),
     [pending, busy] = useState(false),
     [error, warn] = useState("");
-  const serial = useRef(0),
-    lock = useRef(false),
+  const inFlight = useRef<symbol | null>(null),
     latest = useRef(send);
   latest.current = send;
   const { criterion, due, source, finding } = draft;
@@ -26,7 +25,7 @@ export function Editor({
   const review = state?.review;
   const notify = !selected && !!state?.telegram && optIn === state.revision;
   async function act(action: Command["action"] = "get") {
-    if (lock.current && action === "get") return;
+    if (inFlight.current && action === "get") return;
     const objective =
       action === "start" && selected
         ? {
@@ -70,11 +69,12 @@ export function Editor({
         ))
     )
       return;
-    const n = ++serial.current;
-    lock.current = true;
+    const id = Symbol(action);
+    inFlight.current = id;
     if (action !== "get") busy(true);
+    let result: State | undefined;
     try {
-      const result = await latest.current({
+      result = await latest.current({
         action,
         revision: state?.revision,
         run: state?.run,
@@ -83,27 +83,18 @@ export function Editor({
         notify: action === "start" ? notify : undefined,
         limits: action === "start" ? limits : undefined,
       });
-      if (serial.current === n) {
-        if (action === "start" || !result.telegram || !result.ready) alerts("");
-        set(result);
-        if (!result.ready) selectReview(false);
-        if (action !== "get" || result.ready || result.run) warn("");
-      }
     } catch {
-      if (serial.current === n) {
-        warn(
-          "Check access and the main conversation. Refresh before retrying.",
-        );
-        alerts("");
-        selectReview(false);
-        set(undefined);
-      }
-    } finally {
-      if (serial.current === n) {
-        lock.current = false;
-        busy(false);
-      }
+      result = undefined;
     }
+    if (inFlight.current !== id) return;
+    inFlight.current = null;
+    if (action === "start" || !result?.telegram || !result.ready) alerts("");
+    set(result);
+    if (!result?.ready) selectReview(false);
+    if (!result)
+      warn("Check access and the main conversation. Refresh before retrying.");
+    else if (action !== "get" || result.ready || result.run) warn("");
+    busy(false);
   }
   useEffect(() => {
     void act();
@@ -112,8 +103,7 @@ export function Editor({
     }, 4000);
     return () => {
       clearInterval(timer);
-      serial.current++;
-      lock.current = false;
+      inFlight.current = null;
     };
   }, []);
   useEffect(() => setDraft(emptyDraft), [state?.revision]);

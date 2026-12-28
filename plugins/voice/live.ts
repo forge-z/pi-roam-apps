@@ -58,9 +58,10 @@ export function liveSession(key: string, reply?: string, Socket = WebSocket) {
     timer = setTimeout(close, 15000);
     send({ type: "session.close" });
   }
-  function feed() {
+  function feed(last = false) {
     try {
       send({ type: "session.input_audio.append", audio: silence });
+      if (last) end();
     } catch {
       close();
     }
@@ -194,15 +195,7 @@ export function liveSession(key: string, reply?: string, Socket = WebSocket) {
       clearTimeout(timer);
       // Count PCM frames: a separate 1 s timeout can beat the tenth tick.
       let remaining = 10;
-      pump = setInterval(() => {
-        feed();
-        if (--remaining) return;
-        try {
-          end();
-        } catch {
-          close();
-        }
-      }, 100);
+      pump = setInterval(() => feed(--remaining === 0), 100);
       return final.promise;
     },
   };

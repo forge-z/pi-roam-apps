@@ -1,7 +1,7 @@
 {
   "name": "forge-memory",
   "type": "module",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "private": true,
   "description": "Searchable notebooks, private owner decisions, revision history and optional AI review.",
   "keywords": ["pi-roam-plugin"],

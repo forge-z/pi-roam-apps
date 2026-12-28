@@ -27,6 +27,8 @@ function remove(name: string, path: string) {
 }
 
 const monitor = "/monitors/{id}";
+const monitorFields =
+  "search trigger outputSchema metadata webhook urls instructions";
 const agentRun = "/agent/runs/{id}";
 const batch = "/batches/{id}";
 const websets = "/websets/v0/websets";
@@ -36,10 +38,25 @@ const searches = nested + "/searches";
 const enrichments = nested + "/enrichments";
 const enrichmentFields = "description format options metadata";
 const items = nested + "/items";
-const websetMonitors = "/websets/v0/monitors";
-const imports = "/websets/v0/imports";
-const hooks = "/websets/v0/webhooks";
+const monitorRuns = "/websets/v0/monitors/{monitor}/runs";
 const events = "/websets/v0/events";
+
+function collection(
+  name: "monitors" | "imports" | "webhooks",
+  create: string,
+  update = create,
+  params = "cursor limit",
+) {
+  const path = "/websets/v0/" + name;
+  const item = path + "/{id}";
+  return [
+    post(name + "-create", path, create),
+    get(name + "-list", path, params),
+    get(name + "-get", item),
+    patch(name + "-update", item, update),
+    remove(name + "-delete", item),
+  ];
+}
 
 export const operations = [
   post(
@@ -62,19 +79,11 @@ export const operations = [
     "/findSimilar",
     "includeDomains excludeDomains startPublishedDate endPublishedDate numResults contents url category excludeSourceDomain startCrawlDate endCrawlDate includeText excludeText",
   ),
-  post(
-    "createMonitor",
-    "/monitors",
-    "type url name search trigger outputSchema metadata webhook urls instructions",
-  ),
+  post("createMonitor", "/monitors", "type url name " + monitorFields),
   get("listMonitors", "/monitors", "type status cursor limit name metadata"),
   post("batchMonitors", "/monitors/batch", "action filter dry_run limit"),
   get("getMonitor", monitor),
-  patch(
-    "updateMonitor",
-    monitor,
-    "type url name status search trigger outputSchema metadata webhook urls instructions",
-  ),
+  patch("updateMonitor", monitor, "type url name status " + monitorFields),
   remove("deleteMonitor", monitor),
   post("triggerMonitor", monitor + "/trigger"),
   get("listRuns", monitor + "/runs", "cursor limit"),
@@ -122,34 +131,23 @@ export const operations = [
   remove("websets-items-delete", items + "/{id}"),
   get("websets-items-list", items, "cursor limit sourceId"),
   post("websets-preview", websets + "/preview", "search", "search"),
-  post("monitors-create", websetMonitors, "websetId cadence behavior metadata"),
-  get("monitors-list", websetMonitors, "cursor limit websetId"),
-  get("monitors-get", websetMonitors + "/{id}"),
-  patch(
-    "monitors-update",
-    websetMonitors + "/{id}",
+  ...collection(
+    "monitors",
+    "websetId cadence behavior metadata",
     "metadata status cadence behavior",
+    "cursor limit websetId",
   ),
-  remove("monitors-delete", websetMonitors + "/{id}"),
-  get("monitors-runs-list", websetMonitors + "/{monitor}/runs"),
-  get("monitors-runs-get", websetMonitors + "/{monitor}/runs/{id}"),
-  post(
-    "imports-create",
-    imports,
+  get("monitors-runs-list", monitorRuns),
+  get("monitors-runs-get", monitorRuns + "/{id}"),
+  ...collection(
+    "imports",
     "size count title format metadata entity csv",
+    "metadata title",
   ),
-  get("imports-list", imports, "cursor limit"),
-  get("imports-get", imports + "/{id}"),
-  patch("imports-update", imports + "/{id}", "metadata title"),
-  remove("imports-delete", imports + "/{id}"),
-  post("webhooks-create", hooks, "events url metadata"),
-  get("webhooks-list", hooks, "cursor limit"),
-  get("webhooks-get", hooks + "/{id}"),
-  patch("webhooks-update", hooks + "/{id}", "events url metadata"),
-  remove("webhooks-delete", hooks + "/{id}"),
+  ...collection("webhooks", "events url metadata"),
   get(
     "webhooks-attempts-list",
-    hooks + "/{id}/attempts",
+    "/websets/v0/webhooks/{id}/attempts",
     "cursor limit eventType successful",
   ),
   get("events-list", events, "cursor limit types createdBefore createdAfter"),
@@ -160,37 +158,30 @@ export function template(name: string) {
   const path = Object.fromEntries(
     [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => [m[1], ""]),
   );
+  const prompt = { query: "" };
+  const results = { numResults: 5, contents: { highlights: true } };
+  const websetSearch = { ...prompt, count: 10 };
   const samples: Record<string, object> = {
-    search: {
-      query: "",
-      type: "auto",
-      numResults: 5,
-      contents: { highlights: true },
-    },
+    search: { ...prompt, type: "auto", ...results },
     getContents: { urls: [], text: { maxCharacters: 6000 } },
-    findSimilar: { url: "", numResults: 5, contents: { highlights: true } },
-    answer: { query: "" },
-    createAgentRun: { query: "", effort: "medium" },
+    findSimilar: { url: "", ...results },
+    answer: prompt,
+    createAgentRun: { ...prompt, effort: "medium" },
     createBatch: {
       requests: [
-        {
-          customId: "one",
-          method: "POST",
-          url: "/search",
-          body: { query: "" },
-        },
+        { customId: "one", method: "POST", url: "/search", body: prompt },
       ],
     },
     createMonitor: {
-      search: { query: "" },
+      search: prompt,
       trigger: { type: "interval", period: "1d" },
       webhook: { url: "" },
     },
     updateMonitor: { status: "paused" },
-    "websets-preview": { search: { query: "" } },
-    "websets-create": { search: { query: "", count: 10 } },
+    "websets-preview": { search: prompt },
+    "websets-create": { search: websetSearch },
     "websets-update": { title: "" },
-    "websets-searches-create": { query: "", count: 10 },
+    "websets-searches-create": websetSearch,
     "websets-enrichments-create": { description: "" },
     "webhooks-create": { events: [], url: "" },
   };

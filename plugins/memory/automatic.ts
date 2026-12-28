@@ -1,6 +1,6 @@
 import { fold } from "./concepts.ts";
 import { search } from "./ranking.ts";
-import { parse, type Note } from "./core.ts";
+import { parse, stored, type Note, type Snapshot } from "./core.ts";
 
 // A local, finite vocabulary: never copy arbitrary message text into automatic notes.
 export const AUTO = "memory.auto";
@@ -88,14 +88,14 @@ export function extract(input: string) {
   const name = tech[category].find((t) => fold(t) === m[1]);
   if (name) return { key: `auto.${category}`, text: `${category}: ${name}` };
 }
-export function enabled(data: string, person: string) {
+export function enabled(data: Snapshot, person: string) {
   return (
     !!person &&
-    parse(data).some((n) => n.key === AUTO && n.text === `on:${person}`)
+    stored(data).some((n) => n.key === AUTO && n.text === `on:${person}`)
   );
 }
 export function candidate(
-  data: string,
+  data: Snapshot,
   person: string,
   input: string,
   entry: number,
@@ -104,7 +104,7 @@ export function candidate(
     return;
   const fact = extract(input);
   if (!fact) return;
-  const old = parse(data).find((n) => n.key === fact.key);
+  const old = stored(data).find((n) => n.key === fact.key);
   const prefix = `auto:${person}:`;
   if (
     old &&
@@ -127,7 +127,7 @@ const subjects: Record<string, readonly string[]> = {
   "auto.language": ["idioma", "lingua", "language"],
   "auto.style": ["resposta", "respostas", "estilo", "tom", "reply", "style"],
 };
-export function relevant(data: string, person: string, input: string) {
+export function relevant(data: Snapshot, person: string, input: string) {
   if (!enabled(data, person)) return [];
   return rank(parse(data), person, input);
 }

@@ -38,50 +38,46 @@ export function Panel(api: Api) {
   const [error, fail] = useState(false);
   const [received, setReceived] = useState(0);
   const [clock, tick] = useState(0);
-  const generation = useRef(0);
-  const pending = useRef(false);
+  const pending = useRef<symbol | null>(null);
   const rpc = useRef(api);
   rpc.current = api;
   async function request(action: Request) {
     if (pending.current && action !== "stop") return;
-    const id = ++generation.current;
+    const id = Symbol(action);
     const started = Date.now();
-    pending.current = true;
+    pending.current = id;
     wait(action);
     fail(false);
+    if (action === "stop") {
+      show(undefined);
+      if (view?.state === "panel") action = "status";
+    }
+    let next: View | undefined;
     try {
-      if (action === "stop") show(undefined);
-      if (action === "stop" && view?.state === "panel") action = "status";
-      let next: View;
       if (action === "begin" || action === "sample") {
         const batch = await rpc.current.sample(action === "begin");
         const old =
           action === "sample" && view?.state === "panel" ? view.data : empty();
         next = { state: "panel", now: batch.now, data: update(old, batch) };
       } else next = await rpc.current.control(action);
-      if (id !== generation.current) return;
+    } catch {
+      next = undefined;
+    }
+    if (id !== pending.current) return;
+    pending.current = null;
+    if (next) {
       // Use the server's clock and include the request time. Reading a cached
       // watch must not refresh the timestamp of the last worker check.
       setReceived(started);
       tick(Date.now());
-      show(next);
-    } catch {
-      if (id === generation.current) {
-        show(undefined);
-        fail(true);
-      }
-    } finally {
-      if (id === generation.current) {
-        pending.current = false;
-        wait(undefined);
-      }
-    }
+    } else fail(true);
+    show(next);
+    wait(undefined);
   }
   useEffect(() => {
     void request("status");
     return () => {
-      generation.current++;
-      pending.current = false;
+      pending.current = null;
     };
   }, []);
   useEffect(() => {

@@ -1,6 +1,6 @@
 {
   "name": "forge-exa",
-  "version": "0.3.11",
+  "version": "0.3.12",
   "type": "module",
   "private": true,
   "description": "Web search, cited answers, research runs and Websets in a private workbench.",

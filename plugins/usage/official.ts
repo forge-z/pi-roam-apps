@@ -10,52 +10,36 @@ export function windows(
   input: unknown,
   now = Date.now(),
 ): Window[] {
-  const src = obj(input),
-    rows: Window[] = [];
-  function add(label: string, used: unknown, seconds: unknown) {
+  const src = obj(input);
+  const codex = provider === "ChatGPT";
+  const rate = obj(codex ? src.rateLimits : src.rate_limits);
+  if (codex && rate.limitId != null && rate.limitId !== "codex") return [];
+  const buckets: Record<string, string> = codex
+    ? { primary: "Primary", secondary: "Secondary" }
+    : { five_hour: "5h", seven_day: "Weekly" };
+  const rows: Window[] = [];
+  for (const [key, fallback] of Object.entries(buckets)) {
+    const w = obj(rate[key]);
+    const [minutes, used, seconds] = codex
+      ? [w.windowDurationMins, w.usedPercent, w.resetsAt]
+      : [undefined, w.used_percentage, w.resets_at];
+    const label =
+      minutes === 300 ? "5h" : minutes === 10080 ? "Weekly" : fallback;
     if (
       typeof used !== "number" ||
       !Number.isFinite(used) ||
       used < 0 ||
       used > 100
     )
-      return;
+      continue;
     if (seconds == null) {
       rows.push({ label, used });
-      return;
+      continue;
     }
-    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds)) return;
+    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds)) continue;
     const reset = seconds * 1000;
     if (reset > now && reset < now + 366 * 86400000)
       rows.push({ label, used, reset });
-  }
-  if (provider === "ChatGPT") {
-    const rate = obj(src.rateLimits);
-    if (rate.limitId != null && rate.limitId !== "codex") return [];
-    for (const key of ["primary", "secondary"]) {
-      const w = obj(rate[key]),
-        m = w.windowDurationMins;
-      add(
-        m === 300
-          ? "5h"
-          : m === 10080
-            ? "Weekly"
-            : key === "primary"
-              ? "Primary"
-              : "Secondary",
-        w.usedPercent,
-        w.resetsAt,
-      );
-    }
-  } else {
-    for (const key of ["five_hour", "seven_day"]) {
-      const w = obj(obj(src.rate_limits)[key]);
-      add(
-        key === "five_hour" ? "5h" : "Weekly",
-        w.used_percentage,
-        w.resets_at,
-      );
-    }
   }
   return rows;
 }

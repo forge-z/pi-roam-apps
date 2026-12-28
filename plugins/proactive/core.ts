@@ -112,15 +112,11 @@ const returnTitles = {
   interrupted: "Return tracking stopped before confirmation",
   uncertain: "Result delivery could not be confirmed",
 };
-function candidates(d: Data, t: Task | null | undefined, now: number) {
-  const list = d.items.map((i) => ({
-    id: i.id,
-    title: i.title,
-    kind: i.kind,
-    due: i.due,
-    start: i.due - (i.lead ?? 24) * hour,
-    track: i,
-  }));
+function candidates(d: Data, t: Task | null | undefined) {
+  const list = d.items.map((track) => {
+    const { id, title, kind, due, lead } = track;
+    return { id, title, kind, due, start: due - (lead ?? 24) * hour, track };
+  });
   const returns = (
     !d.returnsSince || !d.pin || d.returnsUnavailable || d.paused
       ? []
@@ -151,7 +147,7 @@ function candidates(d: Data, t: Task | null | undefined, now: number) {
       },
     ];
     const priority = (i: (typeof all)[number]) =>
-      i.kind === "blocked" ? 0 : i.due <= now ? 1 : 2;
+      i.kind === "blocked" ? 0 : 1;
     return all.sort((a, b) => priority(a) - priority(b) || a.due - b.due);
   }
   return [...returns, ...list].sort((a, b) => a.due - b.due);
@@ -188,18 +184,18 @@ export function view(
     ),
     items: !d
       ? []
-      : candidates(d, t, now)
+      : candidates(d, t)
           .filter((i) => "due" in i.track || i.start <= now)
-          .map((i) => ({
-            id: i.id,
-            title: i.title,
-            kind: i.kind,
-            due: new Date(i.due).toISOString(),
-            ready: !d.paused && i.start <= now && i.track.snooze <= now,
-            overdue: "due" in i.track && i.due <= now,
-            review: new Date(Math.max(i.start, i.track.snooze)).toISOString(),
-            overdueAlert: "due" in i.track && !!i.track.overdueAlert,
-            snoozed: i.track.snooze > now,
+          .map(({ id, title, kind, due, start, track }) => ({
+            id,
+            title,
+            kind,
+            due: new Date(due).toISOString(),
+            ready: !d.paused && start <= now && track.snooze <= now,
+            overdue: "due" in track && due <= now,
+            review: new Date(Math.max(start, track.snooze)).toISOString(),
+            overdueAlert: "due" in track && !!track.overdueAlert,
+            snoozed: track.snooze > now,
           })),
   };
 }
@@ -299,7 +295,7 @@ export function change(
     case "snooze":
     case "done":
     case "dismiss": {
-      const item = candidates(d, t, now).find((i) => i.id === c.id);
+      const item = candidates(d, t).find((i) => i.id === c.id);
       if (
         !item ||
         (c.action === "dismiss" && "due" in item.track) ||
@@ -337,7 +333,7 @@ export function claim(
   const h =
     Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).hour;
   if (h < 8 || h >= 20) return 0;
-  const ready = candidates(d, t, now).filter(
+  const ready = candidates(d, t).filter(
     (i) =>
       i.start <= now &&
       i.track.snooze <= now &&

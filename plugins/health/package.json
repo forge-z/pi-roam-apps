@@ -1,6 +1,6 @@
 {
   "name": "forge-health",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "type": "module",
   "private": true,
   "description": "Owner-only tool error tracking in a private session, with optional continuous local checks.",

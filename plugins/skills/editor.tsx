@@ -122,16 +122,14 @@ export function Editor({
     [query, filter] = useState(""),
     [message, say] = useState(""),
     [busy, wait] = useState(false);
-  const rpc = useRef(send),
-    lock = useRef(false);
-  rpc.current = send;
+  const lock = useRef(false);
   async function run(input: Command) {
     if (lock.current) return;
     lock.current = true;
     wait(true);
     say("");
     try {
-      const next = await rpc.current(input);
+      const next = await send(input);
       if (next.message) {
         say(next.message);
         return;

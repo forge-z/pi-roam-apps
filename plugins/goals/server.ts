@@ -31,6 +31,7 @@ import { requirePrivate, guard } from "./private.ts";
 import {
   defaults,
   attention,
+  ongoing,
   expires,
   validObjective,
   verify,
@@ -97,7 +98,6 @@ type Job = Run & {
   checking: boolean;
   revision: string;
 };
-const ongoing = (j?: Job) => j?.status === "Active" || j?.status === "Paused";
 // Until a matched completion commits, recovery must always say Unknown.
 function pending(j: Job): Assessment | undefined {
   if (!j.objective) return;
@@ -162,8 +162,8 @@ export default defineFacet((host, facet) => {
     const job = current(session);
     if (!enabled || (job && job.owner.person !== ctx.principal.person))
       throw Error("Unavailable");
-    if (job && ongoing(job)) return attention(job, Date.now());
-    const review = await retained(session, job, ctx);
+    const review =
+      job && ongoing(job) ? job : await retained(session, job, ctx);
     return review ? attention(review, Date.now()) : null;
   }
   const offer = (q: unknown) => {
@@ -233,34 +233,28 @@ export default defineFacet((host, facet) => {
                 j.tag = "";
                 j.revision = randomUUID();
                 settle(j, after.plan, check, Date.now());
-                if (j.status === "Unverified" && j.objective) {
-                  const next: Assessment = {
-                    ...pending(j)!,
-                    stamp: randomUUID(),
-                    status: "Unverified",
-                    match: hash([j.binding, j.plan]),
-                  };
+                const next = j.status === "Unverified" && pending(j);
+                if (next) {
+                  next.stamp = randomUUID();
+                  next.status = "Unverified";
+                  next.match = hash([j.binding, j.plan]);
                   try {
-                    if (
-                      !(await store.swap(
-                        {
-                          session,
-                          person: j.owner.person,
-                          expected: j.stamp,
-                          next,
-                        },
-                        ctx,
-                      ))
-                    )
-                      throw Error();
+                    const update = {
+                      session,
+                      person: j.owner.person,
+                      expected: j.stamp,
+                      next,
+                    };
+                    if (await store.swap(update, ctx)) return;
                   } catch {
-                    end(
-                      j,
-                      "Blocked",
-                      "Could not save completion. Check the result manually.",
-                    );
-                    j.revision = randomUUID();
+                    // A failed write and a stale stamp both block completion.
                   }
+                  end(
+                    j,
+                    "Blocked",
+                    "Could not save completion. Check the result manually.",
+                  );
+                  j.revision = randomUUID();
                   return;
                 }
                 // Only one matched terminal transition can reach this branch. Never retry a notice.
@@ -272,32 +266,25 @@ export default defineFacet((host, facet) => {
                   hash(j.plan) === hash(after.plan)
                 ) {
                   const peer = pairing(session, j.owner.person);
-                  if (peer?.target === j.notify)
-                    await peer
-                      .send(
-                        after.main,
-                        j.status,
-                        () =>
-                          enabled &&
-                          !j.controller.signal.aborted &&
-                          jobs.get(session) === j &&
-                          pairing(session, j.owner.person)?.target === j.notify,
-                      )
-                      .catch(() => {});
+                  if (peer?.target !== j.notify) return;
+                  const stillPaired = () =>
+                    enabled &&
+                    !j.controller.signal.aborted &&
+                    jobs.get(session) === j &&
+                    pairing(session, j.owner.person)?.target === j.notify;
+                  await peer
+                    .send(after.main, j.status, stillPaired)
+                    .catch(() => {});
                 }
                 return;
               }
               if (j.status !== "Active") return;
               const why = limit(j, Date.now());
-              if (why) {
-                end(j, "Limited", why);
-                return;
-              }
+              if (why) return end(j, "Limited", why);
               if (
                 check.event !== "idle" ||
                 check.head !== j.head ||
-                !snap.plan ||
-                snap.plan.status !== "active" ||
+                snap.plan?.status !== "active" ||
                 !same(j.plan, snap.plan) ||
                 snap.plan.revision !== j.plan.revision
               )
@@ -402,9 +389,9 @@ export default defineFacet((host, facet) => {
             p.done === p.steps.length &&
             saved.match === hash([snap.binding, p]);
           function view(reason = ""): State {
-            const shown = j && ongoing(j) ? j.plan : p;
-            const summary =
-              saved && attention(j && ongoing(j) ? j : saved, Date.now());
+            const live = j && ongoing(j) ? j : undefined;
+            const shown = live ? live.plan : p;
+            const summary = saved && attention(live ?? saved, Date.now());
             return {
               review:
                 saved && summary
@@ -431,10 +418,10 @@ export default defineFacet((host, facet) => {
                   : p.status !== "active"
                     ? "An active checklist is required."
                     : ""),
-              running: !!j?.tag && ongoing(j),
+              running: !!live?.tag,
               telegram: !!peer,
               notify: !!j?.notify,
-              ready: p?.status === "active" && !ongoing(j),
+              ready: p?.status === "active" && !live,
               limits: j?.limits ?? defaults,
               used: j?.used ?? 0,
               spent: j?.spent ?? 0,

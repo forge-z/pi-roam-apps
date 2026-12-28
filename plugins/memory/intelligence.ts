@@ -1,13 +1,21 @@
 import { withTicks, type Context } from "@earendil-works/pi-roam/v1";
 import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import type {
+  EntryRecord,
   HookApi,
   RunSummary,
   ModelRef,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { Book } from "./contract.ts";
-import { capacity, parse, stamp, type Note } from "./core.ts";
+import {
+  capacity,
+  parse,
+  stamp,
+  stored,
+  type Note,
+  type Snapshot,
+} from "./core.ts";
 import { enabled, extract } from "./automatic.ts";
 import { nextEntry } from "./journal.ts";
 
@@ -78,9 +86,9 @@ export function saveRequest(input: string) {
     .exec(input.trim())?.[1]
     ?.trim();
 }
-export function aiSetting(data: string, person: string, workspace: string) {
+export function aiSetting(data: Snapshot, person: string, workspace: string) {
   if (!enabled(data, person)) return;
-  const settings = parse(data).find((n) => n.key === AI);
+  const settings = stored(data).find((n) => n.key === AI);
   if (settings?.source !== `opt-in:${person}:${workspace}`) return;
   const m = /^model ([\w.-]{1,100}) ([\w./:-]{1,180})$/.exec(settings.text);
   return m
@@ -131,6 +139,40 @@ export async function classify(
   const parts = result.content.filter((p) => p.type === "text");
   if (parts.length === 1) return classifySlot(parts[0].text.trim());
 }
+// Both hooks accept only one committed text, without chat or mention expansions.
+export function singleInput(record: EntryRecord, api: HookApi) {
+  const msg = record.model?.at(-1);
+  if (
+    record.conversationId !== api.conversationId ||
+    msg?.role !== "user" ||
+    typeof msg.content === "string" ||
+    msg.content.length !== 2
+  )
+    return;
+  const parts = saidParts(msg.content, record);
+  if (parts.length === 1 && parts[0].type === "text")
+    return {
+      sender: inputAuthor(record),
+      timestamp: msg.timestamp,
+      content: msg.content,
+      text: parts[0].text,
+    };
+}
+export function enabledBook(
+  local: readonly HeldThing<typeof Book>[],
+  person: string,
+) {
+  const matches = local.flatMap((held) => {
+    const ref = withTicks(held.ref, "write");
+    if (held.depth !== 0 || !ref) return [];
+    const data = ref.data.value;
+    const notes = parse(data);
+    return enabled(notes, person) ? [{ held, ref, data, notes }] : [];
+  });
+  if (matches.length !== 1) return;
+  const book = matches[0];
+  if (withTicks(book.held.ref, "write") === book.ref) return book;
+}
 export async function review(
   local: readonly HeldThing<typeof Book>[],
   run: RunSummary,
@@ -155,39 +197,21 @@ export async function review(
     r.model?.some((m) => m.role === "user"),
   );
   if (inputs.length !== 1) return;
-  const record = inputs[0],
-    author = inputAuthor(record),
-    msg = record.model?.at(-1);
-  if (
-    record.conversationId !== api.conversationId ||
-    author?.kind !== "person" ||
-    msg?.role !== "user" ||
-    typeof msg.content === "string" ||
-    msg.content.length !== 2
-  )
-    return;
-  const parts = saidParts(msg.content, record);
-  if (parts.length !== 1 || parts[0].type !== "text") return;
-  const text = parts[0].text.trim();
+  const record = inputs[0];
+  const input = singleInput(record, api);
+  if (input?.sender?.kind !== "person") return;
+  const { person } = input.sender;
+  const text = input.text.trim();
   if (!eligible(text)) return;
-  const matches = local.filter(
-    (t) =>
-      t.depth === 0 &&
-      enabled(withTicks(t.ref, "write")?.data.value ?? "[]", author.person),
-  );
-  if (matches.length !== 1) return;
-  const held = matches[0],
-    ref = withTicks(held.ref, "write");
-  if (!ref) return;
-  const data = ref.data.value,
-    setting = aiSetting(data, author.person, held.workspace);
+  const book = enabledBook(local, person);
+  if (!book) return;
+  const { held, data, notes } = book;
+  const setting = aiSetting(notes, person, held.workspace);
   if (!setting) return;
-  const notes = parse(data);
   if (
     notes.length >= capacity ||
     notes.some(
-      (n) =>
-        n.text === text || n.source === `auto:${author.person}:${record.id}`,
+      (n) => n.text === text || n.source === `auto:${person}:${record.id}`,
     )
   )
     return;
@@ -202,7 +226,7 @@ export async function review(
     return;
   const key = await classify(api, setting, text, ctx);
   if (!key) return;
-  const next = proposal(notes, author.person, Number(record.id), key, text);
+  const next = proposal(notes, person, Number(record.id), key, text);
   const current = withTicks(held.ref, "write");
   if (
     !next ||

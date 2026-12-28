@@ -53,10 +53,20 @@ export function Editor({ send }: { send: Send }) {
     time(0);
     write("");
   }
-  async function settings(action: Command["action"]) {
+  function begin(localTest = false) {
     reset();
-    const n = run.current;
     warn("");
+    const n = run.current;
+    const live = () => run.current === n && (!localTest || !document.hidden);
+    function stop(message: string) {
+      if (!live()) return;
+      reset();
+      warn(message);
+    }
+    return { live, stop };
+  }
+  async function settings(action: Command["action"]) {
+    const { live } = begin();
     status("Loading");
     const input = key.current?.value;
     if (key.current) key.current.value = "";
@@ -67,14 +77,14 @@ export function Editor({ send }: { send: Send }) {
         key: action === "connect" ? input : undefined,
         revision: state.revision,
       });
-      if (n !== run.current) return;
+      if (!live()) return;
       set(s);
       pick(s.models[0] ?? "");
       warn(s.message);
     } catch {
-      if (n === run.current) warn("Open Voice in a private owner session.");
+      if (live()) warn("Open Voice in a private owner session.");
     } finally {
-      if (n === run.current) status("");
+      if (live()) status("");
     }
   }
   useEffect(() => {
@@ -97,9 +107,13 @@ export function Editor({ send }: { send: Send }) {
       reset();
     };
   }, [provider]);
-  function playbackIssue() {
+  function showReply(message?: string) {
     callMode(false);
     status("Reply");
+    if (message) warn(message);
+  }
+  function playbackIssue() {
+    showReply();
     speak(false);
     warn(
       "Playback was interrupted. Tap play below. Check media volume and Bluetooth.",
@@ -108,10 +122,7 @@ export function Editor({ send }: { send: Send }) {
   function playLocal(value: string, done: () => void) {
     const voice = localVoice(),
       n = run.current;
-    if (!voice || document.hidden || !value) {
-      playbackIssue();
-      return;
-    }
+    if (!voice || document.hidden || !value) return playbackIssue();
     let line: SpeechSynthesisUtterance | undefined;
     const end = (ok: boolean) => {
       if (talk.current !== line || run.current !== n) return;
@@ -147,23 +158,25 @@ export function Editor({ send }: { send: Send }) {
       end(false);
     }
   }
-  async function replay() {
+  async function playClip(
+    data: string,
+    automatic?: { output: ReturnType<typeof player>; next: () => void },
+  ) {
     const n = run.current;
-    warn("");
-    speak(true);
     const blocked = () => {
       if (run.current === n) playbackIssue();
     };
+    const done = () => {
+      if (run.current === n) speak(false);
+    };
     try {
-      device.current?.close();
-      device.current = player();
-      await device.current.play(
-        clip,
-        () => {
-          if (run.current === n) speak(false);
-        },
-        blocked,
-      );
+      if (!automatic) {
+        warn("");
+        speak(true);
+        device.current?.close();
+      }
+      const output = automatic?.output ?? (device.current = player());
+      await output.play(data, automatic?.next ?? done, blocked);
     } catch {
       blocked();
     }
@@ -175,17 +188,8 @@ export function Editor({ send }: { send: Send }) {
       )
     )
       return;
-    reset();
-    warn("");
+    const { live, stop } = begin(true);
     status("Opening microphone");
-    const n = run.current;
-    const live = () => run.current === n && !document.hidden;
-    const stop = (message: string) => {
-      if (live()) {
-        reset();
-        warn(message);
-      }
-    };
     const blocked = () =>
       stop(
         "Could not play audio. Check microphone permissions, media volume and Bluetooth.",
@@ -241,13 +245,11 @@ export function Editor({ send }: { send: Send }) {
     previous?: { value: string; audio?: string },
   ) {
     if (shared) device.current = undefined;
-    reset();
-    warn("");
+    const { live, stop } = begin();
     device.current = shared;
     number(6 - turns);
     callMode(turns > 0);
     status("Connecting");
-    const n = run.current;
     const base = { binding, provider, revision: state.revision, model };
 
     let audio = "";
@@ -262,7 +264,7 @@ export function Editor({ send }: { send: Send }) {
           queued--;
           if (!ending) write(r.text ?? "");
         })
-        .catch(() => fail("Recording stopped. Check the connection."));
+        .catch(() => stop("Recording stopped. Check the connection."));
     }
     let mic: ReturnType<typeof microphone> | undefined,
       id = "",
@@ -271,13 +273,6 @@ export function Editor({ send }: { send: Send }) {
       tail = Promise.resolve(),
       queued = 0,
       ending = false;
-    const live = () => run.current === n;
-    function fail(message: string) {
-      if (live()) {
-        reset();
-        warn(message);
-      }
-    }
     const cancel = () => {
       if (id) void send({ ...base, action: "cancel", id }).catch(() => {});
     };
@@ -292,7 +287,7 @@ export function Editor({ send }: { send: Send }) {
       const s = await send({ ...base, action, data, id });
       if (!live()) throw Error();
       if (s.message) {
-        fail(s.message);
+        stop(s.message);
         throw Error();
       }
       return s;
@@ -306,23 +301,14 @@ export function Editor({ send }: { send: Send }) {
           if (live() && !document.hidden)
             void start(turns - 1, binding, device.current, lastReply);
         }, 500);
-      } else {
-        callMode(false);
-        status("Reply");
-      }
+      } else showReply();
     }
     function localReply(value: string) {
       if (!live() || document.hidden) return;
-      if (id) {
-        cancel();
-        id = "";
-      }
-      if (!localVoice() || !value) {
-        callMode(false);
-        status("Reply");
-        warn("No local PT-BR voice. Read the reply below.");
-        return;
-      }
+      cancel();
+      id = "";
+      if (!localVoice() || !value)
+        return showReply("No local PT-BR voice. Read the reply below.");
       status("Speaking · PT-BR");
       playLocal(value, next);
     }
@@ -339,8 +325,7 @@ export function Editor({ send }: { send: Send }) {
           if (turns && available && localVoice() && s.text === value) {
             id = "";
             warn("Live audio not confirmed. Using local PT-BR.");
-            localReply(value);
-            return;
+            return localReply(value);
           }
           throw Error();
         }
@@ -348,20 +333,9 @@ export function Editor({ send }: { send: Send }) {
         lastReply = { value, audio: s.clip };
         keep(s.clip);
         status("Speaking · Marin");
-        const blocked = () => {
-          if (live()) playbackIssue();
-        };
-        try {
-          await output.play(s.clip, next, blocked);
-        } catch {
-          blocked();
-        }
+        await playClip(s.clip, { output, next });
       } catch {
-        if (!live()) return;
-
-        callMode(false);
-        status("Reply");
-        warn("Live audio not confirmed. No automatic retry.");
+        if (live()) showReply("Live audio not confirmed. No automatic retry.");
       }
     }
     async function answer() {
@@ -392,7 +366,7 @@ export function Editor({ send }: { send: Send }) {
           renderRef.current = () => void render(value);
         } else if (native) warn("Live playback is limited to 240 characters.");
       } catch {
-        fail("Check the main conversation.");
+        stop("Check the main conversation.");
       }
     }
     async function submit(data: string) {
@@ -401,7 +375,7 @@ export function Editor({ send }: { send: Send }) {
         await call("send", data);
         await answer();
       } catch {
-        fail("Check the conversation before retrying.");
+        stop("Check the conversation before retrying.");
       }
     }
     async function end() {
@@ -419,14 +393,14 @@ export function Editor({ send }: { send: Send }) {
         write(result.text);
         if (turns) {
           if (!live() || document.hidden || !binding)
-            return fail("Call stopped.");
+            return stop("Call stopped.");
           await submit(result.text);
           return;
         }
         status("Review");
         submitRef.current = submit;
       } catch {
-        fail("No final transcript. Please try again.");
+        stop("No final transcript. Please try again.");
       }
     }
     try {
@@ -437,20 +411,14 @@ export function Editor({ send }: { send: Send }) {
       const s = await send({ ...base, action: "start" });
       id = s.id ?? "";
       binding = s.binding;
-      if (!live()) {
-        cancel();
-        return;
-      }
-      if (!id) {
-        fail(s.message || "Cannot start.");
-        return;
-      }
+      if (!live()) return cancel();
+      if (!id) return stop(s.message || "Cannot start.");
       mic.start(
         (data, signal) => {
           if (!live() || ending) return;
           audio += atob(data);
           if (turns && signal === "idle") {
-            if (!previous) return fail("No speech detected. Call ended.");
+            if (!previous) return stop("No speech detected. Call ended.");
             reset();
             status("Reply");
             write(previous.value);
@@ -463,13 +431,11 @@ export function Editor({ send }: { send: Send }) {
             return;
           }
           if (audio.length < 9600) return;
-          if (++queued > 6) {
-            fail("Connection too slow. Recording stopped.");
-            return;
-          }
+          if (++queued > 6)
+            return stop("Connection too slow. Recording stopped.");
           flush();
         },
-        () => fail("Microphone disconnected."),
+        () => stop("Microphone disconnected."),
       );
       finish.current = () => void end();
       status("Listening");
@@ -477,12 +443,12 @@ export function Editor({ send }: { send: Send }) {
       timer = setInterval(() => {
         time(++count);
         if (count >= 55) {
-          if (turns) fail("Time limit reached. Last turn discarded.");
+          if (turns) stop("Time limit reached. Last turn discarded.");
           else void end();
         }
       }, 1000);
     } catch {
-      fail("Check HTTPS, microphone permission and provider access.");
+      stop("Check HTTPS, microphone permission and provider access.");
     }
   }
   const submitRef = useRef<(text: string) => void>(() => {});
@@ -720,7 +686,10 @@ export function Editor({ send }: { send: Send }) {
             ) : (
               <>
                 {clip && (
-                  <button className={css.primary} onClick={() => void replay()}>
+                  <button
+                    className={css.primary}
+                    onClick={() => void playClip(clip)}
+                  >
                     Replay · no extra charge
                   </button>
                 )}

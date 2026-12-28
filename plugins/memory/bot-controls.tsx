@@ -3,6 +3,12 @@ import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useAction } from "@earendil-works/pi-roam/v1/web";
 import { BotControls, type Choice, type Status } from "./bots.ts";
 const none = [] as const;
+const confirmations: Partial<Record<Choice, string>> = {
+  enable:
+    "Enable private memory for ALL current and future verified bots on this Telegram account? Each bot gets its own separate memory.",
+  erase: "Disable and delete all inherited bot memories?",
+  clear: "Delete inherited memory for this bot?",
+};
 export function TelegramDefaults({
   workspace,
   linked,
@@ -29,22 +35,8 @@ export function TelegramDefaults({
     );
   async function change(choice: Choice) {
     if (!api || busy) return;
-    if (
-      choice === "enable" &&
-      !confirm(
-        "Enable private memory for ALL current and future verified bots on this Telegram account? Each bot gets its own separate memory.",
-      )
-    )
-      return;
-    if (
-      (choice === "clear" || choice === "erase") &&
-      !confirm(
-        choice === "erase"
-          ? "Disable and delete all inherited bot memories?"
-          : "Delete inherited memory for this bot?",
-      )
-    )
-      return;
+    const question = confirmations[choice];
+    if (question && !confirm(question)) return;
     lock(true);
     failed(false);
     try {

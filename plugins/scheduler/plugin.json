@@ -1,6 +1,6 @@
 {
   "name": "forge.scheduler",
-  "version": "0.8.7",
+  "version": "0.9.0",
   "title": "Pi Scheduler",
-  "description": "Telegram reminders, approved AI schedules and optional delivery checks. Bot Inbox adapter is offline only."
+  "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks."
 }

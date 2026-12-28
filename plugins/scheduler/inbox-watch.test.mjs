@@ -1,0 +1,342 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { inboxWatch } from "./inbox.ts";
+
+const minute = 60000,
+  day = 1440 * minute;
+const start = Date.UTC(2032, 0, 2, 9, 59); // 06:59 São Paulo
+const thread = "12345678-1234-4123-8456-123456789abc";
+const post = "t_" + thread;
+const reply = (n) => `r_${thread}_${n}`;
+const source = "fixture_box_" + "a".repeat(32);
+function fixture(t) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  const f = {
+    db,
+    at: start,
+    key: "b".repeat(64),
+    bot: "fixture_box",
+    main: "fixture_main",
+    reads: [],
+    local: 0,
+    events: [post],
+  };
+  f.link = {
+    session: "fixture_session",
+    owner: "fixture_owner",
+    target: "a".repeat(64),
+    main: async () => f.main,
+  };
+  const probe = async (link, q, signal, expected) => {
+    if (!f.key) throw Error("sensitive");
+    const { key, bot } = f;
+    if (q === undefined) {
+      f.local++;
+      return { key, bot };
+    }
+    f.reads.push({ q, expected, aborted: signal.aborted });
+    if (expected !== key) throw Error();
+    const { after } = q;
+    const page = { source, head: f.events.length };
+    if (after !== undefined)
+      Object.assign(page, { after, ids: f.events.slice(after, after + 16) });
+    await f.during?.();
+    return { key, bot, page: { ...page, ...f.patch } };
+  };
+  f.open = () => inboxWatch(db, probe, () => f.at);
+  f.watch = f.open();
+  f.review = () => f.watch.review(f.link);
+  f.change = (token, mode = "notice") => f.watch.change(f.link, token, mode);
+  f.enable = async (mode) => {
+    const { active, token } = await f.review();
+    assert.ok(token && !active);
+    assert.match(await f.change(token, mode), /enabled/);
+  };
+  f.check = (m) => {
+    f.at = start + m * minute;
+    return f.watch.check(f.link);
+  };
+  f.due = () => f.watch.due(f.link);
+  f.row = () => db.prepare("SELECT * FROM inbox_watch").get();
+  return f;
+}
+
+test("local review only; exact private one-use approval before first slot and 15 minutes", async (t) => {
+  const f = fixture(t);
+  assert.equal(f.due(), false);
+  assert.equal(await f.check(0), undefined);
+  assert.equal(f.local, 0);
+  const card = await f.review();
+  for (const word of [
+    "fixture_box.changes",
+    "America/Sao_Paulo",
+    "07:00",
+    "22:00",
+    "60 seconds",
+    "930",
+    "30 days",
+    "authorized tools",
+    "charges",
+    "Crons unchanged",
+  ])
+    assert.ok(card.text.includes(word));
+  await f.change(card.token, "off");
+  await f.change(card.token);
+  for (const [name, value] of Object.entries({
+    owner: "other",
+    session: "other",
+    target: "0".repeat(64),
+  })) {
+    const { token } = await f.review();
+    await f.watch.change({ ...f.link, [name]: value }, token, "agent");
+    await f.change(token);
+  }
+  const old = await f.review();
+  f.at += minute;
+  await f.change(old.token);
+  f.at -= 60 * minute;
+  const expired = await f.review();
+  f.at += 15 * minute;
+  await f.change(expired.token);
+  const changed = await f.review();
+  f.key = "c".repeat(64);
+  await f.change(changed.token);
+  assert.deepEqual(f.reads, []);
+  const { token } = await f.review();
+  await Promise.all([f.change(token), f.change(token, "agent")]);
+  assert.deepEqual(f.reads, [{ q: {}, expected: f.key, aborted: false }]);
+  assert.equal(f.row().mode, "notice");
+  const stop = await f.review();
+  assert.ok(stop.active);
+  f.key = undefined;
+  await f.change(stop.token, "off");
+  assert.equal(f.row(), undefined);
+  assert.equal((await f.review()).token, undefined);
+});
+
+test("baseline excludes history; civil minute bounds, restart, overnight events and one prefix per check", async (t) => {
+  const f = fixture(t);
+  await f.enable("agent");
+  const local = f.local;
+  f.at += minute;
+  assert.ok(f.due());
+  assert.equal(f.local, local);
+  assert.equal(await f.check(1), undefined);
+  assert.equal(f.row().budget, 930);
+  const ids = Array.from({ length: 17 }, (_, i) => reply(i + 1));
+  f.events.push(...ids);
+  const first = await f.check(901); // 22:00
+  assert.equal(first.kind, "agent");
+  assert.deepEqual(first.ids, ids.slice(0, 16));
+  assert.equal(first.bot, f.bot);
+  assert.ok(await first.current());
+  f.watch = f.open();
+  for (const m of [901, 902, 1440]) assert.equal(await f.check(m), undefined);
+  assert.deepEqual((await f.check(1441)).ids, ids.slice(16));
+  assert.deepEqual(
+    f.reads.map((r) => r.q),
+    [{}, { source, after: 1 }, { source, after: 1 }, { source, after: 17 }],
+  );
+  assert.equal(f.row().budget, 928);
+  assert.doesNotMatch(
+    JSON.stringify([
+      f.row(),
+      ...f.db.prepare("SELECT * FROM inbox_seen").all(),
+    ]),
+    /fixture|12345678-1234|b{64}/,
+  );
+  f.at = start + 30 * day;
+  assert.equal(await first.current(), false);
+  assert.equal(await f.check(30 * 1440 + 1), undefined);
+  assert.equal(f.reads.length, 4);
+});
+
+test("invalid baseline never arms a watch or echoes provider data", async (t) => {
+  for (const patch of [
+    { source: "other_" + "a".repeat(32) },
+    { source: source + "0" },
+    { head: -1 },
+    { head: 2 ** 53 },
+    { body: "sensitive" },
+  ]) {
+    const f = fixture(t);
+    f.patch = patch;
+    const { token } = await f.review();
+    assert.doesNotMatch(await f.change(token), /sensitive|enabled/);
+    assert.equal(f.row(), undefined);
+  }
+});
+
+test("invalid pages or transport failures stop with one revocable generic warning and no cursor/budget advance", async (t) => {
+  for (const patch of [
+    null,
+    { source: source.replace(/a$/, "d") },
+    { after: 0 },
+    { head: 0, ids: [] },
+    { head: 3 },
+    { head: 2.5 },
+    { body: "sensitive" },
+    { ids: [] },
+    { ids: [post, post], head: 3 },
+    ...[
+      "t_invalid",
+      post.toUpperCase(),
+      post + "_1",
+      reply(0),
+      reply("01"),
+      reply(-1),
+      reply(2 ** 53),
+      reply("1\n"),
+      { body: "sensitive" },
+    ].map((id) => ({ ids: [id] })),
+  ]) {
+    const f = fixture(t);
+    await f.enable("agent");
+    f.events.push(reply(1));
+    if (patch) f.patch = patch;
+    else
+      f.during = () => {
+        throw Error("sensitive");
+      };
+    const fail = await f.check(1);
+    assert.equal(fail.kind, "failure");
+    assert.deepEqual(fail.ids, []);
+    assert.ok(await fail.current());
+    assert.equal(f.row().cursor, 1);
+    assert.equal(f.row().budget, 930);
+    assert.equal(await f.check(2), undefined);
+    assert.equal(f.reads.length, 2);
+    f.patch = f.during = undefined;
+    await f.enable();
+    assert.equal(await fail.current(), false);
+  }
+});
+
+test("one durable reservation; stop during baseline or poll wins; no ambient transactions", async (t) => {
+  for (const baseline of [true, false]) {
+    const f = fixture(t);
+    if (!baseline) await f.enable();
+    const entered = Promise.withResolvers(),
+      gate = Promise.withResolvers();
+    f.during = () => {
+      entered.resolve();
+      return gate.promise;
+    };
+    const other = f.open();
+    const blocked = baseline ? f.change((await f.review()).token) : f.check(1);
+    await entered.promise;
+    assert.equal(other.due(f.link), false);
+    assert.equal(await other.check(f.link), undefined);
+    const { token } = await other.review(f.link);
+    await other.change(f.link, token, "off");
+    gate.resolve();
+    const result = await blocked;
+    if (!baseline) assert.equal(result, undefined);
+    assert.equal(f.row(), undefined);
+    assert.equal(f.reads.length, baseline ? 1 : 2);
+    f.db.exec("BEGIN");
+    await assert.rejects(f.check(2), /idle connection/);
+    f.db.exec("ROLLBACK");
+  }
+});
+
+test("access or pin drift before, during and after a claim permanently revokes without a send", async (t) => {
+  for (const stage of ["before", "during", "after"])
+    for (const change of [
+      { key: undefined },
+      { key: "1".repeat(64) },
+      { main: "other" },
+      { bot: "other" },
+    ]) {
+      const f = fixture(t);
+      await f.enable();
+      const drift = () => Object.assign(f, change);
+      f.events.push(reply(1));
+      if (stage === "before") drift();
+      if (stage === "during") f.during = drift;
+      const hit = await f.check(1);
+      if (stage === "after") {
+        assert.equal(hit.kind, "notice");
+        drift();
+        assert.equal(await hit.current(), false);
+      } else assert.equal(hit, undefined);
+      assert.equal(f.row(), undefined);
+      assert.equal(f.reads.length, stage === "before" ? 1 : 2);
+    }
+});
+
+test("a superseded read cannot claim twice or cancel the newer slot", async (t) => {
+  const f = fixture(t);
+  await f.enable();
+  f.events.push(reply(1));
+  const entered = Promise.withResolvers(),
+    gate = Promise.withResolvers();
+  f.during = () => {
+    entered.resolve();
+    return gate.promise;
+  };
+  const first = f.check(1);
+  await entered.promise;
+  f.during = undefined;
+  const second = await f.check(2);
+  gate.resolve();
+  assert.equal(await first, undefined);
+  assert.ok(await second.current());
+  assert.equal(f.row().budget, 929);
+  f.watch = f.open();
+  f.events.push(reply(1));
+  const warning = await f.check(3);
+  assert.equal(warning.kind, "failure");
+  assert.equal(f.row().cursor, 2);
+  assert.equal(await second.current(), false);
+  assert.ok(await warning.current());
+});
+
+test("930 total batches, not daily; the final claim survives exhaustion but never renews", async (t) => {
+  const f = fixture(t);
+  await f.enable("agent");
+  let last;
+  for (let i = 1; i <= 930; i++) {
+    f.events.push(reply(i));
+    last = await f.check(i <= 901 ? i : 1440 + i - 901);
+    assert.equal(last.kind, "agent");
+  }
+  assert.equal(f.row().budget, 0);
+  assert.ok(await last.current());
+  assert.equal(await f.check(1470), undefined);
+  assert.equal(f.due(), false);
+  assert.equal(f.reads.length, 931);
+});
+
+test("a hung read is bounded even if the provider ignores cancellation", async (t) => {
+  const f = fixture(t);
+  await f.enable();
+  let timer;
+  t.mock.method(AbortSignal, "timeout", () => {
+    timer = new AbortController();
+    return timer.signal;
+  });
+  f.during = () => {
+    timer.abort();
+    return new Promise(() => {});
+  };
+  const hit = await f.check(1);
+  assert.equal(hit.kind, "failure");
+  assert.equal(await f.check(2), undefined);
+});
+
+test("a late result cannot start after the closing minute or lose the unread item", async (t) => {
+  const f = fixture(t);
+  await f.enable("agent");
+  f.events.push(reply(1));
+  f.during = () => {
+    f.at += minute;
+  };
+  assert.equal(await f.check(901), undefined);
+  assert.equal(f.row().cursor, 1);
+  assert.equal(f.row().budget, 930);
+  f.during = undefined;
+  assert.deepEqual((await f.check(1441)).ids, [reply(1)]);
+});

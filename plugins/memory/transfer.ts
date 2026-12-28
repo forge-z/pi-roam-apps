@@ -1,4 +1,11 @@
-import { capacity, manualKey, parse, textLimit, update } from "./core.ts";
+import {
+  applyChange,
+  capacity,
+  manualKey,
+  parse,
+  textLimit,
+  type Snapshot,
+} from "./core.ts";
 // At most six JSON characters per UTF-16 unit, plus keys and formatting.
 export const transferLimit = 320_000;
 export function exportNotes(data: string) {
@@ -32,7 +39,8 @@ export function importNotes(
   )
     return { status: "invalid format" };
   const date = new Date().toISOString();
-  // update prepends each new item. Preserve the order in the export.
+  // Stage validated additions in memory; encode once, only after the entire batch passes.
+  let batch: Snapshot = data;
   for (const item of input.notes.reverse()) {
     if (
       typeof item?.key !== "string" ||
@@ -42,7 +50,7 @@ export function importNotes(
       Object.keys(item).length !== 2
     )
       return { status: "invalid note" };
-    const r = update(data, {
+    const r = applyChange(batch, {
       key: item.key,
       text: item.text,
       source: "JSON import",
@@ -50,8 +58,8 @@ export function importNotes(
       revision: crypto.randomUUID(),
       date,
     });
-    if (!r.data || r.status !== "saved") return { status: r.status };
-    data = r.data;
+    if (!r.notes || r.status !== "saved") return { status: r.status };
+    batch = r.notes;
   }
-  return { status: "saved", data };
+  return { status: "saved", data: JSON.stringify(batch) };
 }

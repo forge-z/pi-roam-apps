@@ -12,12 +12,15 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { telegram } from "./plugin.ts";
+const tag = str({ max: 150 });
+const turn = { main: ConversationKey, tag };
+const count = int({ min: 0, max: 200 });
 const pulse = obj({
   matched: bool(),
-  tools: int({ min: 0, max: 200 }),
-  errors: int({ min: 0, max: 200 }),
-  reads: int({ min: 0, max: 200 }),
-  changes: int({ min: 0, max: 200 }),
+  tools: count,
+  errors: count,
+  reads: count,
+  changes: count,
   pr: int({ min: 0, max: 9999999 }),
   stage: oneOf("none", "pr", "tests", "review"),
   event: int({ min: 0 }),
@@ -31,13 +34,12 @@ export const Lane = telegram.remote("scheduled-turn", {
   admission: obj({}),
   methods: {
     interactive: method(
-      obj({ main: ConversationKey, tag: str({ max: 150 }) }),
+      obj(turn),
       obj({ kind: oneOf("wait", "skip", "reply"), text: str() }),
     ),
     progress: method(
       obj({
-        main: ConversationKey,
-        tag: str({ max: 150 }),
+        ...turn,
         after: opt(int({ min: 0 })),
       }),
       pulse,
@@ -46,7 +48,7 @@ export const Lane = telegram.remote("scheduled-turn", {
       obj({
         main: ConversationKey,
         id: str({ max: 64 }),
-        tag: str({ max: 150 }),
+        tag,
         text: str({ max: 4096 }),
         diagnostic: opt(bool()),
       }),
@@ -63,11 +65,8 @@ export const Continuation = telegram.remote("continuation", {
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),
   methods: {
-    arm: method(
-      obj({ main: ConversationKey, tag: str({ max: 150 }), rounds: bool() }),
-      bool(),
-    ),
-    extend: method(obj({ tag: str({ max: 150 }) }), bool()),
+    arm: method(obj({ ...turn, rounds: bool() }), bool()),
+    extend: method(obj({ tag }), bool()),
     check: method(
       obj({}),
       obj({ kind: oneOf("skip", "wait", "reply"), text: str({ max: 4000 }) }),

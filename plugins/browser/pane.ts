@@ -12,7 +12,7 @@ import { eventOf } from "./input.ts";
 import type { SessionBrowser, Watcher } from "./session-browser.ts";
 import type { NodeAt } from "./snapshot.ts";
 import { Refused, type Tab } from "./tab.ts";
-import { type BrowserState, PaneMessage, PING_MS, type ServerMessage } from "./wire.ts";
+import { type Box, type BrowserState, PaneMessage, PING_MS, type ServerMessage } from "./wire.ts";
 
 /** Messages waiting to be done at most: a page that sends faster loses them. */
 const WAITING_MAX = 500;
@@ -221,9 +221,8 @@ export class Pane implements Watcher {
 			case "go":
 				return this.#going(tab.go(typedAddress(message.url)));
 			case "move":
-				if (message.to === "reload") this.#going(tab.reload());
-				else if (message.to === "stop") await tab.stop();
-				else await tab.step(message.to === "back" ? -1 : 1);
+				if (message.to === "reload") this.#going(tab.move(message.to));
+				else await tab.move(message.to);
 				return;
 			case "mouse": {
 				if (message.kind === "down" && (message.button ?? "left") === "left") {
@@ -261,7 +260,7 @@ export class Pane implements Watcher {
 		}
 	}
 
-	#going(work: Promise<void>): void {
+	#going(work: Promise<void | boolean>): void {
 		work.catch((error: unknown) => {
 			if (error instanceof Refused) this.#refused(error);
 		});
@@ -271,7 +270,7 @@ export class Pane implements Watcher {
 		browser: SessionBrowser,
 		tab: Tab,
 		what: Omit<PickSubject, "pick" | "url">,
-		clip: { x: number; y: number; width: number; height: number } | undefined,
+		clip: Box | undefined,
 	): Promise<void> {
 		const generation = browser.generation;
 		const jpeg = what.what === "page" || clip !== undefined ? await browser.picture(tab, clip) : undefined;

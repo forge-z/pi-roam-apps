@@ -3,7 +3,7 @@ name: install-forge-browser
 description: Check prerequisites and install the native shared browser in Pi Roam.
 ---
 
-# Install Pi Browser 0.5.8
+# Install Pi Browser 0.5.9
 
 1. Review only `plugins/browser` at a trusted revision. Verify Pi Roam 1.12.0, a non-root runtime and support for sandboxed Chromium on the same machine. Never disable sandboxing. Ask before installing dependencies or changing runtime permissions.
 2. Inside that folder with matching dependencies (including pinned playwright-core) run `node --test --test-concurrency=1 *.test.mjs` and `pi-roam plugin check . --json`. Stop if tests fail.

@@ -7,7 +7,7 @@ export function panelDraft(operation: string, id: string) {
   return draft;
 }
 export type Request = { operation: string; json?: string; confirm?: boolean };
-const record = (v: unknown): v is Record<string, unknown> =>
+export const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 export const error = (status: string) => ({ status, json: "" });
 export const privateResponse = (name: string) =>
@@ -79,11 +79,19 @@ export function prepare(input: Request) {
     url,
     method: op.method,
     body: JSON.stringify(body),
-    beta: op.path.startsWith("/batches")
-      ? "batches-2026-06-06"
-      : (beta as string | undefined),
+    beta: op.path.startsWith("/batches") ? "batches-2026-06-06" : beta,
   };
 }
+const httpErrors: Partial<Record<number, string>> = {
+  400: "Check request fields",
+  401: "Invalid API key",
+  402: "Insufficient credits",
+  403: "Access denied",
+  404: "Not found",
+  409: "Conflict",
+  422: "Check request fields",
+  429: "Rate limit reached",
+};
 export async function run(
   input: Request,
   key: string,
@@ -118,35 +126,19 @@ export async function run(
     });
     if (!res.ok) {
       await res.body?.cancel();
+      const message = httpErrors[res.status];
       return error(
-        (
-          {
-            400: "Check request fields",
-            401: "Invalid API key",
-            402: "Insufficient credits",
-            403: "Access denied",
-            404: "Not found",
-            409: "Conflict",
-            422: "Check request fields",
-            429: "Rate limit reached",
-          } as Record<number, string>
-        )[res.status]?.concat(" · ", String(res.status)) ??
-          "Exa HTTP " + res.status,
+        message ? `${message} · ${res.status}` : `Exa HTTP ${res.status}`,
       );
     }
     let text = "";
     const decoder = new TextDecoder();
-    const reader = res.body?.getReader();
     let bytes = 0;
-    while (reader) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      bytes += value.length;
-      if (bytes > 3_000_000) {
-        await reader.cancel();
+    for await (const chunk of res.body ?? []) {
+      bytes += chunk.length;
+      if (bytes > 3_000_000)
         return error("Response too large. Check job status before retrying.");
-      }
-      text += decoder.decode(value, { stream: true });
+      text += decoder.decode(chunk, { stream: true });
     }
     text += decoder.decode();
     const value = JSON.parse(text || "{}");

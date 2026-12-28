@@ -6,23 +6,25 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import { addToMessage } from "./composer-bridge.ts";
 import { BrowserView } from "./own.ts";
 import { ViewLink } from "./view-link.ts";
-import type { BrowserState, PaneMessage, ServerMessage } from "./wire.ts";
+import type { Box, BrowserState, PageOptions, PaneMessage, ServerMessage } from "./wire.ts";
 
-type Told<T extends ServerMessage["type"]> = Extract<ServerMessage, { readonly type: T }>;
-
-export type View = {
-	readonly state: BrowserState | undefined;
+type ViewState = {
+	readonly state?: BrowserState;
+	readonly current?: BrowserState["tabs"][number];
 	/** Whether the person may act, not only watch. */
 	readonly acts: boolean;
 	readonly refused: boolean;
 	/** Whether a picture of the page was drawn. */
 	readonly drawn: boolean;
-	readonly diagnostics: Told<"diagnostics"> | undefined;
-	readonly options: Told<"options">["options"] | undefined;
-	readonly probed: Told<"probed">["box"] | undefined;
+	readonly diagnostics?: Extract<ServerMessage, { type: "diagnostics" }>;
+	readonly options?: PageOptions;
+	readonly probed?: Box;
 	/** The last refusal's words, and how many picks went into the message. */
-	readonly why: string | undefined;
+	readonly why?: string;
 	readonly added: number;
+};
+
+export type View = ViewState & {
 	readonly send: (message: PaneMessage) => void;
 	readonly forget: (what: "options" | "probed" | "why") => void;
 };
@@ -41,7 +43,7 @@ export function useView(
 	const run = useRef(action.overlap);
 	run.current = action.overlap;
 	const link = useRef<ViewLink>(undefined);
-	const [told, setTold] = useState<Omit<View, "send" | "forget">>(EMPTY);
+	const [told, setTold] = useState(EMPTY);
 	const picture = useRef(onPicture);
 	picture.current = onPicture;
 
@@ -99,27 +101,18 @@ export function useView(
 	return { ...told, refused: told.refused || gone, send, forget };
 }
 
-const EMPTY: Omit<View, "send" | "forget"> = {
-	state: undefined,
-	acts: false,
-	refused: false,
-	drawn: false,
-	diagnostics: undefined,
-	options: undefined,
-	probed: undefined,
-	why: undefined,
-	added: 0,
-};
+const EMPTY: ViewState = { acts: false, refused: false, drawn: false, added: 0 };
 
-function after(now: Omit<View, "send" | "forget">, message: ServerMessage): Omit<View, "send" | "forget"> {
+function after(now: ViewState, message: ServerMessage): ViewState {
 	switch (message.type) {
 		case "state": {
 			const { state, acts } = message;
-			const at = ({ tabs, active }: BrowserState) => tabs.find(({ id }) => id === active)?.url;
-			const moved = state.active !== now.state?.active || (now.state !== undefined && at(state) !== at(now.state));
+			const current = state.tabs.find(({ id }) => id === state.active);
+			const moved = state.active !== now.state?.active || current?.url !== now.current?.url;
 			return {
 				...now,
 				state,
+				current,
 				acts,
 				drawn: now.drawn && state.active !== null,
 				...(moved ? { diagnostics: undefined, options: undefined, probed: undefined, why: undefined } : {}),

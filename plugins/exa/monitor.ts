@@ -5,8 +5,9 @@ import type {
   HttpRequest,
   HttpResponse,
 } from "@earendil-works/pi-roam/v1/server";
-import { run, type Request } from "./core.ts";
+import { error, record, run, type Request } from "./core.ts";
 const format = "monitor-event.v1";
+const signature = /^t=(\d{10}),v1=([0-9a-f]{64})$/;
 export const hookPath = exa.route("webhook");
 const short = (s: unknown, size = 160) =>
   typeof s === "string" ? s.slice(0, size) : "";
@@ -31,13 +32,28 @@ export type Feed = {
   runs: Entry[];
   target: string;
 };
-export function initial(m: any, target: string): Feed {
+type Monitor = {
+  id: string;
+  name?: unknown;
+  url?: unknown;
+  trigger?: { period?: unknown };
+  search?: { query?: unknown };
+  status?: unknown;
+  nextRunAt?: unknown;
+  updatedAt: string;
+};
+function details(m: Monitor) {
   return {
     id: m.id,
     name: short(m.name || m.search?.query || m.url || m.id),
     period: short(m.trigger?.period),
     status: short(m.status),
     next: short(m.nextRunAt),
+  };
+}
+export function initial(m: Monitor, target: string): Feed {
+  return {
+    ...details(m),
     updated: Date.parse(m.updatedAt) || 0,
     seen: [],
     runs: [],
@@ -51,32 +67,25 @@ export function parseEvent(raw: Buffer) {
   } catch {
     return;
   }
+  const { object, id, data, type, createdAt: at } = e ?? {};
   if (
-    e?.object !== "event" ||
-    !validId(e.id) ||
-    !validId(e.data?.id) ||
-    typeof e.createdAt !== "string" ||
-    !Number.isFinite(Date.parse(e.createdAt)) ||
+    object !== "event" ||
+    !validId(id) ||
+    !validId(data?.id) ||
+    typeof at !== "string" ||
+    !Number.isFinite(Date.parse(at)) ||
+    typeof type !== "string" ||
     ![
       "monitor.created",
       "monitor.updated",
       "monitor.deleted",
       "monitor.run.created",
       "monitor.run.completed",
-    ].includes(e.type)
+    ].includes(type)
   )
     return;
-  const monitor = e.type.startsWith("monitor.run.")
-    ? e.data.monitorId
-    : e.data.id;
-  if (!validId(monitor)) return;
-  return {
-    monitor,
-    id: e.id as string,
-    type: e.type as string,
-    at: e.createdAt as string,
-    data: e.data,
-  };
+  const monitor = type.startsWith("monitor.run.") ? data.monitorId : data.id;
+  if (validId(monitor)) return { monitor, id, type, at, data };
 }
 export type Event = NonNullable<ReturnType<typeof parseEvent>>;
 export function ingest(feed: Feed, e: Event) {
@@ -90,11 +99,7 @@ export function ingest(feed: Feed, e: Event) {
       feed.target = "";
       feed.next = "";
     } else if (updated >= feed.updated && feed.status !== "deleted")
-      Object.assign(feed, initial(d, feed.target), {
-        updated,
-        seen: feed.seen,
-        runs: feed.runs,
-      });
+      Object.assign(feed, details(d), { updated });
     return false;
   }
   if (
@@ -103,17 +108,16 @@ export function ingest(feed: Feed, e: Event) {
     feed.runs.some((r) => r.id === d.id)
   )
     return false;
-  const results = Array.isArray(d.output?.results)
-    ? d.output.results.filter((x: any) => x && x.hasChange !== false)
+  const candidates = d.output?.results;
+  const results = Array.isArray(candidates)
+    ? candidates.filter((x) => x && x.hasChange !== false)
     : [];
-  const items = results
-    .slice(0, 8)
-    .map((x: any) => ({
-      title: short(x.title),
-      // A clipped URL may still open, but point to a different resource.
-      url: typeof x.url === "string" && x.url.length <= 650 ? x.url : "",
-      excerpt: short(x.summary || x.highlights?.[0] || x.text || x.diff, 240),
-    }));
+  const items = results.slice(0, 8).map((x) => ({
+    title: short(x.title),
+    // A clipped URL may still open, but point to a different resource.
+    url: typeof x.url === "string" && x.url.length <= 650 ? x.url : "",
+    excerpt: short(x.summary || x.highlights?.[0] || x.text || x.diff, 240),
+  }));
   const content = d.output?.content;
   const summary = short(
     d.failReason ||
@@ -154,7 +158,7 @@ export function verify(
   key: Uint8Array,
   now = Date.now(),
 ) {
-  const m = /^t=(\d{10}),v1=([0-9a-f]{64})$/.exec(header);
+  const m = signature.exec(header);
   if (!m || Math.abs(now / 1000 - Number(m[1])) > 300) return false;
   return timingSafeEqual(
     createHmac("sha256", key)
@@ -180,12 +184,10 @@ export function receiver() {
     const sig = req.headers.get("Exa-Signature") ?? "";
     if (
       req.headers.get("Exa-Webhook-Format") !== format ||
-      !/^t=\d{10},v1=[a-f0-9]{64}$/.test(sig)
+      !signature.test(sig)
     )
       return { kind: "error", status: 401 };
-    const parts: Uint8Array[] = [];
-    for await (const part of req.body(1048576)) parts.push(part);
-    const bytes = Buffer.concat(parts),
+    const bytes = Buffer.concat(await Array.fromAsync(req.body(1048576))),
       event = parseEvent(bytes);
     if (!event) return { kind: "error", status: 400 };
     try {
@@ -201,27 +203,21 @@ export async function managed(
   input: Request,
   key: string,
   origin: string | undefined,
-  save: (m: any, secret: string) => Promise<void>,
+  save: (m: Monitor, secret: string) => Promise<void>,
   signal?: AbortSignal,
   send: typeof fetch = fetch,
 ) {
-  const fail = (status: string) => ({ status, json: "" });
-  if (!input.confirm) return fail("Explicit confirmation required");
+  if (!input.confirm) return error("Explicit confirmation required");
   if (!origin?.startsWith("https://"))
-    return fail("Configure a public HTTPS address in Pi Roam first");
+    return error("Configure a public HTTPS address in Pi Roam first");
   let data;
   try {
     data = JSON.parse(input.json || "{}");
   } catch {
-    return fail("Invalid JSON");
+    return error("Invalid JSON");
   }
-  if (
-    !data?.body ||
-    typeof data.body !== "object" ||
-    Array.isArray(data.body) ||
-    Object.hasOwn(data.body, "webhook")
-  )
-    return fail("Supply a monitor body without a webhook");
+  if (!record(data?.body) || Object.hasOwn(data.body, "webhook"))
+    return error("Supply a monitor body without a webhook");
   data.body.webhook = { url: new URL(hookPath, origin).href };
   // Internal only: consume the one-time signing secret before any response reaches the caller.
   const result = await run(
@@ -251,7 +247,7 @@ export async function managed(
       }),
     };
   } catch {
-    return fail(
+    return error(
       "Remote monitor may be active but local setup failed. Check listMonitors and pause it before retrying.",
     );
   }

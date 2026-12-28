@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { parse, textLimit, type Note } from "./core.ts";
+import { textLimit, type Note } from "./core.ts";
 import { audit, stale, suggestion } from "./curate.ts";
 import type { Report } from "./dream.ts";
 export type Decision = { keep: Note; drop: Note; text: string };
@@ -111,7 +111,7 @@ export function DreamPanel({
   onEdit,
 }: {
   last?: Report;
-  data: string;
+  data: Note[];
 
   run?: (action: "enable" | "disable" | "run") => Promise<void>;
   apply?: Apply;
@@ -121,7 +121,7 @@ export function DreamPanel({
     [offset, go] = useState(0);
   const live = useMemo(() => {
     if (!last) return;
-    const notes = new Map(parse(data).map((n) => [n.key, n]));
+    const notes = new Map(data.map((n) => [n.key, n]));
     return { notes, pairs: audit(data, true), old: stale(data) };
   }, [last?.at, data]);
   const pairs =

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { cap, inspect } from "./archive.ts";
 import { executable, isolated, readRegular, version } from "./engine.ts";
-import type { Request } from "./contract.ts";
+import type { Report, Request } from "./contract.ts";
 export class InvalidDocument extends Error {}
 export function plan({ action, format, changes, file }: Request) {
   const create = action === "create";
@@ -22,7 +22,7 @@ export function plan({ action, format, changes, file }: Request) {
   return changes.map(({ value, target }) => {
     if (
       value !== value.trim() ||
-      !value.trim() ||
+      !value ||
       value.length > 500 ||
       /[\x00-\x1f]/.test(value)
     )
@@ -54,7 +54,7 @@ export function plan({ action, format, changes, file }: Request) {
       const numeric =
         /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value) &&
         value.replace(/\D/g, "").length <= 15;
-      if (!numeric && /^[=+@-]/.test(value.trim())) throw Error("Formula");
+      if (!numeric && /^[=+@-]/.test(value)) throw Error("Formula");
       return {
         command: "set",
         path: target,
@@ -82,20 +82,10 @@ export async function processDocument(
     throw Error("Input mismatch");
   if (format === "xlsx" && action === "edit")
     for (const op of ops) before!.workbook.editable(op.path);
-  return isolated(
+  return isolated<Report & { output?: Buffer }>(
     engine,
     signal,
-    async (
-      work,
-      run,
-    ): Promise<{
-      status: string;
-      content?: string;
-      warning?: string;
-      output?: Buffer;
-      image?: { type: "image"; mimeType: "image/png"; data: string };
-      pages?: number;
-    }> => {
+    async (work, run) => {
       if (action === "status") {
         if ((await run("--version")).trim() !== version) throw Error("Version");
         return { status: "OfficeCLI " + version + " ready" };

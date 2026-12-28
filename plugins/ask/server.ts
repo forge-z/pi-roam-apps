@@ -9,7 +9,6 @@ import {
   type Ctx,
   type PiRoamPrincipal,
   type SessionId,
-  ThingsList,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
@@ -24,7 +23,7 @@ import {
   names,
   type Card,
 } from "./contract.ts";
-import { requirePrivate } from "./private.ts";
+import { requirePrivate, toolList } from "./private.ts";
 import { valid, pending, telegram } from "./core.ts";
 const switches = ask.thingValue(Tools, "switches", switchesValue(names));
 async function verify(
@@ -92,11 +91,7 @@ export default defineFacet((host) => {
         if (!owner || (!source && author !== owner) || active.has(session))
           return none;
         // A live question can also be waiting on Telegram, with no panel open.
-        const tools = await ctx.get(ThingsList, {
-          workspace: session,
-          kind: Tools.name,
-          from: "",
-        });
+        const tools = await toolList(session, ctx);
         const watch = await tools.list.watch(ctx);
         if (!watch.value.rows.some(available) || active.has(session)) {
           await watch.stop();

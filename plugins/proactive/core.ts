@@ -18,7 +18,7 @@ export type ReturnStatus = {
   started: number;
   kind: "waiting" | "interrupted" | "uncertain";
 };
-type ReturnItem = ReturnStatus & {
+type Observation = {
   sent: boolean;
   snooze: number;
   hidden: boolean;
@@ -34,7 +34,7 @@ export type Data = {
   pinnedAt?: number;
   returnsSince?: number;
   returnsUnavailable?: boolean;
-  returns?: ReturnItem[];
+  returns?: (ReturnStatus & Observation)[];
   revision: number;
   paused: boolean;
   pin: string;
@@ -42,13 +42,7 @@ export type Data = {
   goals?: boolean;
   last: number;
   items: Entry[];
-  seen?: {
-    key: string;
-    since: number;
-    hidden: boolean;
-    snooze: number;
-    sent: boolean;
-  };
+  seen?: Observation & { key: string; since: number };
 };
 export function empty(): Data {
   return {

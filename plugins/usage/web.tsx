@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   appearance,
   Availability,
@@ -47,22 +47,19 @@ function VisibleMonitor({ session }: { session: SessionId }) {
 function Details({ session }: { session: SessionId }) {
   const hold = useHeld(Quotas, { session }, none);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
-  const action = useAction(api);
-  const current = useRef(action);
-  current.current = action;
+  const run = useEffectEvent(useAction(api).run);
   const [groups, set] = useState<Group[]>([]);
   useEffect(() => {
     if (!api) return;
     let live = true;
-    async function refresh() {
-      if (!api) return;
+    const refresh = async () => {
       try {
-        const r = await current.current.run((ctx) => api.read({}, ctx));
+        const r = await run((ctx) => api.read({}, ctx));
         if (live) set(r.kind === "done" ? JSON.parse(r.value) : []);
       } catch {
         if (live) set([]);
       }
-    }
+    };
     void refresh();
     const timer = setInterval(() => void refresh(), 60000);
     return () => {

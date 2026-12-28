@@ -116,7 +116,7 @@ export function player() {
   let closed = false,
     src: AudioBufferSourceNode | undefined,
     timer: ReturnType<typeof setTimeout> | undefined;
-  function stop() {
+  function stop(after?: () => void) {
     clearTimeout(timer);
     if (src) {
       src.onended = null;
@@ -126,6 +126,7 @@ export function player() {
       src.disconnect();
       src = undefined;
     }
+    if (!closed) after?.();
   }
   return {
     context,
@@ -155,17 +156,8 @@ export function player() {
       src = context.createBufferSource();
       src.buffer = buffer;
       src.connect(context.destination);
-      src.onended = () => {
-        stop();
-        if (!closed) done();
-      };
-      timer = setTimeout(
-        () => {
-          stop();
-          if (!closed) blocked();
-        },
-        3000 + bytes.length / 48,
-      );
+      src.onended = () => stop(done);
+      timer = setTimeout(() => stop(blocked), 3000 + bytes.length / 48);
       try {
         src.start();
       } catch (error) {

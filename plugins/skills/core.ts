@@ -55,25 +55,24 @@ export function matcher(d: Draft) {
 }
 // Only use a phrase repeated across distinct owner-supplied examples, never infer actions.
 export function suggest(input: string): Draft | undefined {
-  const lines = [...new Set(phrases(input))];
+  const lines = phrases(input);
   for (let size = 5; size >= 2; size--) {
-    const seen = new Set<string>();
+    const seen = new Map<string, string>();
     for (const line of lines) {
-      const tokens = line.split(" "),
-        unique = new Set<string>();
+      const tokens = line.split(" ");
       for (let i = 0; i <= tokens.length - size; i++) {
         const phrase = tokens.slice(i, i + size).join(" ");
         if (phrase.length > 64) continue;
-        if (seen.has(phrase))
+        const previous = seen.get(phrase);
+        if (previous && previous !== line)
           return {
             ...blank,
             name: phrase.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
             description: `Use when asked to ${phrase}.`,
             triggers: phrase,
           };
-        unique.add(phrase);
+        seen.set(phrase, line);
       }
-      for (const p of unique) seen.add(p);
     }
   }
   return undefined;

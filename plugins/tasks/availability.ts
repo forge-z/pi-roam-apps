@@ -6,6 +6,7 @@ import {
   type PiRoamPrincipal,
   type Self,
   ThingsList,
+  until,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Availability, visible } from "./contract.ts";
@@ -38,10 +39,8 @@ export async function requireAccess(
     kind: Availability.name,
     from: "",
   });
-  const w = await list.list.watch(ctx);
-  const allowed = w.value.rows.some(visible);
-  await w.stop();
-  if (!allowed) throw forbidden("Tasks unavailable here");
+  const { rows } = await until(list.list, () => true, ctx);
+  if (!rows.some(visible)) throw forbidden("Tasks unavailable here");
   if (ctx.principal?.kind === "worker" && ctx.principal.session !== workspace)
     await requireAccess(ctx.principal.session, ctx);
 }

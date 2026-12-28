@@ -18,12 +18,16 @@ import {
 import { browserPlugin } from "./plugin.ts";
 import { Tabs, Viewport } from "./wire.ts";
 
-/** A session's browser for a person present in it: the address of its live view, signed in for one use. */
-export const BrowserView = browserPlugin.remote("view", {
-	version: 1,
+const atSession = {
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
+};
+
+/** A session's browser for a person present in it: the address of its live view, signed in for one use. */
+export const BrowserView = browserPlugin.remote("view", {
+	version: 1,
+	...atSession,
 	state: {},
 	methods: { attach: method(obj({}), obj({ url: str() })) },
 });
@@ -32,6 +36,12 @@ export const TabName = str({ min: 1, max: 20 });
 export const Ref = str({ min: 1, max: 20 });
 export const Url = str({ min: 1, max: 4_000 });
 
+/** Verb-specific fields shared by the tool parameters and the server's checks. */
+export const Typing = { text: str({ max: 100_000 }), append: opt(bool()), submit: opt(bool()) };
+export const Choices = arr(str({ max: 1_000 }), { min: 1, max: 50 });
+const Substring = opt(str({ min: 1, max: 500 }));
+export const WaitFor = { text: Substring, gone: Substring, url: Substring };
+
 /** What an agent's tool asks of the session's browser. A tab left out is the one shown. */
 export const Ask = union([
 	obj({ do: lit("login"), origin: Url }),
@@ -39,16 +49,9 @@ export const Ask = union([
 	obj({ do: lit("navigate"), tab: opt(TabName), url: opt(Url), go: opt(oneOf("back", "forward", "reload")) }),
 	obj({ do: lit("snapshot"), tab: opt(TabName) }),
 	obj({ do: lit("click"), tab: opt(TabName), ref: Ref, double: opt(bool()) }),
-	obj({
-		do: lit("type"),
-		tab: opt(TabName),
-		ref: Ref,
-		text: str({ max: 100_000 }),
-		append: opt(bool()),
-		submit: opt(bool()),
-	}),
+	obj({ do: lit("type"), tab: opt(TabName), ref: Ref, ...Typing }),
 	obj({ do: lit("press"), tab: opt(TabName), key: str({ min: 1, max: 40 }) }),
-	obj({ do: lit("select"), tab: opt(TabName), ref: Ref, options: arr(str({ max: 1_000 }), { min: 1, max: 50 }) }),
+	obj({ do: lit("select"), tab: opt(TabName), ref: Ref, options: Choices }),
 	obj({
 		do: lit("scroll"),
 		tab: opt(TabName),
@@ -59,9 +62,7 @@ export const Ask = union([
 	obj({
 		do: lit("wait"),
 		tab: opt(TabName),
-		text: opt(str({ min: 1, max: 500 })),
-		gone: opt(str({ min: 1, max: 500 })),
-		url: opt(str({ min: 1, max: 500 })),
+		...WaitFor,
 		timeout: opt(num({ min: 0, max: 60 })),
 	}),
 	obj({ do: lit("screenshot"), tab: opt(TabName), ref: opt(Ref) }),
@@ -93,9 +94,7 @@ export type Answer = Static<typeof Answer>;
 /** A session's browser for its own agents (the session's worker): each call checks Work on this device. */
 export const BrowserTools = browserPlugin.remote("agents", {
 	version: 2,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
+	...atSession,
 	state: {},
 	methods: {
 		act: method(Ask, Answer),
@@ -106,29 +105,28 @@ export const BrowserTools = browserPlugin.remote("agents", {
 	},
 });
 
+const ticket = str({ max: 48 });
+const choice = { ticket, id: str({ max: 36 }) };
+
 /** Owner-only, never exposed as a worker tool. */
 export const Login = browserPlugin.remote("login", {
 	version: 3,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
+	...atSession,
 	methods: {
 		options: method(
 			obj({ tab: TabName, origin: Url }),
 			obj({ ticket: str(), action: str(), allowed: bool(), items: arr(obj({ id: str(), name: str() })) }),
 		),
-		grant: method(obj({ days: lit(30), ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
+		grant: method(obj({ days: lit(30), ...choice }), str()),
 		revoke: method(obj({ origin: Url }), str()),
-		fill: method(obj({ ticket: str({ max: 48 }), id: str({ max: 36 }) }), str()),
+		fill: method(obj(choice), str()),
 	},
 });
 
 /** Owner-only. No path, command, host or download URL supplied by the client. */
 export const Setup = browserPlugin.remote("setup", {
 	version: 1,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
+	...atSession,
 	methods: {
 		status: method(obj({}), str()),
 		install: method(obj({ download: bool(), libraries: opt(bool()) }), str()),

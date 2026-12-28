@@ -7,6 +7,7 @@ import {
   str,
   opt,
   int,
+  type Context,
   type Static,
 } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
@@ -68,9 +69,12 @@ export default defineFacet((host, self) => {
         if (!(await available(here.info.value.workspace, ctx)))
           throw forbidden("Exa disabled here");
       };
-      const call =
-        (data: Static<typeof input>, id?: Static<typeof panel>) =>
-        async (ctx: Parameters<typeof getThingWith>[3]) => {
+      async function call(
+        context: Context,
+        id: Static<typeof panel> | undefined,
+        data: Static<typeof input>,
+      ) {
+        const response = await chord(async (ctx) => {
           await check(ctx);
           const selected = id ?? active;
           if (!selected && shared)
@@ -79,7 +83,9 @@ export default defineFacet((host, self) => {
             return { status: "Select one Exa panel in this session", json: "" };
           const ref = await getThingWith(Panel, selected, "use", ctx);
           return ref.call(data, ctx);
-        };
+        }, context);
+        return answered(response);
+      }
       return [
         defineTool({
           name: "make",
@@ -113,31 +119,19 @@ export default defineFacet((host, self) => {
             category: opt(str()),
           }),
           structuredOutputSchema: result,
-          execute: async (
-            { panel, query, count, mode, category },
-            _,
-            context,
-          ) =>
-            answered(
-              await chord(
-                call(
-                  {
-                    operation: "search",
-                    json: JSON.stringify({
-                      body: {
-                        query,
-                        type: mode ?? "auto",
-                        category,
-                        numResults: count ?? 5,
-                        contents: { highlights: { maxCharacters: 900 } },
-                      },
-                    }),
-                  },
-                  panel,
-                ),
-                context,
-              ),
-            ),
+          execute: ({ panel, query, count, mode, category }, _, context) =>
+            call(context, panel, {
+              operation: "search",
+              json: JSON.stringify({
+                body: {
+                  query,
+                  type: mode ?? "auto",
+                  category,
+                  numResults: count ?? 5,
+                  contents: { highlights: { maxCharacters: 900 } },
+                },
+              }),
+            }),
         }),
         defineTool({
           name: "catalog",
@@ -170,13 +164,8 @@ export default defineFacet((host, self) => {
             confirm: opt(int({ min: 0, max: 1 })),
           }),
           structuredOutputSchema: result,
-          execute: async ({ panel, operation, json, confirm }, _, context) =>
-            answered(
-              await chord(
-                call({ operation, json, confirm: confirm === 1 }, panel),
-                context,
-              ),
-            ),
+          execute: ({ panel, operation, json, confirm }, _, context) =>
+            call(context, panel, { operation, json, confirm: confirm === 1 }),
         }),
       ];
     },

@@ -1,6 +1,8 @@
 import { channel } from "node:diagnostics_channel";
 import {
   ThingsList,
+  idOf,
+  until,
   withTicks,
   type Ctx,
   type PiRoamPrincipal,
@@ -10,7 +12,6 @@ import { requireAccess } from "./availability.ts";
 import { Board } from "./contract.ts";
 // Trusted, in-process integration. Use the person's own read grant. The attention feed never returns a note or checklist.
 export function offerTasks() {
-  const bus = channel("forge.tasks.attention.v1");
   async function checklist(
     session: SessionId,
     ctx: Ctx<PiRoamPrincipal>,
@@ -22,31 +23,23 @@ export function offerTasks() {
       kind: Board.name,
       from: "here",
     });
-    const w = await found.list.watch(ctx);
-    const rows = w.value.rows;
-    await w.stop();
+    const { rows } = await until(found.list, () => true, ctx);
     // Proactive treats null as confirmed absence and forgets prior dismissals.
     if (attention && rows.length > 1) throw Error("Unavailable");
     if (rows.length !== 1) return null;
     await requireAccess(session, ctx);
-    const id = rows[0]!.thing;
+    const id = idOf(Board, rows[0]!);
+    if (!id) throw Error("Unavailable");
     const ref = withTicks(
       await ctx.get(Board.contract, {
         workspace: session,
-        thing: id as import("@earendil-works/pi-roam/v1").IdOf<typeof Board>,
+        thing: id,
       }),
       "read",
     );
     if (!ref) throw Error("Unavailable");
-    const plan = ref.plan.value;
-    return {
-      id,
-      revision: plan.revision,
-      done: plan.done,
-      goal: plan.goal,
-      steps: [...plan.steps],
-      status: plan.status,
-    };
+    const { revision, done, goal, steps, status } = ref.plan.value;
+    return { id, revision, done, goal, steps: [...steps], status };
   }
   async function read(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
     const plan = await checklist(session, ctx, true);
@@ -59,19 +52,24 @@ export function offerTasks() {
       blocked: plan.status === "blocked",
     };
   }
-  const offer = (q: unknown) => {
-    const request = q as { offers?: unknown[] };
-    if (Array.isArray(request?.offers)) request.offers.push(read);
-  };
-  bus.subscribe(offer);
-  const goals = channel("forge.tasks.checklist.v1");
-  const list = (q: unknown) => {
-    const request = q as { offers?: unknown[] };
-    if (Array.isArray(request?.offers)) request.offers.push(checklist);
-  };
-  goals.subscribe(list);
+  function serve(name: string, readPlan: typeof read | typeof checklist) {
+    const bus = channel(name);
+    const offer = (q: unknown) => {
+      if (
+        q &&
+        typeof q === "object" &&
+        "offers" in q &&
+        Array.isArray(q.offers)
+      )
+        q.offers.push(readPlan);
+    };
+    bus.subscribe(offer);
+    return () => bus.unsubscribe(offer);
+  }
+  const attention = serve("forge.tasks.attention.v1", read);
+  const goals = serve("forge.tasks.checklist.v1", checklist);
   return () => {
-    bus.unsubscribe(offer);
-    goals.unsubscribe(list);
+    attention();
+    goals();
   };
 }

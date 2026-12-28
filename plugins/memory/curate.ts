@@ -8,10 +8,11 @@ import {
   textLimit,
   update,
   type Note,
+  type Snapshot,
 } from "./core.ts";
 const normal = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const editable = (n: Note) => manualKey(n.key);
-export function audit(data: string, dream = false) {
+export function audit(data: Snapshot, dream = false) {
   const notes = parse(data).filter(editable);
   const pairs = [];
   // Normalize once per note, not for every pair (up to 4,950 per book).
@@ -27,8 +28,7 @@ export function audit(data: string, dream = false) {
   for (const [i, a] of notes.entries())
     for (let j = i + 1; j < notes.length; j++) {
       const b = notes[j];
-      let overlap = 0;
-      for (const word of terms[i]) if (terms[j].has(word)) overlap++;
+      const overlap = common(terms[i], terms[j]);
       const similar =
         overlap >= 5 &&
         overlap / (terms[i].size + terms[j].size - overlap) >= 0.8;
@@ -71,7 +71,7 @@ export function consolidate(
     return { status: "blocked" };
   if (a.revision !== m.keepRevision || b.revision !== m.dropRevision)
     return { status: "conflict" };
-  const rest = JSON.stringify(notes.filter((n) => n !== b));
+  const rest = notes.filter((n) => n !== b);
   const out = update(rest, {
     ...a,
     text: m.text,
@@ -80,10 +80,12 @@ export function consolidate(
     date: m.date,
     revision: m.revision,
   });
-  return out.status === "unchanged" ? { status: "saved", data: rest } : out;
+  return out.status === "unchanged"
+    ? { status: "saved", data: JSON.stringify(rest) }
+    : out;
 }
 const day = 86400000;
-export function stale(data: string, now = Date.now()) {
+export function stale(data: Snapshot, now = Date.now()) {
   return parse(data)
     .filter(editable)
     .flatMap((n) => {
@@ -93,12 +95,13 @@ export function stale(data: string, now = Date.now()) {
     .sort((a, b) => b.days - a.days);
 }
 export function weekly(data: string, person: string, now = Date.now()) {
-  const setting = parse(data).find(
+  const notes = parse(data);
+  const setting = notes.find(
     (n) => n.key === "memory.review" && n.text === `weekly:${person}`,
   );
   if (!setting || !(now - Date.parse(setting.date) >= 7 * day)) return;
-  const count = stale(data, now).length,
-    pairs = audit(data).length;
+  const count = stale(notes, now).length,
+    pairs = audit(notes).length;
   return {
     change: {
       key: setting.key,
@@ -174,14 +177,19 @@ function features(text: string) {
     numbers: (folded.match(/[+-]?\d+(?:[.,]\d+)*%?/g) ?? []).join("|"),
   };
 }
+function common<T>(a: Set<T>, b: Set<T>) {
+  let total = 0;
+  for (const t of a) if (b.has(t)) total++;
+  return total;
+}
 function compare(
   a: ReturnType<typeof features>,
   b: ReturnType<typeof features>,
 ) {
-  const overlap = [...a.terms].filter((w) => b.terms.has(w)).length;
+  const overlap = common(a.terms, b.terms);
   const close =
     overlap >= 2 && overlap >= 0.75 * Math.max(a.terms.size, b.terms.size);
-  const shared = [...a.topics].filter((t) => b.topics.has(t)).length;
+  const shared = common(a.topics, b.topics);
   const related =
     shared >= 2 && shared >= 0.75 * Math.max(a.topics.size, b.topics.size);
   const opposite = [...a.markers].some(
@@ -194,7 +202,7 @@ function compare(
   const sameSubject =
     a.subject.size >= 2 &&
     a.subject.size === b.subject.size &&
-    [...a.subject].every((w) => b.subject.has(w));
+    common(a.subject, b.subject) === a.subject.size;
   if (sameSubject && (opposite || changedUnit)) return "conflict";
   if (!close && !related) return;
   if (

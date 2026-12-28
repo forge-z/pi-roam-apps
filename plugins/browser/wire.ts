@@ -22,7 +22,11 @@ import { browserPlugin } from "./plugin.ts";
 export const Viewport = oneOf("desktop", "tablet", "phone");
 export type Viewport = Static<typeof Viewport>;
 
-export type BrowserState = {
+export type Size = { readonly width: number; readonly height: number };
+export type Box = Size & { readonly x: number; readonly y: number };
+export type PageOptions = readonly { readonly label: string; readonly chosen: boolean; readonly off: boolean }[];
+
+export type BrowserState = Size & {
 	/** Whether the session has a browser now. */
 	readonly live: boolean;
 	readonly tabs: readonly { readonly id: string; readonly url: string; readonly title: string }[];
@@ -30,8 +34,6 @@ export type BrowserState = {
 	readonly loading: boolean;
 	readonly problem: "blocked" | "failed" | "crashed" | "ended" | null;
 	readonly viewport: Viewport;
-	readonly width: number;
-	readonly height: number;
 	/** Who acts: anyone; a person just did, so agents wait; a person took control. */
 	readonly control: "free" | "acting" | "taken";
 };
@@ -45,15 +47,9 @@ export type ServerMessage =
 	  }
 	| { readonly type: "state"; readonly state: BrowserState; readonly acts: boolean }
 	/** The drop-down that was pressed: the page's picture can't show its list. */
-	| {
-			readonly type: "options";
-			readonly options: readonly { readonly label: string; readonly chosen: boolean; readonly off: boolean }[];
-	  }
+	| { readonly type: "options"; readonly options: PageOptions }
 	/** The box of what the picker points at, in the page's pixels. */
-	| {
-			readonly type: "probed";
-			readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
-	  }
+	| { readonly type: "probed"; readonly box: Box }
 	| { readonly type: "picked"; readonly pick: PickSubject }
 	| { readonly type: "refused"; readonly why: string }
 	| { readonly type: "ping" };
@@ -61,6 +57,8 @@ export type ServerMessage =
 /** A place in the page as a share of its width or height: the pane shows the page at any size. */
 const Share = num({ min: 0, max: 1 });
 const Tab = str({ min: 1, max: 20 });
+const Move = oneOf("back", "forward", "reload", "stop");
+export type Move = Static<typeof Move>;
 
 /** What only looks. */
 const Looking = [obj({ type: lit("visible"), on: bool() }), obj({ type: lit("drawn") })] as const;
@@ -70,7 +68,7 @@ export const PaneMessage = union([
 	obj({ type: lit("diagnostics") }),
 	obj({ type: lit("open"), url: opt(str({ max: 4_000 })) }),
 	obj({ type: lit("go"), url: str({ max: 4_000 }) }),
-	obj({ type: lit("move"), to: oneOf("back", "forward", "reload", "stop") }),
+	obj({ type: lit("move"), to: Move }),
 	obj({ type: lit("show"), tab: Tab }),
 	obj({ type: lit("close"), tab: Tab }),
 	obj({ type: lit("viewport"), viewport: Viewport }),

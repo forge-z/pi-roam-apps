@@ -8,7 +8,7 @@ Open **Browser** in Coding's sidebar, mobile drawer or **+** menu in a private o
 
 After an explicit **Give control back**, Pi Browser posts a short notice to this private session’s main chat. This can start an agent turn (or queue a follow-up) without another message from you. The notice includes no page or account details and does not confirm a login or authorize a retry. No separate Telegram alert is sent.
 
-## Agent tools · 0.5.8
+## Agent tools · 0.5.9
 
 Install once in **Global**. Existing and new chats and projects inherit Browser tools unless **Inherit things** is off. To turn it off for one chat (including a bot’s session) or project and its inheriting chats, open that place’s **Settings → Agent tools → Browser tools** and choose **Disable here** on the inherited entry. Choose **Enable** there to restore it. Other places are unchanged. This disconnects the pane and stops new Browser actions, including login. It does not give control back, sign you out or revoke login grants. Temporary tabs still expire when idle. To limit agents only, use **Override here** and change individual switches; your pane stays available.
 

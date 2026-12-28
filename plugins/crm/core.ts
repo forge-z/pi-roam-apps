@@ -35,10 +35,11 @@ function clean(v: string, max: number) {
 function normalize(input: Draft, others: Entry[]): Draft {
   const d = blank(input.kind);
   d.name = clean(input.name, 120);
-  check(key(d.name), "Enter a name.");
+  const name = key(d.name);
+  check(name, "Enter a name.");
   if (d.kind === "Company") {
     check(
-      !others.some((e) => e.kind === "Company" && key(e.name) === key(d.name)),
+      !others.some((e) => e.kind === "Company" && key(e.name) === name),
       "A company with this name already exists.",
     );
     return d;
@@ -48,6 +49,8 @@ function normalize(input: Draft, others: Entry[]): Draft {
     others.some((e) => e.kind === "Company" && e.id === d.company),
     "Choose a company.",
   );
+  const sameName = (e: Entry) =>
+    e.company === d.company && key(e.name) === name;
   if (d.kind === "Contact") {
     d.email = clean(input.email, 160);
     d.phone = clean(input.phone, 40);
@@ -60,19 +63,13 @@ function normalize(input: Draft, others: Entry[]): Draft {
       "Check the phone number.",
     );
     const digits = (v: string) => v.replace(/\D/g, "");
-    for (const e of others.filter((e) => e.kind === "Contact")) {
-      check(
-        !d.email || key(e.email) !== key(d.email),
-        "Duplicate contact email.",
-      );
-      check(
-        !d.phone || digits(e.phone) !== digits(d.phone),
-        "Duplicate contact phone.",
-      );
-      check(
-        e.company !== d.company || key(e.name) !== key(d.name),
-        "Duplicate contact name in this company.",
-      );
+    const email = key(d.email),
+      phone = digits(d.phone);
+    for (const e of others) {
+      if (e.kind !== "Contact") continue;
+      check(!d.email || key(e.email) !== email, "Duplicate contact email.");
+      check(!d.phone || digits(e.phone) !== phone, "Duplicate contact phone.");
+      check(!sameName(e), "Duplicate contact name in this company.");
     }
     return d;
   }
@@ -108,58 +105,10 @@ function normalize(input: Draft, others: Entry[]): Draft {
     "Clear the follow-up before closing this deal.",
   );
   check(
-    !others.some(
-      (e) =>
-        e.kind === "Deal" &&
-        e.company === d.company &&
-        key(e.name) === key(d.name),
-    ),
+    !others.some((e) => e.kind === "Deal" && sameName(e)),
     "Duplicate deal name in this company.",
   );
   return d;
-}
-function save(
-  entries: Entry[],
-  draft: Draft,
-  id: string | undefined,
-  note: string,
-  mint: () => string,
-  at: string,
-) {
-  const old = entries.find((e) => e.id === id);
-  check(id === undefined || old?.kind === draft.kind, "Record not found.");
-  const d = normalize(
-    draft,
-    entries.filter((e) => e !== old),
-  );
-  if (old?.kind === "Contact" && old.company !== d.company)
-    check(
-      !entries.some((e) => e.contact === id),
-      "Unlink this contact from deals before changing company.",
-    );
-  const event = old
-    ? old.stage !== d.stage
-      ? `${old.stage} → ${d.stage}`
-      : old.due !== d.due || old.next !== d.next
-        ? "Follow-up changed"
-        : "Updated"
-    : d.kind === "Deal"
-      ? `Created · ${d.stage}`
-      : "Created";
-  const text = [
-    event,
-    d.next && `Next: ${d.next} ${d.due}`.trim(),
-    clean(note, 600),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const record = {
-    ...d,
-    id: old?.id ?? mint(),
-    history: [{ at, text }, ...(old?.history ?? [])].slice(0, 40),
-  };
-  if (old) entries[entries.indexOf(old)] = record;
-  else entries.push(record);
 }
 // Copy on write: a failed batch never publishes a partial company or contact.
 export function change(
@@ -175,10 +124,48 @@ export function change(
       "Board changed. Reload and review before saving.",
     );
     const entries = [...current.entries];
+    function save(draft: Draft, note: string, id?: string) {
+      const old =
+        id === undefined ? undefined : entries.find((e) => e.id === id);
+      check(id === undefined || old?.kind === draft.kind, "Record not found.");
+      const d = normalize(
+        draft,
+        old ? entries.filter((e) => e !== old) : entries,
+      );
+      if (old?.kind === "Contact" && old.company !== d.company)
+        check(
+          !entries.some((e) => e.contact === id),
+          "Unlink this contact from deals before changing company.",
+        );
+      const event = old
+        ? old.stage !== d.stage
+          ? `${old.stage} → ${d.stage}`
+          : old.due !== d.due || old.next !== d.next
+            ? "Follow-up changed"
+            : "Updated"
+        : d.kind === "Deal"
+          ? `Created · ${d.stage}`
+          : "Created";
+      const text = [
+        event,
+        d.next && `Next: ${d.next} ${d.due}`.trim(),
+        clean(note, 600),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const record = {
+        ...d,
+        id: old?.id ?? mint(),
+        history: [{ at, text }, ...(old?.history ?? [])].slice(0, 40),
+      };
+      if (old) entries[entries.indexOf(old)] = record;
+      else entries.push(record);
+      return record;
+    }
     switch (input.action) {
       case "save":
         check(input.draft, "Missing record.");
-        save(entries, input.draft, input.id, input.note ?? "", mint, at);
+        save(input.draft, input.note ?? "", input.id);
         break;
       case "delete": {
         const index = entries.findIndex((e) => e.id === input.id);
@@ -196,29 +183,15 @@ export function change(
         const rows = parseContacts(input.csv ?? "");
         for (const [i, row] of rows.entries()) {
           try {
-            const company = entries.find(
-              (e) => e.kind === "Company" && key(e.name) === key(row.company),
-            );
-            if (!company)
-              save(
-                entries,
-                { ...blank("Company"), name: row.company },
-                undefined,
-                "CSV import",
-                mint,
-                at,
-              );
+            const name = key(row.company);
+            const company =
+              entries.find(
+                (e) => e.kind === "Company" && key(e.name) === name,
+              ) ??
+              save({ ...blank("Company"), name: row.company }, "CSV import");
             save(
-              entries,
-              {
-                ...blank("Contact"),
-                ...row,
-                company: company?.id ?? entries.at(-1)!.id,
-              },
-              undefined,
+              { ...blank("Contact"), ...row, company: company.id },
               "CSV import",
-              mint,
-              at,
             );
           } catch (err) {
             if (err instanceof Validation)
@@ -252,18 +225,21 @@ export function contactsCSV(entries: Entry[]) {
   ]);
 }
 export function metrics(entries: Entry[], today: string) {
-  const deals = entries.filter((e) => e.kind === "Deal"),
-    open = deals.filter((e) => !closed(e));
-  const won = deals.filter((e) => e.stage === "Won").length;
-  const cents = open.reduce(
-    (total, d) => total + Math.round(Number(d.amount) * 100),
-    0,
-  );
-  return {
-    open: open.length,
-    amount: cents / 100,
-    won,
-    decided: deals.length - open.length,
-    due: open.filter((e) => e.due && e.due <= today).length,
-  };
+  let open = 0,
+    cents = 0,
+    won = 0,
+    decided = 0,
+    due = 0;
+  for (const d of entries) {
+    if (d.kind !== "Deal") continue;
+    if (closed(d)) {
+      decided++;
+      if (d.stage === "Won") won++;
+    } else {
+      open++;
+      cents += Math.round(Number(d.amount) * 100);
+      if (d.due && d.due <= today) due++;
+    }
+  }
+  return { open, amount: cents / 100, won, decided, due };
 }

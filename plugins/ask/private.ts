@@ -17,6 +17,9 @@ import {
 
 import { Tools, available } from "./contract.ts";
 
+export function toolList(workspace: SessionId, ctx: Ctx<PiRoamPrincipal>) {
+  return ctx.get(ThingsList, { workspace, kind: Tools.name, from: "" });
+}
 const defined = (value: unknown) => value !== undefined;
 
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
@@ -51,15 +54,9 @@ export async function requirePrivate(
     }
     if (!hasOwner) throw denied();
   }
-  const tools = await ctx.get(ThingsList, {
-    workspace: session,
-    kind: Tools.name,
-    from: "",
-  });
-  const watch = await tools.list.watch(ctx);
-  const enabled = watch.value.rows.some(available);
-  await watch.stop();
-  if (!enabled) throw forbidden("Ask is disabled here.");
+  const tools = await toolList(session, ctx);
+  const { rows } = await until(tools.list, () => true, ctx);
+  if (!rows.some(available)) throw forbidden("Ask is disabled here.");
   ctx.abortSignal?.throwIfAborted();
   return answer;
 }

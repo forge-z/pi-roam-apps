@@ -14,23 +14,30 @@ export type Note = {
   revision: string;
 };
 type StoredNote = Note & { history?: Note[] };
-export function stored(data: string): StoredNote[] {
-  return JSON.parse(data);
+// Decoded rows are local to one read or batch. Only parse() projects current notes.
+export type Snapshot = string | readonly StoredNote[];
+export function stored(data: Snapshot): readonly StoredNote[] {
+  return typeof data === "string" ? JSON.parse(data) : data;
 }
-export function parse(data: string): Note[] {
+export function parse(data: Snapshot): Note[] {
   return stored(data).map(({ history, ...note }) => note);
 }
 export function manualKey(key: string) {
   return !/^(memory|auto|episode|procedure)\./.test(key);
 }
-export function history(data: string, key: string) {
+export function history(data: Snapshot, key: string) {
   return manualKey(key)
     ? (stored(data).find((n) => n.key === key)?.history ?? [])
     : [];
 }
 export const sensitive =
   /(?:bearer\s+|(?:token|senha|password|secret|api[-_ ]?key)\s*[:=]|-----BEGIN|sk-[\w-]{12}|gh[pousr]_|https?:\/\/\S*\?)/i;
-export function update(data: string, input: Note & { expected: string }) {
+type Change = Note & { expected: string };
+export function update(data: Snapshot, input: Change) {
+  const { status, notes } = applyChange(data, input);
+  return notes ? { status, data: JSON.stringify(notes) } : { status };
+}
+export function applyChange(data: Snapshot, input: Change) {
   const { key, expected, revision, date } = input;
   const text = input.text.trim(),
     source = input.source.trim();
@@ -45,9 +52,7 @@ export function update(data: string, input: Note & { expected: string }) {
   if ((old?.revision ?? "") !== expected) return { status: "conflict" };
   const rest = notes.filter((n) => n.key !== key);
   if (input.text === "")
-    return old
-      ? { status: "deleted", data: JSON.stringify(rest) }
-      : { status: "missing" };
+    return old ? { status: "deleted", notes: rest } : { status: "missing" };
   if (
     !text ||
     !source ||
@@ -71,13 +76,10 @@ export function update(data: string, input: Note & { expected: string }) {
       return { status: "invalid" };
     saved.history = [previous, ...history].slice(0, 5);
   }
-  return {
-    status: "saved",
-    data: JSON.stringify([saved, ...rest]),
-  };
+  return { status: "saved", notes: [saved, ...rest] };
 }
 export function recall(
-  data: string,
+  data: Snapshot,
   query: string,
   offset = 0,
   semantic = false,
@@ -85,6 +87,7 @@ export function recall(
   const words = fold(query).split(/\s+/).filter(Boolean);
   const notes = parse(data);
   const matches = notes.filter((n) => {
+    if (!words.length) return true;
     const line = fold([n.key, n.text, n.source].join(" "));
     return words.every((w) => line.includes(w));
   });

@@ -10,19 +10,16 @@ export const periods: Record<Period, string> = {
   "90d": "90 days",
   sample: "All sampled",
 };
-const count = (n: number) => n.toLocaleString("en-US");
-const ms = (n?: number) =>
-  n === undefined
-    ? "—"
-    : `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} ms`;
-const money = (n: number) =>
-  n > 0 && n < 0.000001
-    ? "< $0.000001"
-    : n.toLocaleString("en-US", {
-        style: "currency",
-        currency: "USD",
-        maximumFractionDigits: 6,
-      });
+const count = new Intl.NumberFormat("en-US").format;
+const latency = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 })
+  .format;
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 6,
+}).format;
+const ms = (n?: number) => (n === undefined ? "—" : `${latency(n)} ms`);
+const money = (n: number) => (n > 0 && n < 0.000001 ? "< $0.000001" : usd(n));
 type Group = Snapshot["models"][number] | Snapshot["tools"][number];
 function Groups({ rows, title }: { rows: Group[]; title: string }) {
   if (!rows.length) return null;

@@ -56,23 +56,20 @@ const Usage = exa.table("usage", {
   key: ["panel"],
 });
 const scoped = { panel, token: str() };
-const Staged = exa.table("staged", {
+const handles = {
   version: 1,
   columns: { panel, handle: str() },
   key: ["panel", "handle"],
-});
-const Pending = exa.table("cleanup", {
-  version: 1,
-  columns: { panel, handle: str() },
-  key: ["panel", "handle"],
-});
+} as const;
+const Staged = exa.table("staged", handles);
+const Pending = exa.table("cleanup", handles);
 const Store = exa.local("store", {
   version: 2,
   params: {},
   members: {
-    stage: method(obj({ panel, handle: str() }), str()),
+    stage: method(obj(handles.columns), str()),
     pending: method(obj({ panel }), arr(str())),
-    forget: method(obj({ panel, handle: str() }), str()),
+    forget: method(obj(handles.columns), str()),
     enroll: method(
       obj({ ...scoped, id: str(), secret: str(), data: str() }),
       str(),
@@ -299,14 +296,14 @@ export default defineFacet((host) => {
           }, ctx),
         enroll: ({ panel, token, id, secret, data }, ctx) =>
           self.tx(async (tx) => {
+            const key = { panel, handle: secret };
             if (
               (await tx.get(rows, { panel }))?.token !== token ||
-              (await tx.get(hooks, { id }))
+              (await tx.get(hooks, { id })) ||
+              !(await tx.get(staged, key))
             )
               return "changed";
-            if (!(await tx.get(staged, { panel, handle: secret })))
-              return "changed";
-            tx.delete(staged, { panel, handle: secret });
+            tx.delete(staged, key);
             tx.put(hooks, { id, panel, secret, data });
             return "ok";
           }, ctx),
@@ -370,9 +367,7 @@ export default defineFacet((host) => {
             const value = JSON.parse(current?.data ?? '{"calls":0,"usd":0}');
             value.calls++;
             value.usd += Number(amount);
-            const data = JSON.stringify(value);
-            if (current) tx.update(usage, { panel }, { data });
-            else tx.put(usage, { panel, data });
+            tx.put(usage, { panel, data: JSON.stringify(value) });
             return "ok";
           }, ctx),
         rows: self.queries(
@@ -415,9 +410,8 @@ export default defineFacet((host) => {
               tx.put(pending, { panel, handle: old.token });
               tx.delete(usage, { panel });
             }
-            if (!next.token) tx.delete(rows, { panel });
-            else if (old) tx.update(rows, { panel }, next);
-            else tx.put(rows, { panel, ...next });
+            if (next.token) tx.put(rows, { panel, ...next });
+            else tx.delete(rows, { panel });
             return "ok";
           }, ctx),
       };
@@ -537,6 +531,7 @@ export default defineFacet((host) => {
                 }),
               };
             }
+            let subscription: { spec: unknown; target: string } | undefined;
             if (input.operation === "subscribe") {
               if (!input.confirm)
                 return refuse("Explicit confirmation required");
@@ -545,46 +540,7 @@ export default defineFacet((host) => {
                 return refuse("Telegram is unavailable");
               const target = spec.telegram === true ? tg!.target : "";
               delete spec.telegram;
-              return await withSecret(
-                vault,
-                { thing, token: link.token },
-                async (bytes) => {
-                  if (!(await available(workspace, ctx)))
-                    return refuse("Exa disabled here");
-                  return managed(
-                    { ...input, json: JSON.stringify(spec) },
-                    new TextDecoder().decode(bytes),
-                    origin,
-                    async (m, secret) => {
-                      const value = new TextEncoder().encode(secret);
-                      let handle: string;
-                      try {
-                        handle = await vault.put({ thing, value }, ctx);
-                      } finally {
-                        value.fill(0);
-                      }
-                      try {
-                        await stage(handle);
-                        const saved = await store.enroll(
-                          {
-                            ...scope,
-                            id: m.id,
-                            secret: handle,
-                            data: JSON.stringify(initial(m, target)),
-                          },
-                          ctx,
-                        );
-                        if (saved !== "ok") throw Error();
-                      } finally {
-                        writing.delete(handle);
-                        await cleanup().catch(() => {});
-                      }
-                    },
-                    ctx.abortSignal,
-                  );
-                },
-                ctx,
-              );
+              subscription = { spec, target };
             }
             const response = await withSecret(
               vault,
@@ -592,16 +548,51 @@ export default defineFacet((host) => {
               async (bytes) => {
                 if (!(await available(workspace, ctx)))
                   return refuse("Exa disabled here");
-                return run(
-                  input,
-                  new TextDecoder().decode(bytes),
-                  caller.kind === "person",
-                  fetch,
+                const key = new TextDecoder().decode(bytes);
+                if (!subscription)
+                  return run(
+                    input,
+                    key,
+                    caller.kind === "person",
+                    fetch,
+                    ctx.abortSignal,
+                  );
+                const { spec, target } = subscription;
+                return managed(
+                  { ...input, json: JSON.stringify(spec) },
+                  key,
+                  origin,
+                  async (m, secret) => {
+                    const value = new TextEncoder().encode(secret);
+                    let handle: string;
+                    try {
+                      handle = await vault.put({ thing, value }, ctx);
+                    } finally {
+                      value.fill(0);
+                    }
+                    try {
+                      await stage(handle);
+                      const saved = await store.enroll(
+                        {
+                          ...scope,
+                          id: m.id,
+                          secret: handle,
+                          data: JSON.stringify(initial(m, target)),
+                        },
+                        ctx,
+                      );
+                      if (saved !== "ok") throw Error();
+                    } finally {
+                      writing.delete(handle);
+                      await cleanup().catch(() => {});
+                    }
+                  },
                   ctx.abortSignal,
                 );
               },
               ctx,
             );
+            if (subscription) return response;
             const amount = reportedCost(response.json);
             if (amount !== undefined)
               await store.spend({ ...scope, amount }, ctx).catch(() => {});

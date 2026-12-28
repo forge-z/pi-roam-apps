@@ -22,7 +22,8 @@ import {
   type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { KnownSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { bound } from "./turn.ts";
+import { bound, finalText } from "./turn.ts";
+import { telegramTag } from "./progress.ts";
 
 export const skip = { kind: "skip", text: "" } as const;
 const wait = { kind: "wait", text: "" } as const;
@@ -50,9 +51,8 @@ export function receipts(main: ConversationId, rounds = false) {
   const children = new Map<ConversationId, Child>();
   const chain: Chain = { children, rounds, tags: [], added: new Set() };
   function join(first: string, next: string) {
-    const parse = (s: string) => /^Telegram (\d+)\/(\d+)( @[^ ]+)?$/.exec(s);
-    const a = parse(chain.tags.at(-1) ?? first),
-      b = parse(next);
+    const a = telegramTag.exec(chain.tags.at(-1) ?? first),
+      b = telegramTag.exec(next);
     if (
       !rounds ||
       chain.invalid ||
@@ -200,20 +200,6 @@ function spawns(
   }
   return true;
 }
-function finalText(e: EntryRecord | undefined) {
-  if (!AssistantEntry.is(e) || e.model?.length !== 1) return;
-  const m = e.model[0];
-  if (
-    m?.role !== "assistant" ||
-    m.stopReason !== "stop" ||
-    m.content.some((p) => p.type === "toolCall")
-  )
-    return;
-  return m.content
-    .flatMap((p) => (p.type === "text" ? [p.text] : []))
-    .join("")
-    .trim();
-}
 function internal(e: EntryRecord) {
   if (CompactionEntry.is(e)) return true;
   if (inputAuthor(e) || e.model?.length !== 1) return false;
@@ -325,7 +311,7 @@ async function verifyChild(
     }
     const end = work.items[cursor++];
     if (end?.id !== a.answer || end.conversationId !== child) return;
-    const raw = finalText(end);
+    const raw = finalText(end, "continuation");
     if (!raw) return;
     proofs.push({ entry: r.entry, answer: r.answer, raw, carrier });
   }
@@ -453,7 +439,7 @@ export async function completion(
       active = report.answer;
       reports.delete(e.id);
     } else if (e.id === active) {
-      const answer = finalText(e);
+      const answer = finalText(e, "continuation");
       if (!answer) return skip;
       if (!request) text = answer;
       request = false;

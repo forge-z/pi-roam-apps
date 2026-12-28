@@ -2,9 +2,14 @@ import {
   lit,
   int,
   arr,
+  bool,
+  bytes,
+  method,
   obj,
   oneOf,
   opt,
+  Server,
+  SessionId,
   str,
   type Static,
   type ThingListRow,
@@ -19,13 +24,15 @@ export function available(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
 }
 
+const revision = opt(str({ max: 64 }));
+const page = opt(int({ min: 1, max: 200 }));
 export const args = obj({
   action: oneOf("status", "inspect", "create", "edit"),
   format: oneOf("xlsx", "docx", "pptx"),
-  revision: opt(str({ max: 64 })),
+  revision,
   file: opt(str({ min: 1, max: 240 })),
   view: opt(oneOf("text", "outline", "visual")),
-  page: opt(int({ min: 1, max: 200 })),
+  page,
   changes: opt(
     arr(
       obj({
@@ -42,22 +49,19 @@ const image = obj({
   mimeType: lit("image/png"),
   data: str({ max: 4000000 }),
 });
-export const result = obj({
-  revision: opt(str({ max: 64 })),
-  status: str(),
+const preview = {
   content: opt(str()),
   image: opt(image),
   pages: opt(int()),
+};
+export const result = obj({
+  revision,
+  status: str(),
+  ...preview,
   path: opt(str()),
   warning: opt(str()),
 });
-import {
-  bool,
-  bytes,
-  method,
-  Server,
-  SessionId,
-} from "@earendil-works/pi-roam/v1";
+export type Report = Omit<Static<typeof result>, "revision" | "path">;
 export const panelInput = obj({
   action: oneOf(
     "list",
@@ -70,8 +74,8 @@ export const panelInput = obj({
     "field",
     "visual",
   ),
-  page: opt(int({ min: 1, max: 200 })),
-  revision: opt(str({ max: 64 })),
+  page,
+  revision,
   file: opt(str({ max: 240 })),
   target: opt(str({ max: 80 })),
   upload: opt(bytes({ max: 8388608 })),
@@ -83,9 +87,7 @@ export const panelState = obj({
   taken: bool(),
   active: str(),
   files: opt(arr(str())),
-  content: opt(str()),
-  image: opt(image),
-  pages: opt(int()),
+  ...preview,
   warning: opt(str()),
   download: opt(bytes({ max: 8388608 })),
   field: opt(str()),

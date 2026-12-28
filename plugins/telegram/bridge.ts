@@ -46,6 +46,20 @@ export type Pi = {
     req: Request,
   ): Promise<{ kind: "skip" | "wait" } | { kind: "reply"; text: string }>;
 };
+type Sender = { id: number; is_bot: boolean };
+type MessageOrigin = {
+  chat: { id: number; type: string };
+  message_thread_id?: number;
+  date: number;
+};
+type MessageContent = MessageOrigin & {
+  text?: string;
+  forward_origin?: unknown;
+  via_bot?: unknown;
+  sender_chat?: unknown;
+  has_protected_content?: boolean;
+  external_reply?: unknown;
+};
 export type Update = {
   following?: Update[];
   update_id: number;
@@ -53,44 +67,22 @@ export type Update = {
   callback_query?: {
     id: string;
     data?: string;
-    from: { id: number; is_bot: boolean };
-    message?: {
-      message_id: number;
-      chat: { type: string; id: number };
-      message_thread_id?: number;
-      date: number;
-    };
+    from: Sender;
+    message?: MessageOrigin & { message_id: number };
   };
-  message?: Media & {
-    message_id?: number;
-    from?: { id: number; is_bot: boolean; language_code?: string };
-    chat: { id: number; type: string };
-    message_thread_id?: number;
-    date: number;
-    text?: string;
-    forward_origin?: unknown;
-    via_bot?: unknown;
-    sender_chat?: unknown;
-    is_automatic_forward?: boolean;
-    media_group_id?: string;
-    has_protected_content?: boolean;
-    quote?: { text: string; position: number };
-    external_reply?: unknown;
-    reply_to_message?: {
-      message_id: number;
-      date: number;
-      chat: { id: number; type: string };
-      message_thread_id?: number;
-      from?: { id: number; is_bot: boolean };
-      forward_origin?: unknown;
-      external_reply?: unknown;
-      via_bot?: unknown;
-      sender_chat?: unknown;
-      has_protected_content?: boolean;
-      text?: string;
-      caption?: string;
+  message?: MessageContent &
+    Media & {
+      message_id?: number;
+      from?: Sender & { language_code?: string };
+      is_automatic_forward?: boolean;
+      media_group_id?: string;
+      quote?: { text: string; position: number };
+      reply_to_message?: MessageContent & {
+        message_id: number;
+        from?: Sender;
+        caption?: string;
+      };
     };
-  };
 };
 export type Checkpoint = {
   offset: number;
@@ -167,10 +159,10 @@ export async function step(
     throw Error("Invalid update sequence");
   let last = n,
     muted = current.muted === true;
-  let progressId =
-    current.pending?.update === n ? current.pending.progressId : undefined;
+  const resume = current.pending?.update === n ? current.pending : undefined;
+  let progressId = resume?.progressId;
   const edits =
-    current.pending?.update === n && current.edits
+    resume && current.edits
       ? { ...current.edits }
       : { attempted: 0, confirmed: 0 };
   const done = async (delivery = "ignored") => {
@@ -247,8 +239,7 @@ export async function step(
       );
       return;
     }
-    await panel(cfg, pi, api, { ...current, muted }, token, now(), id);
-    return;
+    return panel(cfg, pi, api, { ...current, muted }, token, now(), id);
   }
   const media = !!(m.photo || m.voice || m.document);
   const zip = isZip(m);
@@ -300,7 +291,7 @@ export async function step(
       follow?.move(current, n + 1);
     if (cmd === "/quiet" || cmd === "/sound") muted = cmd === "/quiet";
     await done(current.delivery);
-    await panel(
+    return panel(
       cfg,
       pi,
       api,
@@ -308,7 +299,6 @@ export async function step(
       cmd === "/agenda" ? "crons" : cmd.slice(1),
       now(),
     );
-    return;
   }
   if (!reaction && !media && /^\/agenda(?:\s|$)/.test(m.text)) {
     const answer = await agendaCommand(cfg, pi, n, m.text);
@@ -321,11 +311,10 @@ export async function step(
     await api.send("Unknown command. Open /menu.", true);
     return;
   }
-  let pending = current.pending;
   const quoted = isReply(m);
   let input = m.text;
   let replyTo = m.message_id;
-  const retry = pending?.update === n ? (pending.last ?? n) : undefined;
+  const retry = resume && (resume.last ?? n);
   const plain = !media && !reaction && !quoted;
   if (plain && input.length <= 512) {
     for (const next of (update.following ?? []).slice(0, 3)) {
@@ -360,7 +349,9 @@ export async function step(
   if (retry !== undefined && last !== retry)
     throw Error("Incomplete Telegram batch");
   const singleText = plain && last === n;
-  if (!pending || pending.update !== n) {
+  let pending: NonNullable<Checkpoint["pending"]>;
+  if (resume) pending = resume;
+  else {
     const conversation = await pi.main();
     if (original && original !== conversation) return done();
     pending = {
@@ -470,8 +461,8 @@ export async function step(
   const prompts = questions(cfg, api, pi, conversation, n, last);
   const saveUpdate = () => {
     current.updates = {
-      reserved: pending!.updateCount!,
-      confirmed: pending!.updatesConfirmed ?? 0,
+      reserved: pending.updateCount!,
+      confirmed: pending.updatesConfirmed ?? 0,
     };
     return save({ ...current, pending, edits });
   };
@@ -507,8 +498,8 @@ export async function step(
         ) {
           nextSample = at + 12000;
           const after =
-            publicUpdates && (pending!.updateCount ?? 0) < 4
-              ? (pending!.updateAfter ?? 0)
+            publicUpdates && (pending.updateCount ?? 0) < 4
+              ? (pending.updateAfter ?? 0)
               : undefined;
           const p = await pi.progress(request, after).catch(() => undefined);
           const update = p?.update;
@@ -525,10 +516,10 @@ export async function step(
           ) {
             // Reserve this entry before sending, with no text in the journal.
             pending = {
-              ...pending!,
+              ...pending,
               sent: true,
               updateAfter: update.event,
-              updateCount: (pending!.updateCount ?? 0) + 1,
+              updateCount: (pending.updateCount ?? 0) + 1,
             };
             await saveUpdate();
             const check = await pi
@@ -556,8 +547,8 @@ export async function step(
               }
             }
           }
-          const previous = pending!.progressAt;
-          const fresh = !!p?.event && p.event > (pending!.milestone ?? 0);
+          const previous = pending.progressAt;
+          const fresh = !!p?.event && p.event > (pending.milestone ?? 0);
           // Anchor updates to the turn, not to incidental milestones or poll latency.
           // After a gap show only the current minute, never replay missed ticks.
           const tick = started + Math.floor((at - started) / minute) * minute;
@@ -573,11 +564,11 @@ export async function step(
             const id = progressId;
             if (!durable && id === undefined) progressId = 0;
             pending = {
-              ...pending!,
+              ...pending,
               progressId,
               sent: true,
               progressAt: fresh ? previous : tick,
-              milestone: p.event || pending!.milestone,
+              milestone: p.event || pending.milestone,
             };
             if (!durable && api.progress && id && id > 0) edits.attempted++;
             await save({ ...current, pending, edits });

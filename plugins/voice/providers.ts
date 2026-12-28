@@ -1,4 +1,4 @@
-import { LIVE, liveSession } from "./live.ts";
+import { isPcm16, LIVE, liveSession, socketOptions } from "./live.ts";
 import { WebSocket } from "@earendil-works/pi-roam/v1/server";
 import type { Command } from "./contract.ts";
 type Provider = Command["provider"];
@@ -17,17 +17,10 @@ export async function catalog(p: Provider, key: string, http = fetch) {
   });
   if (!response.ok || !response.body) throw Error();
   let body = "";
-  const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  try {
-    for (;;) {
-      const r = await reader.read();
-      if (r.done) break;
-      body += decoder.decode(r.value, { stream: true });
-      if (body.length > 2000000) throw Error();
-    }
-  } finally {
-    await reader.cancel();
+  for await (const chunk of response.body) {
+    body += decoder.decode(chunk, { stream: true });
+    if (body.length > 2000000) throw Error();
   }
   const ids = new Set(
     JSON.parse(body + decoder.decode()).data.map(
@@ -49,13 +42,7 @@ export function stream(
     open
       ? "wss://api.openai.com/v1/realtime?intent=transcription"
       : "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=" + model,
-    {
-      headers: { Authorization: "Bearer " + key },
-      handshakeTimeout: 8000,
-      maxPayload: 256000,
-      perMessageDeflate: false,
-      followRedirects: false,
-    },
+    socketOptions(key),
   );
   let state = "new",
     partial = "",
@@ -159,12 +146,7 @@ export function stream(
         throw Error();
       const chunk = Buffer.from(data, "base64");
       size += chunk.length;
-      if (
-        chunk.length % 2 ||
-        chunk.toString("base64") !== data ||
-        size > 48000 * 60
-      )
-        throw Error();
+      if (!isPcm16(chunk, data) || size > 48000 * 60) throw Error();
       send({
         type: open ? "input_audio_buffer.append" : "input_audio.append",
         audio: data,

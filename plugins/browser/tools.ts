@@ -2,11 +2,11 @@
 // (`BrowserTools.act`), which checks Work on This device at the call. What a page says comes back inside a marked
 // block, with a note that it is data.
 
-import { agentTool, arr, bool, described, num, obj, oneOf, opt, type SessionId, str } from "@earendil-works/pi-roam/v1";
+import { agentTool, bool, described, num, obj, oneOf, opt, type SessionId, str } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { type CodeModeTool, defineTool, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type BROWSER_SWITCHES, BrowserToolsKind } from "./contract.ts";
-import { ANSWER, type Answer, type Ask, BrowserTools, Ref, TabName, Url } from "./own.ts";
+import { ANSWER, type Answer, type Ask, BrowserTools, Choices, Ref, TabName, Typing, Url, WaitFor } from "./own.ts";
 import { browserPlugin } from "./plugin.ts";
 import { Viewport } from "./wire.ts";
 
@@ -104,7 +104,7 @@ export function browserTools(session: SessionId): readonly CodeModeTool[] {
 			"type",
 			"Puts `text` into a field in place of what it holds (`append` keeps that); an empty text empties it. `submit` " +
 				`presses Enter after. ${THEN}`,
-			obj({ tab: TAB, ref: REF, text: str({ max: 100_000 }), append: opt(bool()), submit: opt(bool()) }),
+			obj({ tab: TAB, ref: REF, ...Typing }),
 		),
 		tool(
 			"press",
@@ -114,7 +114,7 @@ export function browserTools(session: SessionId): readonly CodeModeTool[] {
 		tool(
 			"select",
 			`Chooses in a drop-down (a combobox that is a \`<select>\`) by the options' values or labels. ${THEN}`,
-			obj({ tab: TAB, ref: REF, options: arr(str({ max: 1_000 }), { min: 1, max: 50 }) }),
+			obj({ tab: TAB, ref: REF, options: Choices }),
 		),
 		tool(
 			"scroll",
@@ -127,9 +127,7 @@ export function browserTools(session: SessionId): readonly CodeModeTool[] {
 				"optional), at most `timeout` seconds (10; up to 60). Answers `{ met, ... }`: false when the time ran out.",
 			obj({
 				tab: TAB,
-				text: opt(str({ min: 1, max: 500 })),
-				gone: opt(str({ min: 1, max: 500 })),
-				url: opt(str({ min: 1, max: 500 })),
+				...WaitFor,
 				timeout: opt(num({ min: 0, max: 60 })),
 			}),
 			true,

@@ -6,6 +6,7 @@ import css from "./web.module.css";
 type Format = Request["format"];
 const formats = ["xlsx", "docx", "pptx"] as const;
 const label = { xlsx: "Spreadsheet", docx: "Document", pptx: "Presentation" };
+const pageLabel = { xlsx: "Sheet", docx: "Section", pptx: "Slide" };
 const short = (name: string) =>
   name.replace(
     /^([0-9a-f-]{8,36})-/i,
@@ -43,29 +44,26 @@ function Preview({
             <div className={css.row} key={i}>
               {clean.split("\t").map((part, j) => {
                 const at = part.indexOf("=");
+                if (at <= 0) return <div key={j}>{part}</div>;
                 const pos = cellAt(line, part);
-                if (pick && pos)
-                  return (
-                    <div key={j}>
+                const content = (
+                  <>
+                    <small>{part.slice(0, at)}</small>
+                    {part.slice(at + 1)}
+                  </>
+                );
+                return (
+                  <div key={j}>
+                    {pick && pos ? (
                       <button
                         disabled={busy}
                         aria-label={"Read " + pos.first + " " + pos.second}
                         onClick={() => pick(pos)}
                       >
-                        <small>{pos.second}</small>
-                        {part.slice(at + 1)}
+                        {content}
                       </button>
-                    </div>
-                  );
-                return (
-                  <div key={j}>
-                    {at > 0 ? (
-                      <>
-                        <small>{part.slice(0, at)}</small>
-                        {part.slice(at + 1)}
-                      </>
                     ) : (
-                      part
+                      content
                     )}
                   </div>
                 );
@@ -106,39 +104,31 @@ export function Editor({
     warning: string;
   }>();
   const [nativeWidth, size] = useState(0);
-  const [zoom, magnify] = useState(0),
-    [original, remember] = useState("");
+  const [zoom, magnify] = useState(0);
   const form = useRef<HTMLFieldSetElement>(null);
   const focus = useRef(false);
-  const [preview, show] = useState(""),
-    [warning, warn] = useState(""),
+  const [preview, show] = useState<{ content: string; warning: string }>(),
     [creating, create] = useState<Format>(),
-    [first, a] = useState("1"),
-    [second, b] = useState("1"),
-    [sheet, tab] = useState("Sheet1"),
-    [cell, address] = useState("A1"),
+    [selected, move] = useState<Position>(),
     [value, write] = useState(""),
-    [loaded, load] = useState("");
+    [source, load] = useState<{ target: string; original: string }>();
   const live = useRef(true),
     locked = useRef(false),
     current = useRef<PanelState | undefined>(undefined);
   const format = creating ?? fileFormat(state?.active ?? "");
+  const { target: loaded, original = "" } = source ?? {};
   const dirty = creating ? !!value : !!loaded && value !== original;
   function discard() {
     return !dirty || confirm("Discard your unsaved changes?");
   }
   function clearField() {
     write("");
-    load("");
-    remember("");
+    load(undefined);
   }
-  function reset() {
+  function reset(next?: Format) {
     clearField();
-    create(undefined);
-    a("1");
-    b("1");
-    tab("Sheet1");
-    address("A1");
+    create(next);
+    move(undefined);
   }
   async function call(input: PanelInput, quiet = false) {
     if (locked.current) {
@@ -177,17 +167,15 @@ export function Editor({
           };
         else r = read;
       }
-      if (!live.current) return;
       // A follow-up open can observe new bytes or a different tab's selection.
       // Never bind an old field, draft or picture to its revision.
       const changed =
         prev?.revision !== r.revision || prev?.active !== r.active;
       if (changed || (refresh && r.active && r.content === undefined)) {
         reset();
-        show("");
+        show(undefined);
         picture(undefined);
         magnify(0);
-        warn("");
       }
       const { download, content, field, image, pages, ...meta } = r;
       if (input.action === "visual") {
@@ -210,14 +198,10 @@ export function Editor({
           ? "Visual preview unavailable. Showing text instead."
           : r.status,
       );
-      if (content !== undefined) {
-        show(content);
-        warn(r.warning ?? "");
-      }
+      if (content !== undefined) show({ content, warning: r.warning ?? "" });
       if (!changed && field !== undefined && input.target && r.taken) {
-        remember(field);
         write(field);
-        load(input.target);
+        load({ target: input.target, original: field });
       }
       if (!changed && download) {
         const url = URL.createObjectURL(new Blob([new Uint8Array(download)]));
@@ -232,10 +216,9 @@ export function Editor({
         set(undefined);
         current.current = undefined;
         list([]);
-        show("");
+        show(undefined);
         picture(undefined);
         magnify(0);
-        warn("");
         reset();
         say(
           "Unavailable. Check access to this private session and This device.",
@@ -265,36 +248,26 @@ export function Editor({
   }, [busy, loaded]);
   const active = state?.active ?? "",
     taken = !!state?.taken;
-  function fieldPath(x: string, y: string) {
-    if (format === "xlsx") return `/${x}/${y}`;
-    if (format === "docx") return `/body/p[${x}]/r[${y}]`;
-    return `/slide[${x}]/shape[${y}]`;
+  function fieldPath({ first, second }: Position) {
+    if (format === "xlsx") return `/${first}/${second}`;
+    if (format === "docx") return `/body/p[${first}]/r[${second}]`;
+    return `/slide[${first}]/shape[${second}]`;
   }
-  const target =
-    format === "xlsx"
-      ? fieldPath(creating ? "Sheet1" : sheet, cell)
-      : fieldPath(first, second);
+  const position =
+    selected ??
+    (format === "xlsx"
+      ? { first: "Sheet1", second: "A1" }
+      : { first: "1", second: "1" });
+  const target = fieldPath(position);
   const act = (action: PanelInput["action"], extra: Partial<PanelInput> = {}) =>
     void call({ action, revision: state?.revision, ...extra });
   function pick(pos: Position) {
     if (!taken || busy || locked.current || creating || !format || !discard())
       return;
-    const { first: x, second: y } = pos;
-    if (format === "xlsx") {
-      tab(x);
-      address(y);
-    } else {
-      a(x);
-      b(y);
-    }
-    act("field", { target: fieldPath(x, y) });
+    move(pos);
+    act("field", { target: fieldPath(pos) });
   }
-  function position(
-    label: string,
-    value: string,
-    update: (value: string) => void,
-    maxLength?: number,
-  ) {
+  function coordinate(label: string, key: keyof Position, maxLength?: number) {
     const constraints = maxLength
       ? { maxLength }
       : { type: "number", min: "1" };
@@ -303,12 +276,16 @@ export function Editor({
         {label}
         <input
           {...constraints}
-          value={value}
+          value={position[key]}
           onChange={(e) => {
             const next = e.target.value;
             if (!discard()) return;
             clearField();
-            update(next);
+            const cell = format === "xlsx" && key === "second";
+            move((at = position) => ({
+              ...at,
+              [key]: cell ? next.toUpperCase() : next,
+            }));
           }}
         />
       </label>
@@ -422,9 +399,7 @@ export function Editor({
               key={f}
               disabled={busy}
               onClick={() => {
-                if (!discard()) return;
-                reset();
-                create(f);
+                if (discard()) reset(f);
               }}
             >
               + {label[f]}
@@ -440,14 +415,14 @@ export function Editor({
           </legend>
           {format === "xlsx" ? (
             <div className={css.fields}>
-              {!creating && position("Sheet", sheet, tab, 31)}
-              {position("Cell", cell, (v) => address(v.toUpperCase()), 10)}
+              {!creating && coordinate("Sheet", "first", 31)}
+              {coordinate("Cell", "second", 10)}
             </div>
           ) : (
             !creating && (
               <div className={css.fields}>
-                {position(format === "docx" ? "Paragraph" : "Slide", first, a)}
-                {position(format === "docx" ? "Text run" : "Shape", second, b)}
+                {coordinate(format === "docx" ? "Paragraph" : "Slide", "first")}
+                {coordinate(format === "docx" ? "Text run" : "Shape", "second")}
               </div>
             )
           )}
@@ -521,12 +496,7 @@ export function Editor({
                   Previous
                 </button>
                 <span>
-                  {format === "xlsx"
-                    ? "Sheet"
-                    : format === "pptx"
-                      ? "Slide"
-                      : "Section"}{" "}
-                  {visual.page} / {visual.pages}
+                  {pageLabel[format]} {visual.page} / {visual.pages}
                 </span>
                 <button
                   disabled={busy || visual.page >= visual.pages}
@@ -597,13 +567,13 @@ export function Editor({
             </div>
           ) : (
             <Preview
-              text={preview}
+              text={preview?.content ?? ""}
               format={format}
               busy={busy}
               pick={taken ? pick : undefined}
             />
           )}
-          <small>{visual?.warning ?? warning}</small>
+          <small>{visual?.warning ?? preview?.warning ?? ""}</small>
         </>
       ) : (
         <p>

@@ -180,8 +180,9 @@ export async function panel(
       text +=
         " · Crons" +
         (items.length ? "" : "\n\nNo reminders. Ask me to set one in chat.");
-      const tab = (name: string): [string, string] => [
-        name + " · " + items.filter((r) => group(r) === name).length,
+      const groups = Object.groupBy(items, group);
+      const tab = (name: ReturnType<typeof group>): [string, string] => [
+        name + " · " + (groups[name]?.length ?? 0),
         name,
       ];
       row(tab("Active"), tab("Paused"));

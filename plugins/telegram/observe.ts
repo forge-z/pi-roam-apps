@@ -19,6 +19,11 @@ import {
 import { completion, receipts, skip } from "./continuation.ts";
 import { Continuation } from "./contract.ts";
 
+export const serverOnly = {
+  admit: (_: unknown, p: PiRoamPrincipal) =>
+    constant(p.kind === "server" ? allow({}) : deny("Server only")),
+  untraced: true,
+} as const;
 export function observe(host: FacetHost<PiRoamPrincipal>) {
   host.serve(
     Continuation,
@@ -108,10 +113,6 @@ export function observe(host: FacetHost<PiRoamPrincipal>) {
         check: async (_, ctx) => (follow ? follow(ctx) : skip),
       };
     },
-    {
-      admit: (_, p) =>
-        constant(p.kind === "server" ? allow({}) : deny("Server only")),
-      untraced: true,
-    },
+    serverOnly,
   );
 }

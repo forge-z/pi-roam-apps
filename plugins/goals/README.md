@@ -1,6 +1,6 @@
 # Pi Goals
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.4.5 · Pi Roam 1.12.0 + Pi Tasks 0.1.6+
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.4.6 · Pi Roam 1.12.0 + Pi Tasks 0.1.6+
 
 Let the main agent work through a reviewed checklist, one step at a time. Off by default. In a private owner-only session, create one active local Pi Tasks checklist. For example, ask for a three-step review of a synthetic draft, without starting work yet. Open **Goals** on the rail or **Open Goals**, inspect every step, choose the limits and confirm **Review & start**. No agent tool, Telegram message, scheduled task or other person can activate the loop. Closing the panel does not pause it.
 

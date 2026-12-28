@@ -10,41 +10,32 @@ export function project(page: readonly Entry[], after: number, now: number) {
   const head = Number(page[0]?.id ?? after);
   const events: Observation[] = [];
   let skipped = 0;
-  let gap = false;
-  if (after ? page.at(-1)?.id !== after : page.length > limit) gap = true;
+  let gap = after ? page.at(-1)?.id !== after : page.length > limit;
   for (let i = Math.min(limit, page.length) - 1; i >= 0; i--) {
     const entry = page[i]!;
     if (entry.id <= after) continue;
-    if (ResetEntry.is(entry)) {
-      events.length = 0;
-      gap = true;
-      continue;
+    const reset = ResetEntry.is(entry);
+    if (!reset && !ToolResultEntry.is(entry)) continue;
+    const m = reset ? undefined : entry.model?.[0];
+    if (m?.role === "toolResult") {
+      const source = sources.find((s) => s === m.toolName);
+      if (!source) {
+        skipped++;
+        continue;
+      }
+      const invalidTime =
+        !Number.isSafeInteger(m.timestamp) ||
+        m.timestamp <= 0 ||
+        m.timestamp > now;
+      if (!invalidTime && typeof m.isError === "boolean") {
+        events.push({ source, at: m.timestamp, failed: m.isError });
+        continue;
+      }
     }
-    if (!ToolResultEntry.is(entry)) continue;
-    const m = entry.model?.[0];
-    if (m?.role !== "toolResult") {
-      skipped++;
-      gap = true;
-      events.length = 0;
-      continue;
-    }
-    const name = sources.find((s) => s === m.toolName);
-    if (!name) {
-      skipped++;
-      continue;
-    }
-    if (
-      !Number.isSafeInteger(m.timestamp) ||
-      m.timestamp <= 0 ||
-      m.timestamp > now ||
-      typeof m.isError !== "boolean"
-    ) {
-      skipped++;
-      gap = true;
-      events.length = 0;
-      continue;
-    }
-    events.push({ source: name, at: m.timestamp, failed: m.isError });
+    if (!reset) skipped++;
+    // Resets and malformed results both break the streak.
+    events.length = 0;
+    gap = true;
   }
   return { head, now, events, skipped, gap };
 }

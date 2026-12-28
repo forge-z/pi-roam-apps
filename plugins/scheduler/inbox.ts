@@ -83,6 +83,7 @@ export function botInbox(
     clock TEXT NOT NULL, zone TEXT NOT NULL, due INTEGER NOT NULL,
     remaining INTEGER NOT NULL, budget INTEGER NOT NULL,
     cursor INTEGER, head INTEGER, seen TEXT NOT NULL) STRICT`);
+  const sql = db.createTagStore();
   let pending: { review: string; until: number } | undefined;
 
   function prepare(clock: string, zone: string, checks: number) {
@@ -123,10 +124,7 @@ export function botInbox(
 
   function revoke(review: string) {
     if (pending?.review === review) pending = undefined;
-    db.prepare("DELETE FROM inbox_v1 WHERE scope=? AND review=?").run(
-      scope,
-      digest(review),
-    );
+    sql.run`DELETE FROM inbox_v1 WHERE scope=${scope} AND review=${digest(review)}`;
   }
 
   function authorized(review: string) {
@@ -180,32 +178,22 @@ export function botInbox(
     if (now() >= until || !authorized(review)) return false;
     const { expires, clock, zone, due, checks, budget } = JSON.parse(review);
     const key = digest(review);
-    db.prepare("DELETE FROM inbox_v1 WHERE expires<=?").run(now());
-    if (
-      !db
-        .prepare(
-          `INSERT OR IGNORE INTO inbox_v1
-        VALUES(?,?,?,?,?,?,?,?,NULL,NULL,'[]')`,
-        )
-        .run(scope, key, expires, clock, zone, due, checks, budget).changes
-    )
-      return false;
+    sql.run`DELETE FROM inbox_v1 WHERE expires<=${now()}`;
+    const inserted = sql.run`INSERT OR IGNORE INTO inbox_v1
+      VALUES(${scope}, ${key}, ${expires}, ${clock}, ${zone}, ${due},
+        ${checks}, ${budget}, NULL, NULL, '[]')`;
+    if (!inserted.changes) return false;
     const { head } = await read(review);
     verifyAfterRead(review, until);
-    return !!db
-      .prepare(
-        `UPDATE inbox_v1 SET cursor=?,head=?
-      WHERE scope=? AND review=? AND cursor IS NULL`,
-      )
-      .run(head, head, scope, key).changes;
+    return !!sql.run`UPDATE inbox_v1 SET cursor=${head}, head=${head}
+      WHERE scope=${scope} AND review=${key} AND cursor IS NULL`.changes;
   }
 
   async function check(review: string) {
     requireAutocommit();
     const key = digest(review);
-    const r = db
-      .prepare("SELECT * FROM inbox_v1 WHERE scope=? AND review=?")
-      .get(scope, key) as State | undefined;
+    const r = sql.get`SELECT * FROM inbox_v1
+      WHERE scope=${scope} AND review=${key}` as State | undefined;
     if (!r) return null;
     const at = now();
     if (at >= r.expires || !authorized(review)) {
@@ -217,16 +205,9 @@ export function botInbox(
     const slot = advance(at, r.due, r.remaining, r.clock, r.zone);
     // Reserve all elapsed checks BEFORE reading. Even a killed process cannot
     // re-read in this slot. Only the newest reservation may finish.
-    if (
-      !db
-        .prepare(
-          `UPDATE inbox_v1 SET due=?,remaining=?
-        WHERE scope=? AND review=? AND remaining=? AND cursor=?`,
-        )
-        .run(slot.due, slot.remaining, scope, key, r.remaining, r.cursor)
-        .changes
-    )
-      return null;
+    const reserved = sql.run`UPDATE inbox_v1 SET due=${slot.due}, remaining=${slot.remaining}
+      WHERE scope=${scope} AND review=${key} AND remaining=${r.remaining} AND cursor=${r.cursor}`;
+    if (!reserved.changes) return null;
     const last = !slot.remaining || slot.due >= r.expires;
     if (slot.skip) {
       if (last) revoke(review);
@@ -243,25 +224,11 @@ export function botInbox(
     // literal. A revoked/replaced watch or a lost race can never emit.
     const committed =
       last || !budget
-        ? db
-            .prepare(
-              `DELETE FROM inbox_v1 WHERE scope=? AND review=? AND remaining=?`,
-            )
-            .run(scope, key, slot.remaining)
-        : db
-            .prepare(
-              `UPDATE inbox_v1 SET cursor=?,head=?,seen=?,budget=?
-          WHERE scope=? AND review=? AND remaining=?`,
-            )
-            .run(
-              r.cursor + ids.length,
-              head,
-              JSON.stringify([...seen]),
-              budget,
-              scope,
-              key,
-              slot.remaining,
-            );
+        ? sql.run`DELETE FROM inbox_v1
+            WHERE scope=${scope} AND review=${key} AND remaining=${slot.remaining}`
+        : sql.run`UPDATE inbox_v1 SET cursor=${r.cursor + ids.length}, head=${head},
+            seen=${JSON.stringify([...seen])}, budget=${budget}
+            WHERE scope=${scope} AND review=${key} AND remaining=${slot.remaining}`;
     return committed.changes && match ? notice : null;
   }
 

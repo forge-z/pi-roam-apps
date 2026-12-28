@@ -24,6 +24,7 @@ const tabs = [
   "CSV",
 ] as const;
 type Tab = (typeof tabs)[number];
+type Edit = { draft: Draft; old?: Entry };
 const amount = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
   .format;
 function localDate() {
@@ -57,13 +58,11 @@ export function Editor({
     [picked, go] = useState<Tab>(),
     [search, find] = useState("");
   const tab = picked ?? first;
-  const [edit, select] = useState<{ draft: Draft; old?: Entry }>();
+  const [edit, select] = useState<Edit>();
   const locked = useRef(false),
-    rpc = useRef(send),
     box = useRef<HTMLDivElement>(null);
-  rpc.current = send;
-  function reset() {
-    select(undefined);
+  function reset(next?: Edit) {
+    select(next);
     find("");
     say("");
     box.current?.scrollTo(0, 0);
@@ -73,7 +72,7 @@ export function Editor({
     locked.current = true;
     wait(true);
     try {
-      const result = await rpc.current({ ...input, revision: board?.revision });
+      const result = await send({ ...input, revision: board?.revision });
       if (result.message) {
         say(result.message);
         box.current?.scrollTo(0, 0);
@@ -106,10 +105,6 @@ export function Editor({
   useEffect(() => {
     void run({ action: "get" });
   }, []);
-  function open(draft: Draft, old?: Entry) {
-    reset();
-    select({ draft, old });
-  }
   const entries = board?.entries ?? [],
     today = localDate(),
     stats = metrics(entries, today);
@@ -132,7 +127,7 @@ export function Editor({
     const draft = blank(adding);
     if (adding !== "Company" && companies.length === 1)
       draft.company = companies[0]!.id;
-    open(draft);
+    reset({ draft });
   }
   const query = search.toLowerCase().trim();
   const visible = entries.filter((e) => {
@@ -151,7 +146,7 @@ export function Editor({
       <button
         className={css.card}
         key={e.id}
-        onClick={() => open(draftOf(e), e)}
+        onClick={() => reset({ draft: draftOf(e), old: e })}
       >
         <strong>{e.name}</strong>
         {e.kind === "Company" ? (
@@ -283,9 +278,7 @@ function Form({
   entries,
   cancel,
   run,
-}: {
-  draft: Draft;
-  old?: Entry;
+}: Edit & {
   entries: Entry[];
   cancel: () => void;
   run: Run;
@@ -409,7 +402,7 @@ function Form({
         <button type="submit" disabled={remove}>
           Save
         </button>
-        <button type="button" onClick={cancel}>
+        <button type="button" onClick={() => cancel()}>
           Cancel
         </button>
         {old && (

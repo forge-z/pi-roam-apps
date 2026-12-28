@@ -41,6 +41,9 @@ export function validObjective(o: Objective, now: number) {
   );
 }
 export const expires = (due: string) => Date.parse(due) + 3600000;
+export function ongoing(r?: { status: Run["status"] | "Unknown" }) {
+  return r?.status === "Active" || r?.status === "Paused";
+}
 export function attention(
   r: Pick<Run, "objective"> & {
     status: Run["status"] | "Unknown";
@@ -56,8 +59,7 @@ export function attention(
       ? "Verified"
       : r.status === "Unverified"
         ? "Unverified"
-        : (r.status === "Active" || r.status === "Paused") &&
-            now < (r.deadline ?? 0)
+        : ongoing(r) && now < (r.deadline ?? 0)
           ? "Pending"
           : "Unknown";
   return {
@@ -121,7 +123,7 @@ export function finalEvent(answer?: {
   return answer.text.trim() === "GOALS_CONTINUE" ? "continue" : "stop";
 }
 export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
-  if (r.status !== "Active" && r.status !== "Paused") return;
+  if (!ongoing(r)) return;
   r.spent += s.tokens;
   if (r.objective && now >= r.deadline)
     return end(r, "Limited", "Time limit. Check the final result manually.");

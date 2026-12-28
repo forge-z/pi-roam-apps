@@ -80,15 +80,15 @@ export function DecisionPanel({
     try {
       const result = await action.run((ctx) => api.change(input, ctx));
       if (result.kind !== "done") throw Error();
-      const response: { ledger: Ledger; status: string } = JSON.parse(
+      const { ledger, status }: { ledger: Ledger; status: string } = JSON.parse(
         result.value,
       );
-      set(response.ledger);
-      keep(response.status === "conflict" ? input.draft : undefined);
+      set(ledger);
+      keep(status === "conflict" ? input.draft : undefined);
       report(
-        response.status === "conflict"
+        status === "conflict"
           ? "Changed elsewhere. Nothing saved. Compare with the latest version below before trying again."
-          : response.status,
+          : status,
       );
       review(false);
       search("");
@@ -110,8 +110,8 @@ export function DecisionPanel({
     report("");
   }
   if (!api) return <p>Private owner access required.</p>;
-  const button = (label: string, onClick: () => void) => (
-    <button disabled={busy} onClick={onClick}>
+  const button = (label: string, onClick: () => void, disabled = busy) => (
+    <button disabled={disabled} onClick={onClick}>
       {label}
     </button>
   );
@@ -122,8 +122,10 @@ export function DecisionPanel({
       .toLowerCase()
       .includes(needle),
   );
+  const expected = ledger?.revision;
   const duplicate =
     creating && ledger?.records.some((r) => r.draft.key === draft?.key);
+  const invalid = !!draft && !valid(draft);
   return (
     <section>
       <div className="line">
@@ -154,12 +156,7 @@ export function DecisionPanel({
                 </p>
                 {button(
                   "Confirm save",
-                  () =>
-                    void run({
-                      action: "save",
-                      draft,
-                      expected: ledger.revision,
-                    }),
+                  () => void run({ action: "save", draft, expected }),
                 )}
                 {button("Back", () => review(false))}
               </>
@@ -211,7 +208,7 @@ export function DecisionPanel({
                 {duplicate ? (
                   <p>Key already in use.</p>
                 ) : (
-                  !valid(draft) && (
+                  invalid && (
                     <p>
                       <small>
                         Complete all fields. Check key, spaces and sensitive
@@ -220,12 +217,7 @@ export function DecisionPanel({
                     </p>
                   )
                 )}
-                <button
-                  disabled={!!duplicate || !valid(draft)}
-                  onClick={() => review(true)}
-                >
-                  Review…
-                </button>
+                {button("Review…", () => review(true), !!duplicate || invalid)}
               </>
             )}
             {button("Cancel", () => edit(undefined))}
@@ -236,12 +228,11 @@ export function DecisionPanel({
               <small>
                 {ledger.records.length}/{capacity} records
               </small>
-              <button
-                disabled={busy || ledger.records.length >= capacity}
-                onClick={() => start()}
-              >
-                New decision
-              </button>
+              {button(
+                "New decision",
+                () => start(),
+                busy || ledger.records.length >= capacity,
+              )}
             </div>
             <p>
               With local capture on in this book alone, send{" "}
@@ -266,11 +257,7 @@ export function DecisionPanel({
                       `Permanently erase ${key} and its history? This cannot be undone.`,
                     )
                   )
-                    void run({
-                      action: "erase",
-                      key,
-                      expected: ledger.revision,
-                    });
+                    void run({ action: "erase", key, expected });
                 })}
                 {!!record.history.length && (
                   <details>

@@ -194,36 +194,30 @@ export function Dashboard({
     signal: AbortSignal,
   ) => Promise<Snapshot>;
 }) {
-  const [selected, setPeriod] = useState<Period>(),
-    [size, setLimit] = useState<Limit>(),
-    [data, setData] = useState<Snapshot>(),
-    [status, setStatus] = useState<Status>("idle");
+  const [selection, select] = useState<[Period, Limit]>(),
+    [result, show] = useState<Status | Snapshot>("idle");
   const pending = useRef<AbortController | undefined>(undefined);
-  const period = selected ?? initial,
-    limit = size ?? (Number(depth) as Limit);
-  const busy = status === "busy";
+  const [period, limit] = selection ?? [initial, Number(depth) as Limit];
+  const busy = result === "busy";
+  const loaded = typeof result === "object";
   useEffect(() => () => pending.current?.abort(), []);
 
   function cancel() {
     pending.current?.abort();
     pending.current = undefined;
-    setStatus("cancelled");
+    show("cancelled");
   }
   async function load(next: Period, depth: Limit) {
     if (pending.current) return;
     const request = new AbortController();
     pending.current = request;
-    setPeriod(next);
-    setLimit(depth);
-    setStatus("busy");
-    setData(undefined);
+    select([next, depth]);
+    show("busy");
     try {
-      const result = await read(next, depth, request.signal);
-      if (request.signal.aborted) return;
-      setData(result);
-      setStatus("idle");
+      const data = await read(next, depth, request.signal);
+      if (!request.signal.aborted) show(data);
     } catch {
-      if (!request.signal.aborted) setStatus("failed");
+      if (!request.signal.aborted) show("failed");
     } finally {
       if (pending.current === request) pending.current = undefined;
     }
@@ -234,7 +228,7 @@ export function Dashboard({
       <button
         key={value}
         disabled={busy}
-        aria-pressed={value === (byPeriod ? period : limit)}
+        aria-pressed={value === period || value === limit}
         onClick={() =>
           void (byPeriod ? load(value, limit) : load(period, value))
         }
@@ -251,7 +245,7 @@ export function Dashboard({
           <button onClick={cancel}>Cancel</button>
         ) : (
           <button onClick={() => void load(period, limit)}>
-            {data ? "Refresh" : "Read stats"}
+            {loaded ? "Refresh" : "Read stats"}
           </button>
         )}
       </header>
@@ -269,18 +263,18 @@ export function Dashboard({
           {limits.map(choice)}
         </div>
       </div>
-      {status === "failed" ? (
+      {result === "failed" ? (
         <p role="alert">
           Stats unavailable. Check that this session is owner-only and its
           worker is available, then retry.
         </p>
-      ) : data ? (
-        <Report data={data} limit={limit} />
+      ) : loaded ? (
+        <Report data={result} limit={limit} />
       ) : (
         <p role="status">
           {busy
             ? `Scanning up to ${count(limit)} entries…`
-            : status === "cancelled"
+            : result === "cancelled"
               ? "Scan cancelled."
               : "Choose a period or entry limit to read stats. No background collection."}
         </p>

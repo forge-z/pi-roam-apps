@@ -6,19 +6,17 @@ import { projectContext, projectHome } from "./project.ts";
 import { episode, journal, procedure } from "./journal.ts";
 import {
   AI,
+  enabledBook,
   review,
   safeStatement,
   saveRequest,
+  singleInput,
   telegramCommand,
 } from "./intelligence.ts";
 import { parse, stamp, type Note } from "./core.ts";
 import { withTicks } from "@earendil-works/pi-roam/v1";
 import { Reports, type Book } from "./contract.ts";
-import {
-  conversationKey,
-  inputAuthor,
-  saidParts,
-} from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   chord,
   GenerationTask,
@@ -26,7 +24,7 @@ import {
   type Extension,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
-import { candidate, enabled, relevant } from "./automatic.ts";
+import { candidate } from "./automatic.ts";
 
 type Books = readonly HeldThing<typeof Book>[];
 export function capture(
@@ -62,13 +60,13 @@ export function capture(
           // A fresh system prompt can follow the committed input after compaction.
           // Only the explicit decision command may cross that marker.
           const latest = records.items.find((r) => r.model?.length);
-          const record =
-            latest?.kind === "pi.system"
-              ? records.items.find(
-                  (r) => r.model?.length && r.kind !== "pi.system",
-                )
-              : latest;
-          const sender = inputAuthor(record);
+          const record = records.items.find(
+            (r) => r.model?.length && r.kind !== "pi.system",
+          );
+          if (!record || typeof last.content === "string") return;
+          const msg = singleInput(record, api);
+          if (!msg) return;
+          const { sender, content: committed, text: input } = msg;
           // Only the official bridge's server-authored metadata can opt into this path.
           const peer =
             sender?.kind === "plugin" && sender.plugin === "forge.telegram"
@@ -77,31 +75,10 @@ export function capture(
                 )
               : null;
           const person = sender?.kind === "person" ? sender.person : peer?.[2];
-          if (
-            !record ||
-            record.conversationId !== api.conversationId ||
-            !person
-          )
-            return;
-          const msg = record.model?.at(-1);
-          if (
-            msg?.role !== "user" ||
-            typeof msg.content === "string" ||
-            typeof last.content === "string"
-          )
-            return;
-          const parts = saidParts(msg.content, record);
-          if (
-            msg.content.length !== 2 ||
-            parts.length !== 1 ||
-            parts[0].type !== "text"
-          )
-            return;
-          const input = parts[0].text;
+          if (!person) return;
           const trimmed = input.trim();
           const isProject = /^pi memory: (project|promote) /i.test(trimmed);
           const isCommand = /^pi memory:/i.test(trimmed);
-          const committed = msg.content;
           const decision =
             /^pi memory: (?:decision|decisão|decisao) ([a-z0-9][a-z0-9_-]{0,35})$/iu.exec(
               trimmed,
@@ -167,17 +144,9 @@ export function capture(
           };
           if (extra && (peer || (!pinned && offHere))) return append(extra);
           if (peer && !pinned) return;
-          const matches = local
-            .map((t) => withTicks(t.ref, "write"))
-            .filter((r) => r && enabled(r.data.value, person));
-          const ref = matches[0];
-          if (!ref || matches.length !== 1)
-            return extra ? append(extra) : undefined;
-          const data = ref.data.value;
-          const ownerBook = local.find(
-            (t) => withTicks(t.ref, "write") === ref,
-          );
-          if (!ownerBook) return;
+          const book = enabledBook(local, person);
+          if (!book) return extra ? append(extra) : undefined;
+          const { held: ownerBook, ref, data, notes } = book;
           if (decision) {
             const block = await chord(
               async (root) =>
@@ -198,7 +167,6 @@ export function capture(
           const save = (
             input: Pick<Note, "key" | "text" | "source"> & { expected: string },
           ) => ref.change({ ...input, ...stamp() }, ctx);
-          const notes = parse(data);
           const pin = notes.find((n) => n.key === "memory.telegram");
           const pinSource = "bridge:" + person + ":" + ownerBook.workspace;
           if (peer) {
@@ -233,15 +201,16 @@ export function capture(
           }
           const home = peer
             ? undefined
-            : await projectHome(things, ownerBook, data, input, ctx);
+            : await projectHome(things, ownerBook, notes, input, ctx);
           if (ref.data.value !== data) return;
           const project = projectContext(
-            things,
+            peer ? [] : things,
             ownerBook,
             data,
             person,
             input,
             home,
+            notes,
           );
           if (isProject) {
             await project.command(ctx);
@@ -252,10 +221,9 @@ export function capture(
               trimmed,
             );
           if (command) {
-            const owner = local.find((t) => withTicks(t.ref, "write") === ref);
-            if (!owner) return;
+            if (withTicks(ownerBook.ref, "write") !== ref) return;
             const old = notes.find((n) => n.key === AI);
-            const source = "opt-in:" + person + ":" + owner.workspace;
+            const source = "opt-in:" + person + ":" + ownerBook.workspace;
             if (old && old.source !== source) return;
             const off = command[1].toLowerCase() === "off";
             if (off && !old) return;
@@ -293,26 +261,20 @@ export function capture(
               )
             )
               return receipt("already saved");
+            const next = episode(requested, person, id, notes);
+            return receipt(next ? await save(next) : "not saved");
           }
-          const next = requested
-            ? episode(requested, person, id, data)
-            : (journal(input, person, id, data) ??
-              procedure(input, person, id, data) ??
-              candidate(data, person, input, id));
+          const next =
+            journal(input, person, id, notes) ??
+            procedure(input, person, id, notes) ??
+            candidate(notes, person, input, id);
           if (next) {
-            const result = await save(next);
-            return requested ? receipt(result) : undefined;
+            await save(next);
+            return;
           }
-          if (requested) return receipt("not saved");
-          const payload = contextPayload(
-            peer
-              ? relevant(data, person, input).map((n) => ({
-                  ...n,
-                  scope: "session",
-                }))
-              : project.hits(),
-          );
-          const reviewDue = !peer && weekly(data, person);
+          // Without a verified project home (always for peers), hits are local only.
+          const payload = contextPayload(project.hits());
+          const reviewDue = !peer && weekly(notes, person);
           let summary = "";
           if (
             reviewDue &&

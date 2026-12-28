@@ -7,10 +7,9 @@ export function store(file: string) {
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA secure_delete=ON;
  CREATE TABLE IF NOT EXISTS drafts(owner TEXT NOT NULL,id TEXT NOT NULL,versions TEXT NOT NULL,PRIMARY KEY(owner,id))`);
+  const sql = db.createTagStore();
   function apply(owner: string, input: Command): State {
-    const rows = db
-      .prepare("SELECT id,versions FROM drafts WHERE owner=?")
-      .all(owner);
+    const rows = sql.all`SELECT id,versions FROM drafts WHERE owner=${owner}`;
     const docs = rows.map((row) => ({
       id: String(row.id),
       versions: JSON.parse(String(row.versions)) as Version[],
@@ -41,10 +40,7 @@ export function store(file: string) {
         "Draft changed or removed. Keep a copy of your edits, then reload.",
       );
     if (action === "delete" && selected) {
-      db.prepare("DELETE FROM drafts WHERE owner=? AND id=?").run(
-        owner,
-        selected.id,
-      );
+      sql.run`DELETE FROM drafts WHERE owner=${owner} AND id=${selected.id}`;
       docs.splice(docs.indexOf(selected), 1);
       return view();
     }
@@ -73,9 +69,8 @@ export function store(file: string) {
     });
     doc.versions.splice(20);
     if (!selected) docs.push(doc);
-    db.prepare(
-      "INSERT INTO drafts VALUES (?,?,?) ON CONFLICT(owner,id) DO UPDATE SET versions=excluded.versions",
-    ).run(owner, doc.id, JSON.stringify(doc.versions));
+    sql.run`INSERT INTO drafts VALUES (${owner},${doc.id},${JSON.stringify(doc.versions)})
+      ON CONFLICT(owner,id) DO UPDATE SET versions=excluded.versions`;
     return view("", doc);
   }
   return {

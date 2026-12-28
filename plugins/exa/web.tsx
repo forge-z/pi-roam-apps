@@ -216,19 +216,24 @@ function button(label: string, onClick: () => void, disabled?: boolean) {
     </button>
   );
 }
+function textField(value: string, change: (value: string) => void) {
+  return {
+    value,
+    onChange: ({ target }: { target: { value: string } }) =>
+      change(target.value),
+  };
+}
+function useText(initial = "") {
+  return textField(...useState(initial));
+}
 function select(
   label: string | undefined,
-  value: string,
-  change: (value: string) => void,
+  field: ReturnType<typeof textField>,
   options: string[],
   display = (s: string) => s,
 ) {
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => change(e.target.value)}
-    >
+    <select aria-label={label} {...field}>
       {options.map((k) => (
         <option key={k} value={k}>
           {display(k)}
@@ -282,40 +287,71 @@ function useSimpleForm(
   setDelivery: (d: Delivery) => void,
   telegramReady?: boolean,
 ) {
-  const [q, setQuery] = useState(""),
-    [mode, setMode] = useState("auto"),
+  const q = useText(),
+    mode = useText("auto"),
     [count, setCount] = useState(5),
-    [category, setCategory] = useState(""),
-    [since, setSince] = useState(""),
-    [domains, setDomains] = useState(""),
-    [effort, setEffort] = useState("medium"),
+    category = useText(),
+    since = useText(),
+    domains = useText(),
+    effort = useText("medium"),
     [summary, setSummary] = useState(false),
-    [extractMode, setExtractMode] = useState("text"),
+    extractMode = useText("text"),
     [fresh, setFresh] = useState(false),
-    [characters, setCharacters] = useState(10000),
-    [focus, setFocus] = useState(""),
-    [webhook, setWebhook] = useState(""),
-    [period, setPeriod] = useState("1d");
+    [maxCharacters, setCharacters] = useState(10000),
+    focus = useText(),
+    webhook = useText(),
+    period = useText("1d");
 
   const results = () => numberField("Results", count, setCount, 1, 50);
-  let placeholder = "What do you want to find?";
-  let controls: ReactNode, filters: ReactNode;
-  let body: (text: string) => Record<string, unknown>;
+  const question = "What do you want to find?";
+  function form(
+    placeholder: string,
+    body: (query: string) => Record<string, unknown>,
+    controls?: ReactNode,
+    filters?: ReactNode,
+  ) {
+    return {
+      params: () => ({
+        ...(name === "websets-preview" ? { query: { search: true } } : {}),
+        body: body(q.value.trim()),
+      }),
+      fields: (
+        <>
+          <textarea
+            rows={3}
+            aria-label="Query"
+            placeholder={placeholder}
+            required
+            {...q}
+          />
+          <div className={styles.row}>{controls}</div>
+          {filters}
+        </>
+      ),
+    };
+  }
   switch (name) {
     case "search": {
-      const dated = !["company", "people"].includes(category);
-      controls = (
+      const dated = !["company", "people"].includes(category.value);
+      return form(
+        question,
+        (query) => ({
+          query,
+          type: mode.value,
+          numResults: count,
+          category: category.value || undefined,
+          contents: { highlights: { maxCharacters: 1200 } },
+          includeDomains: domains.value.trim()
+            ? domains.value.trim().split(/[,\s]+/)
+            : undefined,
+          startPublishedDate:
+            since.value && dated ? since.value + "T00:00:00Z" : undefined,
+        }),
         <>
-          {select("Depth", mode, setMode, [
-            "auto",
-            "lite",
-            "deep-lite",
-            "deep",
-          ])}
+          {select("Depth", mode, ["auto", "lite", "deep-lite", "deep"])}
           {select(
             "Category",
             category,
-            setCategory,
             [
               "",
               "news",
@@ -328,101 +364,65 @@ function useSimpleForm(
             (k) => k || "All sources",
           )}
           {results()}
-        </>
-      );
-      filters = (
-        <details open={!!(since || domains)}>
+        </>,
+        <details open={!!(since.value || domains.value)}>
           <summary>Source filters</summary>
           <div className={styles.row}>
-            <input
-              placeholder="Domains, separated by commas"
-              value={domains}
-              onChange={(e) => setDomains(e.target.value)}
-            />
+            <input placeholder="Domains, separated by commas" {...domains} />
             {dated && (
               <label>
-                Since{" "}
-                <input
-                  type="date"
-                  value={since}
-                  onChange={(e) => setSince(e.target.value)}
-                />
+                Since <input type="date" {...since} />
               </label>
             )}
           </div>
-        </details>
+        </details>,
       );
-      body = (query) => ({
-        query,
-        type: mode,
-        numResults: count,
-        category: category || undefined,
-        contents: { highlights: { maxCharacters: 1200 } },
-        includeDomains: domains.trim()
-          ? domains.trim().split(/[,\s]+/)
-          : undefined,
-        startPublishedDate: since && dated ? since + "T00:00:00Z" : undefined,
-      });
-      break;
     }
-    case "getContents":
-      placeholder = "Paste page URLs, one per line";
-      controls = (
+    case "getContents": {
+      const text = extractMode.value === "text";
+      const focusQuery = focus.value ? { query: focus.value } : true;
+      const summarize = extractMode.value === "summary";
+      return form(
+        "Paste page URLs, one per line",
+        (query) => ({
+          urls: query.split(/\s+/),
+          text: text ? { maxCharacters } : undefined,
+          highlights:
+            extractMode.value === "highlights"
+              ? { maxCharacters, query: focus.value || undefined }
+              : undefined,
+          summary: summarize ? focusQuery : undefined,
+          maxAgeHours: fresh ? 0 : undefined,
+        }),
         <>
           {select(
             "Extract format",
             extractMode,
-            setExtractMode,
             ["text", "highlights", "summary"],
             pretty,
           )}
-          {extractMode !== "summary" &&
-            numberField("Characters", characters, setCharacters, 100, 50000)}
-          {extractMode !== "text" && (
-            <input
-              placeholder="Optional focus"
-              value={focus}
-              onChange={(e) => setFocus(e.target.value)}
-            />
-          )}
+          {!summarize &&
+            numberField("Characters", maxCharacters, setCharacters, 100, 50000)}
+          {!text && <input placeholder="Optional focus" {...focus} />}
           {checkbox("Fresh crawl", fresh, setFresh)}
-        </>
+        </>,
       );
-      body = (text) => ({
-        urls: text.split(/\s+/),
-        text:
-          extractMode === "text" ? { maxCharacters: characters } : undefined,
-        highlights:
-          extractMode === "highlights"
-            ? { maxCharacters: characters, query: focus || undefined }
-            : undefined,
-        summary:
-          extractMode === "summary"
-            ? focus
-              ? { query: focus }
-              : true
-            : undefined,
-        maxAgeHours: fresh ? 0 : undefined,
-      });
-      break;
+    }
     case "findSimilar":
-      placeholder = "Enter a public URL";
-      controls = results();
-      body = (url) => ({
-        url,
-        numResults: count,
-        contents: { highlights: true },
-      });
-      break;
+      return form(
+        "Enter a public URL",
+        (url) => ({ url, numResults: count, contents: { highlights: true } }),
+        results(),
+      );
     case "answer":
-      body = (query) => ({ query });
-      break;
+      return form(question, (query) => ({ query }));
     case "createAgentRun":
-      placeholder = "Describe your research goal and desired output…";
-      controls = (
+      return form(
+        "Describe your research goal and desired output…",
+        (query) => ({ query, effort: effort.value }),
         <label>
           Effort{" "}
-          {select(undefined, effort, setEffort, [
+          {select(undefined, effort, [
             "auto",
             "minimal",
             "low",
@@ -431,19 +431,31 @@ function useSimpleForm(
             "xhigh",
             "ultra",
           ])}
-        </label>
+        </label>,
       );
-      body = (query) => ({ query, effort });
-      break;
     case "websets-create":
     case "websets-preview":
-      placeholder = "Which companies, people or sources should Exa find?";
-      controls = results();
-      body = (query) => ({ search: { query, count } });
-      break;
+      return form(
+        "Which companies, people or sources should Exa find?",
+        (query) => ({ search: { query, count } }),
+        results(),
+      );
     case "createMonitor": {
       const external = delivery === "external";
-      controls = (
+      return form(
+        question,
+        (query) => ({
+          search: { query },
+          trigger: { type: "interval", period: period.value },
+          webhook: external ? { url: webhook.value } : undefined,
+          outputSchema: summary
+            ? {
+                type: "text",
+                description:
+                  "Summarize new developments concisely in the query language.",
+              }
+            : undefined,
+        }),
         <>
           {checkbox("Summarize", summary, setSummary)}
           {!external &&
@@ -459,50 +471,14 @@ function useSimpleForm(
               type="url"
               required
               placeholder="Public HTTPS webhook URL"
-              value={webhook}
-              onChange={(e) => setWebhook(e.target.value)}
+              {...webhook}
             />
           )}
-          {select("Interval", period, setPeriod, ["1h", "6h", "1d", "7d"])}
-        </>
+          {select("Interval", period, ["1h", "6h", "1d", "7d"])}
+        </>,
       );
-      body = (query) => ({
-        search: { query },
-        trigger: { type: "interval", period },
-        webhook: external ? { url: webhook } : undefined,
-        outputSchema: summary
-          ? {
-              type: "text",
-              description:
-                "Summarize new developments concisely in the query language.",
-            }
-          : undefined,
-      });
-      break;
     }
-    default:
-      return;
   }
-  return {
-    params: () => ({
-      ...(name === "websets-preview" ? { query: { search: true } } : {}),
-      body: body(q.trim()),
-    }),
-    fields: (
-      <>
-        <textarea
-          rows={3}
-          aria-label="Query"
-          placeholder={placeholder}
-          required
-          value={q}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className={styles.row}>{controls}</div>
-        {filters}
-      </>
-    ),
-  };
 }
 
 function Workbench({ held }: Props) {
@@ -833,7 +809,12 @@ function Workbench({ held }: Props) {
           )}
           <section className={styles.box}>
             <div className={styles.row}>
-              {select("Operation", name, choose, groups[group], pretty)}
+              {select(
+                "Operation",
+                textField(name, choose),
+                groups[group],
+                pretty,
+              )}
               {!advancedOnly &&
                 button(raw ? "Simple" : "Advanced JSON", () => {
                   if (!raw) edit(json(params()));
@@ -858,8 +839,7 @@ function Workbench({ held }: Props) {
                     aria-label="JSON request"
                     rows={9}
                     spellCheck={false}
-                    value={draft}
-                    onChange={(e) => edit(e.target.value)}
+                    {...textField(draft, edit)}
                     required
                   />
                 </>
@@ -870,8 +850,7 @@ function Workbench({ held }: Props) {
                   required
                   aria-label="Resource ID"
                   placeholder="Resource ID"
-                  value={id}
-                  onChange={(e) => setId(e.target.value)}
+                  {...textField(id, setId)}
                 />
               ) : null}
               <div className={styles.row}>

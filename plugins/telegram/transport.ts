@@ -220,17 +220,16 @@ export function transport(
       );
     },
     async react(id, emoji) {
-      return (
-        (await call<boolean>(
-          "setMessageReaction",
-          {
-            chat_id: c.user,
-            message_id: id,
-            reaction: [{ type: "emoji", emoji }],
-          },
-          5000,
-        )) === true
+      const result = await call<boolean>(
+        "setMessageReaction",
+        {
+          chat_id: c.user,
+          message_id: id,
+          reaction: [{ type: "emoji", emoji }],
+        },
+        5000,
       );
+      return result === true;
     },
     async completion(text, silent) {
       signal.throwIfAborted();
@@ -248,34 +247,29 @@ export function transport(
       for (const part of split(text)) {
         // A trailing newline can land in its own chunk. Keep the original for /file.
         if (!part.trim()) continue;
-        const formatted =
-          text.length <= 4000 ? format(part) : { text: part, entities: [] };
-        let rich = formatted.entities.length > 0;
+        let rich = text.length <= 4000 ? format(part) : undefined;
+        if (!rich?.entities.length) rich = undefined;
         let retries = 0;
         for (;;) {
           try {
-            const text = rich ? formatted.text : part;
+            const text = rich?.text ?? part;
             const id = await sendMessage({
               chat_id: c.user,
               disable_notification: silent,
               message_thread_id: c.topic,
               text,
-              entities: rich ? formatted.entities : undefined,
+              entities: rich?.entities,
               link_preview_options: { is_disabled: true },
             });
             if (conversation) targets.add(id, conversation, text);
             break;
           } catch (error) {
-            if (rich && error instanceof ApiError && error.code === 400) {
-              rich = false;
+            if (!(error instanceof ApiError)) throw error;
+            if (rich && error.code === 400) {
+              rich = undefined;
               continue;
             }
-            if (
-              !(error instanceof ApiError) ||
-              error.code !== 429 ||
-              retries++ >= 2
-            )
-              throw error;
+            if (error.code !== 429 || retries++ >= 2) throw error;
             await sleep(1000 * Math.max(1, error.delay), undefined, {
               signal,
             }).catch(() => {

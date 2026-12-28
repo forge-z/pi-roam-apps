@@ -32,9 +32,10 @@ export default defineFacet((host) => {
           const opened = await until(harness, (h) => h !== undefined, ctx);
           if (!opened || opened.closing) throw Error("Unavailable");
           if (dispatch) await opened.ready(ctx);
+          const isMain = (s: typeof settings.value) =>
+            s?.known && !s.ended && main === s.main;
           const known = await until(settings, (v) => v !== undefined, ctx);
-          if (!known?.known || known.ended || main !== known.main)
-            throw Error("No main");
+          if (!isMain(known)) throw Error("No main");
           const conv = await opened.durable.conversation(
             conversationId(main),
             ctx,
@@ -55,13 +56,7 @@ export default defineFacet((host) => {
               tag && !dispatch ? 200 : 1,
             );
             head = String(page.items[0]?.id ?? 0);
-            const active = settings.value;
-            if (
-              !active?.known ||
-              active.ended ||
-              main !== active.main ||
-              opened.closing
-            )
+            if (!isMain(settings.value) || opened.closing)
               return result("changed");
             if (dispatch) {
               if (
@@ -106,14 +101,12 @@ export default defineFacet((host) => {
                 m.usage.cacheRead;
               if (!Number.isSafeInteger(n) || n <= 0) return result("changed");
               tokens += n;
-              if (!answer) {
-                answer = {
-                  stopReason: m.stopReason,
-                  text: m.content
-                    .map((x) => (x.type === "text" ? x.text : ""))
-                    .join(""),
-                };
-              }
+              answer ??= {
+                stopReason: m.stopReason,
+                text: m.content
+                  .map((x) => (x.type === "text" ? x.text : ""))
+                  .join(""),
+              };
             }
             return result("changed");
           }, ctx);

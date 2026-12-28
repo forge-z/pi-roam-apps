@@ -1,6 +1,6 @@
 {
   "name": "forge-usage",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "Owner-only subscription usage in the cost popover and optional Telegram Status.",
   "keywords": ["pi-roam-plugin"],

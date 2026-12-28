@@ -22,7 +22,7 @@ import {
   result,
   status,
 } from "./bots.ts";
-import { parse, update } from "./core.ts";
+import { parse, stamp, stored, update } from "./core.ts";
 // No notebook grants or synthetic pairing notes. A policy is per owner and Telegram account,
 // while each small automatic store is scoped to a single verified chat binding.
 const Policy = memory.table("bot-policy", {
@@ -157,15 +157,17 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
           const revision = hash([policy.revision, scope, slot?.revision ?? ""]);
           if (input.at <= since || input.at > Date.now() + 30000) return empty;
           const data = slot?.data ?? "[]";
-          if (input.pause && !input.peer) {
+          const save = (data: string, paused: boolean) =>
             tx.put(slots, {
               owner,
               scope,
-              since: Date.now(),
+              since: paused ? Date.now() : since,
               revision: randomUUID(),
-              paused: true,
+              paused,
               data,
             });
+          if (input.pause && !input.peer) {
+            save(data, true);
             return { ...empty, message: "paused" };
           }
           if (slot?.paused) return empty;
@@ -183,7 +185,7 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
                 key !== "episode." + entry)
             )
               return empty;
-            const notes = parse(data),
+            const notes = stored(data),
               old = notes.find((n) => n.key === key);
             const episode = key.startsWith("episode.");
             if (
@@ -196,23 +198,14 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
               (episode || Number(old.source.split(":").at(-1)) >= entry)
             )
               return empty;
-            const next = update(data, {
+            const next = update(notes, {
               key,
               text,
               source: (episode ? "entry:" : "auto:") + owner + ":" + entry,
-              revision: randomUUID(),
               expected: old?.revision ?? "",
-              date: new Date().toISOString(),
+              ...stamp(),
             });
-            if (next.data)
-              tx.put(slots, {
-                owner,
-                scope,
-                since,
-                paused: false,
-                revision: randomUUID(),
-                data: next.data,
-              });
+            if (next.data) save(next.data, false);
             return { ...empty, message: next.status };
           }
           return {

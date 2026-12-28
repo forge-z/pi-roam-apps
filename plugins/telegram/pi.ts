@@ -1,10 +1,12 @@
 import { channel } from "node:diagnostics_channel";
 import { Continuation, Lane } from "./contract.ts";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import type { Reference } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   type Host,
+  type Contract,
+  type ParamsOf,
+  type Reference,
   type Ctx,
   type PiRoamPrincipal,
   type Context,
@@ -154,8 +156,14 @@ export function adapter(
         closed = true;
         for (const release of releases.splice(0)) release();
       };
-      async function guard<T>(source: Watchable<T>) {
-        const w = await source.watch(context);
+      async function guard<C extends Contract, T>(
+        contract: C,
+        params: ParamsOf<C>,
+        source: (ref: Reference<C>) => Watchable<T>,
+      ) {
+        const ref = await host.get(contract, params, context);
+        releases.push(() => ref.release());
+        const w = await source(ref).watch(context);
         releases.push(() => {
           void w.stop();
         });
@@ -165,30 +173,15 @@ export function adapter(
       const matches = async () =>
         !closed && (await snapshot()).stamp === before.stamp && !closed;
       try {
-        const workspace = await host.get(
-          Workspace,
-          { workspace: session },
-          context,
-        );
-        releases.push(() => workspace.release());
-        await guard(workspace.info);
-        const access = await host.get(
-          SessionAccess,
-          { session, callerKey },
-          context,
-        );
-        releases.push(() => access.release());
-        await guard(access.answer);
+        await guard(Workspace, { workspace: session }, (ref) => ref.info);
+        await guard(SessionAccess, { session, callerKey }, (ref) => ref.answer);
         // Even a transient grant during the child's run revokes the ticket.
-        for (const thing of [NO_THING, before.thing]) {
-          const share = await host.get(
+        for (const thing of [NO_THING, before.thing])
+          await guard(
             ShareList,
             { workspace: session, thing },
-            context,
+            (ref) => ref.list,
           );
-          releases.push(() => share.release());
-          await guard(share.list);
-        }
         if (
           closed ||
           !(await remote.arm(
@@ -241,16 +234,11 @@ export function adapter(
         await privateSession(root);
         const remote = await root.get(Lane, { session });
         const scope = timedContext(root, 2500);
+        const commentary = cfg.commentary === true && cfg.progress !== false;
         const result = await remote.progress(
-          {
-            main,
-            tag,
-            ...(cfg.commentary === true &&
-            cfg.progress !== false &&
-            after !== undefined
-              ? { after }
-              : {}),
-          },
+          commentary && after !== undefined
+            ? { main, tag, after }
+            : { main, tag },
           scope,
         );
         return result.matched ? result : undefined;

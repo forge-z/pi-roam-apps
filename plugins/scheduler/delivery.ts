@@ -9,7 +9,7 @@ export const watchScope = (scope: string) => predicate + ":" + scope;
 export const watchText =
   "Diagnose new failed or uncertain scheduled deliveries in this pairing.";
 
-export function deliveryGate(db: DatabaseSync) {
+export function deliveryGate(db: DatabaseSync, sql = db.createTagStore()) {
   // Only two *transitions* qualify. A diagnostic has its own history states;
   // its failures, ambiguous starts and all existing history are ineligible.
   // Keep evidence independent of the rotating 50-row history, with no bodies.
@@ -52,34 +52,28 @@ export function deliveryGate(db: DatabaseSync) {
       !target ||
       r.target !== "isolated:" + target
     ) {
-      db.prepare(
-        "UPDATE reminders SET paused=1,target=NULL,revision=revision+1 WHERE id=?",
-      ).run(r.id);
+      sql.run`UPDATE reminders SET paused=1, target=NULL, revision=revision+1 WHERE id=${r.id}`;
       record("watch paused");
       return null;
     }
     if (now >= r.expires) {
-      db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
+      sql.run`DELETE FROM reminders WHERE id=${r.id}`;
       record("watch expired");
       return null;
     }
     const slot = advance(now, r.due, r.remaining, r.clock, r.zone);
     const evidence = slot.skip
       ? []
-      : db
-          .prepare(
-            "SELECT source AS id,at,status FROM delivery_evidence WHERE watch=? ORDER BY ticket LIMIT 8",
-          )
-          .all(r.id);
+      : sql.all`SELECT source AS id,at,status FROM delivery_evidence
+          WHERE watch=${r.id} ORDER BY ticket LIMIT 8`;
     if (evidence.length)
-      db.prepare("DELETE FROM delivery_evidence WHERE watch=?").run(r.id);
+      sql.run`DELETE FROM delivery_evidence WHERE watch=${r.id}`;
     const budget = r.budget - Number(evidence.length > 0);
     if (!budget || !slot.remaining || slot.due >= r.expires)
-      db.prepare("DELETE FROM reminders WHERE id=?").run(r.id);
+      sql.run`DELETE FROM reminders WHERE id=${r.id}`;
     else
-      db.prepare(
-        "UPDATE reminders SET due=?,remaining=?,budget=? WHERE id=?",
-      ).run(slot.due, slot.remaining, budget, r.id);
+      sql.run`UPDATE reminders SET due=${slot.due}, remaining=${slot.remaining}, budget=${budget}
+        WHERE id=${r.id}`;
     if (!evidence.length) {
       record(slot.skip ? "watch skipped" : "no new delivery failures");
       return null;

@@ -1,6 +1,6 @@
 {
   "name": "forge.scheduler",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "title": "Pi Scheduler",
-  "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks."
+  "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks with an existing or dedicated Executor login."
 }

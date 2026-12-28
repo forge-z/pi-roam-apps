@@ -80,7 +80,7 @@ export default defineFacet((host) => {
           ),
         );
         // Separate state and private menu only. No access through the agenda
-        // tool, and no remote check until the owner seeds a watch.
+        // tool. Owner review can list tools, but never reads the inbox.
         const inbox = channel("forge.scheduler.inbox.v1");
         const lifetime = new AbortController();
         let db: DatabaseSync | undefined, service: Inbox;
@@ -98,7 +98,8 @@ export default defineFacet((host) => {
               const enabled = () => available(id, root);
               if (!(await enabled())) throw Error();
               const current =
-                ready && (async () => (await enabled()) && ready());
+                ready &&
+                (async (login?: string) => (await enabled()) && ready(login));
               return inboxSource(id, root, request, key, current);
             }, ctx);
           });

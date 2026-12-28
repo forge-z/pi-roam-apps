@@ -1,9 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { advance, grid, nextSlot } from "./window.ts";
 
-// Local library only. Neither facet imports this. A future trusted host must
-// supply both a live private owner grant and a reader scoped to ONE stream.
+// Legacy offline adapter. The host must supply both a live private owner
+// grant and a reader scoped to ONE stream.
 // These are opaque non-secret handles, never names, tokens or message data.
 type Binding = { owner: string; destination: string; source: string };
 type Access = {
@@ -34,13 +34,21 @@ const handle = (s: unknown): s is string =>
 
 // A stream is immutable and gap-free, one position per inbound creation.
 // Accept only the next bounded prefix, not a newest-first list or thread.
-function page(value: unknown, source: string, state?: State) {
+function page(
+  value: unknown,
+  source: string,
+  state?: Pick<State, "cursor" | "head">,
+  parseId = (id: unknown) => {
+    if (!handle(id)) throw Error();
+    return digest(id);
+  },
+) {
   const p = value as Record<string, unknown>;
   if (
     !p ||
     typeof p !== "object" ||
     Array.isArray(p) ||
-    Object.keys(p).length !== (state ? 4 : 2) ||
+    Reflect.ownKeys(p).length !== (state ? 4 : 2) ||
     !Object.hasOwn(p, "source") ||
     !Object.hasOwn(p, "head") ||
     p.source !== source ||
@@ -56,16 +64,31 @@ function page(value: unknown, source: string, state?: State) {
       !Object.hasOwn(p, "ids") ||
       p.after !== state.cursor ||
       !Array.isArray(p.ids) ||
-      p.ids.length !== Math.min(limit, p.head - state.cursor)
+      p.ids.length !== Math.min(limit, p.head - state.cursor) ||
+      Reflect.ownKeys(p.ids).length !== p.ids.length + 1
     )
       throw Error();
     for (let i = 0; i < p.ids.length; i++) {
-      const id = p.ids[i];
-      if (!handle(id)) throw Error();
-      ids.push(digest(id));
+      if (!Object.hasOwn(p.ids, i)) throw Error();
+      ids.push(parseId(p.ids[i]));
     }
   }
   return { head: p.head, ids };
+}
+
+// Bound each individual I/O, not an async sequence that could continue
+// to dispatch new requests after its caller has already timed out.
+async function bounded<T>(read: (signal: AbortSignal) => Promise<T>) {
+  const signal = AbortSignal.timeout(5000);
+  signal.throwIfAborted();
+  const result = await Promise.race([
+    new Promise<never>((_, reject) =>
+      signal.addEventListener("abort", () => reject(), { once: true }),
+    ),
+    read(signal),
+  ]);
+  signal.throwIfAborted();
+  return result;
 }
 
 export function botInbox(
@@ -136,22 +159,16 @@ export function botInbox(
   }
 
   async function read(review: string, state?: State) {
-    const signal = AbortSignal.timeout(5000);
     try {
-      const response = await Promise.race([
+      const response = await bounded((signal) =>
         access.read({
           source,
           after: state?.cursor ?? null,
           limit: state ? limit : 0,
           signal,
         }),
-        new Promise<never>((_, reject) =>
-          signal.addEventListener("abort", () => reject()),
-        ),
-      ]);
-      const result = page(response, source, state);
-      if (signal.aborted) throw Error();
-      return result;
+      );
+      return page(response, source, state);
     } catch {
       revoke(review);
       throw Error("Bot Inbox read stopped; new review required");
@@ -233,4 +250,422 @@ export function botInbox(
   }
 
   return { prepare, start, check, revoke };
+}
+
+export type Link = {
+  session: string;
+  owner: string;
+  target: string;
+  main: () => Promise<string | undefined>;
+};
+export type Hit = {
+  kind: "agent" | "notice" | "failure";
+  main: string;
+  bot: string;
+  ids: string[];
+  current: (dispatch?: boolean) => Promise<boolean>;
+};
+export type Inbox = {
+  review(
+    link: Link,
+  ): Promise<{ text: string; active: boolean; token?: string }>;
+  change(
+    link: Link,
+    token: string,
+    mode: "off" | "notice" | "agent",
+  ): Promise<string>;
+  due(link: Link): boolean;
+  check(link: Link, busy?: boolean): Promise<Hit | undefined>;
+};
+export type Probe = (
+  link: Link,
+  request: undefined | {} | { source: string; after: number },
+  signal: AbortSignal,
+  expectedKey?: string,
+  ready?: () => Promise<boolean>,
+) => Promise<{ key: string; bot: string; page?: unknown }>;
+
+type Watch = {
+  scope: string;
+  grant: string;
+  pin: string;
+  mode: "notice" | "agent";
+  due: number;
+  expires: number;
+  budget: number;
+  failed: number;
+  generation: string | null;
+  head: number;
+  cursor: number;
+};
+type Approval = {
+  scope: string;
+  pin: string;
+  main: string;
+  stop?: string;
+  due: number;
+  until: number;
+  expires: number;
+};
+const zone = "America/Sao_Paulo";
+const local = (ms: number) =>
+  Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone);
+const stamp = (ms: number) =>
+  local(ms).toPlainDateTime().toString({ smallestUnit: "second" });
+function inWindow(ms: number) {
+  const t = local(ms);
+  return t.hour >= 7 && (t.hour < 22 || (t.hour === 22 && !t.minute));
+}
+function nextMinute(ms: number) {
+  const next = Math.floor(ms / 60000) * 60000 + 60000;
+  if (inWindow(next)) return next;
+  const t = local(next);
+  return t.add({ days: t.hour >= 22 ? 1 : 0 }).withPlainTime("07:00")
+    .epochMilliseconds;
+}
+const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+const present = (s: unknown): s is string =>
+  typeof s === "string" && !!s.trim();
+function scopeOf(link: Link) {
+  const { session, owner, target } = link;
+  if (!present(session) || !present(owner) || !sha(target)) return "";
+  return digest(JSON.stringify([session, owner, target]));
+}
+function eventId(id: unknown) {
+  if (typeof id !== "string" || id.length > 55) throw Error();
+  const match =
+    /^([tr])_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:_([1-9]\d*))?$/.exec(
+      id,
+    );
+  if (
+    !match ||
+    (match[1] === "r" ? !Number.isSafeInteger(Number(match[2])) : !!match[2])
+  )
+    throw Error();
+  return id;
+}
+
+// Shared by the native transport and the watch. The latter also checks the
+// last observed head, which can be ahead of its cursor during a backlog.
+export function validatePage(
+  value: unknown,
+  bot: string,
+  cursor?: { source: string; after: number },
+  previous = 0,
+) {
+  const source = cursor?.source ?? (value as { source?: unknown })?.source;
+  if (
+    typeof source !== "string" ||
+    !source.startsWith(bot + "_") ||
+    !/^[a-f0-9]{32}$/.test(source.slice(bot.length + 1))
+  )
+    throw Error();
+  const { head, ids } = page(
+    value,
+    source,
+    cursor
+      ? { cursor: cursor.after, head: Math.max(previous, cursor.after) }
+      : undefined,
+    eventId,
+  );
+  if (new Set(ids).size !== ids.length) throw Error();
+  return { source, head, ids };
+}
+
+// Private owner callbacks only. The local probe never opens a remote connection.
+// A pin proves equality with the review; it cannot substitute for live access.
+export function inboxWatch(
+  db: DatabaseSync,
+  probe: Probe,
+  now = Date.now,
+): Inbox {
+  function idle() {
+    if (db.isTransaction) throw Error("Bot Inbox needs an idle connection");
+  }
+  idle();
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS inbox_watch(
+      scope TEXT PRIMARY KEY, grant TEXT UNIQUE NOT NULL, pin TEXT NOT NULL,
+      mode TEXT NOT NULL CHECK(mode IN ('notice','agent')),
+      due INTEGER NOT NULL, expires INTEGER NOT NULL, budget INTEGER NOT NULL DEFAULT 930,
+      failed INTEGER NOT NULL DEFAULT 0, generation TEXT, head INTEGER, cursor INTEGER) STRICT;
+    CREATE TABLE IF NOT EXISTS inbox_seen(
+      grant TEXT REFERENCES inbox_watch(grant) ON DELETE CASCADE,
+      hash TEXT NOT NULL, PRIMARY KEY(grant,hash)) STRICT`);
+  const sql = db.createTagStore();
+  sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
+  const pending = new Map<string, Approval>();
+  function revoke(grant: string) {
+    idle();
+    return sql.run`DELETE FROM inbox_watch WHERE grant=${grant}`.changes;
+  }
+  function live(link: Link, r: Watch, reserved: boolean) {
+    idle();
+    return (
+      scopeOf(link) === r.scope &&
+      !!sql.get`SELECT 1 FROM inbox_watch
+      WHERE grant=${r.grant} AND failed=${r.failed} AND expires>${now()}
+      AND (${reserved ? 1 : 0}=0 OR due=${r.due})`
+    );
+  }
+  async function identify(
+    link: Link,
+    valid: () => boolean,
+    keyToCheck?: string,
+  ) {
+    if (!valid()) throw Error();
+    const main = await bounded(() => link.main());
+    if (!present(main) || !valid()) throw Error();
+    const { key, bot } = await bounded((signal) =>
+      probe(link, undefined, signal, keyToCheck),
+    );
+    if (
+      !valid() ||
+      !sha(key) ||
+      typeof bot !== "string" ||
+      !/^[a-z][a-z0-9_]{0,23}$/.test(bot)
+    )
+      throw Error();
+    if ((await bounded(() => link.main())) !== main || !valid()) throw Error();
+    return { main, key, bot, pin: digest(JSON.stringify([main, key, bot])) };
+  }
+  async function verify(link: Link, r: Watch, reserved = true, key?: string) {
+    try {
+      const who = await identify(link, () => live(link, r, reserved), key);
+      if (who.pin === r.pin && live(link, r, reserved)) return who;
+    } catch {
+      /* No provider diagnostics in Telegram. */
+    }
+    // Never let an older slot or delivery revoke a newer reservation or warning.
+    idle();
+    sql.run`DELETE FROM inbox_watch WHERE grant=${r.grant} AND failed=${r.failed}
+      AND (${reserved ? 1 : 0}=0 OR due=${r.due})`;
+    return undefined;
+  }
+
+  const sameMinute = (at: number) =>
+    Math.floor(now() / 60000) === Math.floor(at / 60000);
+  function read(
+    link: Link,
+    r: Watch,
+    who: { key: string; main: string },
+    request: {} | { source: string; after: number },
+    at?: number,
+  ) {
+    // Native MCP may still be connecting when the owner presses Stop.
+    return bounded((signal) =>
+      probe(
+        link,
+        request,
+        signal,
+        who.key,
+        async () =>
+          (await link.main()) === who.main &&
+          live(link, r, true) &&
+          (at === undefined || sameMinute(at)),
+      ),
+    );
+  }
+
+  const unavailable =
+    "Bot Inbox unavailable or access changed. Check the private pairing and dedicated read-only connection.";
+  const stale = "Approval unavailable. Review Bot Inbox again.";
+  const stopped =
+    "Bot Inbox stopped. Already launched work is not cancelled. Other Crons unchanged.";
+  async function review(link: Link) {
+    idle();
+    const scope = scopeOf(link);
+    if (!scope) return { text: unavailable, active: false };
+    sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
+    const r =
+      sql.get`SELECT * FROM inbox_watch WHERE scope=${scope} AND failed=0 AND budget>0` as
+        Watch | undefined;
+    for (const [token, item] of pending)
+      if (item.scope === scope || item.until <= now()) pending.delete(token);
+    let who;
+    try {
+      who = await identify(link, () => scopeOf(link) === scope);
+      if (r && (who.pin !== r.pin || !live(link, r, false))) throw Error();
+    } catch {
+      if (r) revoke(r.grant);
+      return {
+        text: r ? stopped + " " + unavailable : unavailable,
+        active: false,
+      };
+    }
+    const at = now(),
+      due = nextMinute(at + 30000),
+      expires = r?.expires ?? at + 30 * 86400000;
+    const until = Math.min(at + 900000, r ? expires : due);
+    // Concurrent menu opens must not leave a second usable card behind.
+    for (const item of pending.values())
+      if (item.scope === scope) return { text: stale, active: false };
+    const token = randomBytes(16).toString("base64url");
+    pending.set(token, {
+      scope,
+      main: who.main,
+      pin: who.pin,
+      stop: r?.grant,
+      due,
+      until,
+      expires,
+    });
+    const title = `Bot Inbox · ${who.bot}.changes · dedicated read-only connection ${who.key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(who.main).slice(0, 12)}`;
+    const text = r
+      ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
+      : [
+          title,
+          "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check. Overnight events wait.",
+          `Every 60 seconds, 07:00–22:00 inclusive (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 901 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
+          "Alerts only: “Bot Inbox: new messages. Open the inbox to review.” No AI.",
+          "Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools, not the monitor login, to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.",
+          `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
+        ].join("\n");
+    return { text, active: !!r, token };
+  }
+
+  // Reserve the approval before any baseline I/O. A crash before seeding
+  // leaves an inert reservation expiring at the original confirmation deadline.
+  async function change(
+    link: Link,
+    token: string,
+    mode: "off" | "notice" | "agent",
+  ) {
+    idle();
+    const a = pending.get(token);
+    pending.delete(token);
+    if (!a || a.scope !== scopeOf(link) || now() >= a.until) return stale;
+    if (a.stop) {
+      if (mode !== "off") return stale;
+      // Stopping needs the owner, never a working remote connection.
+      const main = await bounded(() => link.main()).catch(() => undefined);
+      if (scopeOf(link) !== a.scope || now() >= a.until) return stale;
+      // A lost main is itself grounds to revoke, not permission to send.
+      revoke(a.stop);
+      return main === a.main ? stopped : unavailable;
+    }
+    if (mode !== "notice" && mode !== "agent") return stale;
+    // Leave the last batch or warning revocable until replaced or expired.
+    sql.run`DELETE FROM inbox_watch WHERE scope=${a.scope} AND (failed=1 OR budget=0)`;
+    const grant = randomUUID();
+    const r =
+      sql.get`INSERT OR IGNORE INTO inbox_watch(scope,grant,pin,mode,due,expires)
+      VALUES(${a.scope},${grant},${a.pin},${mode},${a.due},${a.until}) RETURNING *` as
+        Watch | undefined;
+    if (!r) return stale;
+    const who = await verify(link, r);
+    if (!who || !live(link, r, true)) return unavailable;
+    try {
+      const response = await read(link, r, who, {});
+      if (
+        !(await verify(link, r)) ||
+        !live(link, r, true) ||
+        response.key !== who.key ||
+        response.bot !== who.bot
+      )
+        throw Error();
+      const { source, head } = validatePage(response.page, who.bot);
+      if (
+        !sql.run`UPDATE inbox_watch SET generation=${source.slice(-32)}, head=${head}, cursor=${head}, expires=${a.expires}
+         WHERE grant=${grant} AND generation IS NULL AND expires>${now()}`
+          .changes
+      )
+        throw Error();
+      return `Bot Inbox enabled · ${mode === "agent" ? "agent" : "alerts only"}. First check ${stamp(a.due)} ${zone}. Other Crons unchanged.`;
+    } catch {
+      revoke(grant);
+      return "Bot Inbox not started. Check access and review again.";
+    }
+  }
+
+  function due(link: Link) {
+    const at = now();
+    return (
+      !!sql.get`SELECT 1 FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
+      AND failed=0 AND budget>0 AND due<=${at} AND expires>${at}` &&
+      inWindow(at)
+    );
+  }
+  function commit(r: Watch, ids: string[], head: number) {
+    idle();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const saved = sql.run`UPDATE inbox_watch SET head=${head}, cursor=cursor+${ids.length}, budget=budget-1
+        WHERE grant=${r.grant} AND due=${r.due} AND failed=0 AND expires>${now()}`;
+      if (saved.changes)
+        for (const id of ids)
+          sql.run`INSERT INTO inbox_seen VALUES(${r.grant},${digest(id)})`;
+      db.exec("COMMIT");
+      return !!saved.changes;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  async function check(link: Link, busy = false): Promise<Hit | undefined> {
+    idle();
+    const at = now();
+    if (!inWindow(at)) return;
+    const r =
+      sql.get`UPDATE inbox_watch SET due=${nextMinute(at)} WHERE scope=${scopeOf(link)}
+      AND generation IS NOT NULL AND failed=0 AND budget>0 AND expires>${at} AND due<=${at}
+      RETURNING *` as Watch | undefined;
+    if (!r) return;
+    const who = await verify(link, r);
+    if (!who || !live(link, r, true) || !sameMinute(at)) return;
+    const source = who.bot + "_" + r.generation;
+    const response = await read(
+      link,
+      r,
+      who,
+      { source, after: r.cursor },
+      at,
+    ).catch(() => undefined);
+    if (!sameMinute(at)) return;
+    if (!(await verify(link, r)) || !live(link, r, true)) return;
+    if (response && (response.key !== who.key || response.bot !== who.bot)) {
+      revoke(r.grant);
+      return;
+    }
+    const hit = (ids: string[]): Hit => ({
+      kind: r.failed ? "failure" : r.mode,
+      ids,
+      main: who.main,
+      bot: who.bot,
+      current: async (dispatch = false) => {
+        try {
+          return (
+            !!(await verify(
+              link,
+              r,
+              false,
+              dispatch && !r.failed ? who.key : undefined,
+            )) && live(link, r, false)
+          );
+        } catch {
+          return false; // e.g. shutdown while waiting for delivery
+        }
+      },
+    });
+    try {
+      const { ids, head } = validatePage(
+        response?.page,
+        who.bot,
+        { source, after: r.cursor },
+        r.head,
+      );
+      if (!sameMinute(at) || (busy && r.mode === "agent")) return;
+      if (ids.length && commit(r, ids, head)) return hit(ids);
+    } catch {
+      // Preserve revocability for one generic warning, never poll or retry.
+      if (
+        sql.run`UPDATE inbox_watch SET failed=1 WHERE grant=${r.grant} AND due=${r.due} AND failed=0 AND expires>${now()}`
+          .changes
+      ) {
+        r.failed = 1;
+        return hit([]);
+      }
+    }
+  }
+  return { review, change, due, check };
 }

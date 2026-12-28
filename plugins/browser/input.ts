@@ -1,5 +1,6 @@
 // A person's mouse and keys from the pane, as the DevTools protocol dispatches them.
 
+import { keyText } from "./keys.ts";
 import type { PaneMessage } from "./wire.ts";
 
 type Input = Extract<PaneMessage, { readonly type: "mouse" | "key" }>;
@@ -20,8 +21,8 @@ export function eventOf(message: Input, at: { readonly x: number; readonly y: nu
 		};
 	}
 	const { down, key, code, vk, modifiers } = message;
-	const text = key === "Enter" ? "\r" : [...key].length === 1 ? key : undefined;
-	const writes = down && text !== undefined && (modifiers & 7) === 0;
+	const text = keyText(key, modifiers);
+	const writes = down && text !== undefined;
 	return {
 		type: down ? (writes ? "keyDown" : "rawKeyDown") : "keyUp",
 		key,

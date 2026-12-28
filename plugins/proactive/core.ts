@@ -230,18 +230,17 @@ export function change(
       disconnectReturns(d);
       break;
     case "alertsOn":
-      if (!pin) return "Exactly one verified Telegram pairing is required.";
-      if (d.pin !== pin) {
-        disconnectReturns(d);
-        d.pinnedAt = now;
-        for (const i of d.items) i.overdueAlert = false;
-      }
-      d.pin = pin;
-      break;
     case "alertsOff":
+      if (c.action === "alertsOn") {
+        if (!pin) return "Exactly one verified Telegram pairing is required.";
+        if (d.pin === pin) break;
+        d.pin = pin;
+        d.pinnedAt = now;
+      } else {
+        d.pin = "";
+        delete d.pinnedAt;
+      }
       disconnectReturns(d);
-      d.pin = "";
-      delete d.pinnedAt;
       for (const i of d.items) i.overdueAlert = false;
       break;
     case "add": {

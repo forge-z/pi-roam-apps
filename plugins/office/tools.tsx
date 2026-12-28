@@ -18,12 +18,14 @@ export type ShortcutProps = Props & {
 };
 type Tool = Section & { forgeToolV1: ComponentType<Props | ShortcutProps> };
 const preference = "forge.rail.tools.open.v1";
-function initial() {
+function remembered(next?: boolean) {
   try {
-    return localStorage.getItem(preference) === "1";
+    if (next === undefined) return localStorage.getItem(preference) === "1";
+    localStorage.setItem(preference, next ? "1" : "0");
   } catch {
-    return false;
+    // Storage is optional.
   }
+  return next ?? false;
 }
 function isTool(s: Section & { forgeToolV1?: unknown }): s is Tool {
   return s.slot === "header" && typeof s.forgeToolV1 === "function";
@@ -36,7 +38,7 @@ export function tool(
 ): Tool {
   function Tools({ group, ...rail }: Props & { group?: boolean }) {
     const page = usePageView();
-    const [open, setOpen] = useState(group ? initial : false);
+    const [open, setOpen] = useState(group ? remembered : false);
     if (page.kind !== "app") return null;
     const { path, focus } = page;
     const here = path.at(-1);
@@ -44,21 +46,13 @@ export function tool(
     const props = { ...rail, session: here.workspace, path, focus };
     const members = group && rail.model.sections.filter(isTool);
     if (!members || members.length === 1) return <Shortcut {...props} />;
-    function toggle() {
-      setOpen(!open);
-      try {
-        localStorage.setItem(preference, open ? "0" : "1");
-      } catch {
-        /* Storage is optional. */
-      }
-    }
     return (
       <>
         <Button
           hierarchy="tertiary"
           aria-expanded={open}
           iconStart={open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-          onClick={toggle}
+          onClick={() => setOpen(remembered(!open))}
         >
           Tools
         </Button>

@@ -3,33 +3,21 @@ export const headers = ["company", "name", "email", "phone"];
 // Deliberately narrow dialect: one physical line per record, comma only.
 function parse(line: string) {
   const cells: string[] = [];
-  let value = "",
-    quoted = false,
-    closed = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quoted) {
-      if (ch !== '"') value += ch;
-      else if (line[i + 1] === '"') {
-        value += '"';
-        i++;
-      } else {
-        quoted = false;
-        closed = true;
-      }
-    } else if (ch === ",") {
-      cells.push(value.trim());
-      value = "";
-      closed = false;
-    } else if (closed)
-      throw new Validation("Unexpected text after a quoted field.");
-    else if (ch === '"') {
-      if (value) throw new Validation("Invalid quote.");
-      quoted = true;
-    } else value += ch;
+  // Match at the cursor, including empty fields. Only doubled quotes are data.
+  const field = /"((?:[^"]|"")*)(")?|[^,"]*/y;
+  while (field.lastIndex <= line.length) {
+    const [raw, quoted, close] = field.exec(line)!;
+    if (quoted !== undefined && !close)
+      throw new Validation("Unclosed quote or multiline field.");
+    if (field.lastIndex < line.length && line[field.lastIndex] !== ",")
+      throw new Validation(
+        quoted === undefined
+          ? "Invalid quote."
+          : "Unexpected text after a quoted field.",
+      );
+    cells.push((quoted?.replaceAll('""', '"') ?? raw).trim());
+    field.lastIndex++;
   }
-  if (quoted) throw new Validation("Unclosed quote or multiline field.");
-  cells.push(value.trim());
   if (cells.length !== 4) throw new Validation("Expected four columns.");
   return cells;
 }

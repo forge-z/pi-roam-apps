@@ -48,7 +48,6 @@ function Summary({ draft, date }: { draft: Draft; date?: string }) {
     </>
   );
 }
-const none = [] as const;
 export function DecisionPanel({
   workspace,
   book,
@@ -59,7 +58,7 @@ export function DecisionPanel({
   const hold = useHeld(
     DecisionControls,
     { session: workspace as SessionId, book },
-    none,
+    [],
   );
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(api);

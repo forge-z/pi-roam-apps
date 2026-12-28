@@ -219,21 +219,14 @@ export async function review(
   if ((await api.memo(memo, ctx)) !== undefined) return;
   await api.memo(memo, true, ctx);
   // Consent can change during either memo operation, before provider dispatch.
-  if (
-    withTicks(held.ref, "write")?.data.value !== data ||
-    ctx.abortSignal?.aborted
-  )
-    return;
+  const current = () => {
+    const ref = withTicks(held.ref, "write");
+    if (ref?.data.value === data && !ctx.abortSignal?.aborted) return ref;
+  };
+  if (!current()) return;
   const key = await classify(api, setting, text, ctx);
   if (!key) return;
   const next = proposal(notes, person, Number(record.id), key, text);
-  const current = withTicks(held.ref, "write");
-  if (
-    !next ||
-    !current ||
-    current.data.value !== data ||
-    ctx.abortSignal?.aborted
-  )
-    return;
-  await current.change({ ...next, ...stamp() }, ctx);
+  const ref = current();
+  if (next && ref) await ref.change({ ...next, ...stamp() }, ctx);
 }

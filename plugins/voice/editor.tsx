@@ -9,6 +9,11 @@ function localVoice() {
     ?.getVoices()
     .find((v) => v.localService && /^pt[-_]BR$/i.test(v.lang));
 }
+function confirmed(message: string, action: () => void) {
+  return () => {
+    if (window.confirm(message)) action();
+  };
+}
 export function Editor({ send }: { send: Send }) {
   const [provider, choose] = useState<Command["provider"]>("OpenAI"),
     [state, set] = useState(blank),
@@ -17,17 +22,16 @@ export function Editor({ send }: { send: Send }) {
     [text, write] = useState(""),
     [error, warn] = useState(""),
     [seconds, time] = useState(0),
-    [calling, callMode] = useState(false),
     [speaking, speak] = useState(false),
     [available, voices] = useState(false);
   const [cloud, chooseCloud] = useState(false),
     [clip, keep] = useState(""),
-    [turn, number] = useState(0);
+    [turn, setTurn] = useState<number>();
+  const calling = turn !== undefined;
   const device = useRef<ReturnType<typeof player> | undefined>(undefined),
     localTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const native = model === "gpt-live-1.2",
-    renderRef = useRef<(() => void) | undefined>(undefined),
-    [canRender, allowRender] = useState(false);
+    [offer, setOffer] = useState<{ play: () => void }>();
   const useCloud = native && (!available || cloud);
   const key = useRef<HTMLInputElement>(null),
     run = useRef(0),
@@ -38,9 +42,8 @@ export function Editor({ send }: { send: Send }) {
     run.current++;
     clearTimeout(localTimer.current);
     keep("");
-    allowRender(false);
-    renderRef.current = undefined;
-    callMode(false);
+    setOffer(undefined);
+    setTurn(undefined);
     cleanup.current();
     cleanup.current = () => {};
     device.current?.close();
@@ -108,7 +111,7 @@ export function Editor({ send }: { send: Send }) {
     };
   }, [provider]);
   function showReply(message?: string) {
-    callMode(false);
+    setTurn(undefined);
     status("Reply");
     if (message) warn(message);
   }
@@ -119,17 +122,19 @@ export function Editor({ send }: { send: Send }) {
       "Playback was interrupted. Tap play below. Check media volume and Bluetooth.",
     );
   }
-  function playLocal(value: string, done: () => void) {
+  function playLocal(value: string, done?: () => void) {
+    if (!done) warn("");
     const voice = localVoice(),
       n = run.current;
     if (!voice || document.hidden || !value) return playbackIssue();
     let line: SpeechSynthesisUtterance | undefined;
+    const current = () => talk.current === line && run.current === n;
     const end = (ok: boolean) => {
-      if (talk.current !== line || run.current !== n) return;
+      if (!current()) return;
       clearTimeout(localTimer.current);
       talk.current = undefined;
       speak(false);
-      if (ok) done();
+      if (ok) done?.();
       else {
         if (line) window.speechSynthesis?.cancel();
         playbackIssue();
@@ -139,20 +144,18 @@ export function Editor({ send }: { send: Send }) {
       line = new SpeechSynthesisUtterance(value);
       line.voice = voice;
       line.lang = voice.lang;
+      const blocked = () => end(false);
       line.onstart = () => {
-        if (talk.current === line && run.current === n) {
-          clearTimeout(localTimer.current);
-          localTimer.current = setTimeout(
-            () => end(false),
-            Math.min(300000, 15000 + value.length * 150),
-          );
-        }
+        if (!current()) return;
+        clearTimeout(localTimer.current);
+        const duration = Math.min(300000, 15000 + value.length * 150);
+        localTimer.current = setTimeout(blocked, duration);
       };
       line.onend = () => end(true);
-      line.onerror = () => end(false);
+      line.onerror = blocked;
       talk.current = line;
       speak(true);
-      localTimer.current = setTimeout(() => end(false), 7000);
+      localTimer.current = setTimeout(blocked, 7000);
       speechSynthesis.speak(line);
     } catch {
       end(false);
@@ -182,12 +185,6 @@ export function Editor({ send }: { send: Send }) {
     }
   }
   async function testAudio() {
-    if (
-      !confirm(
-        "Record three seconds and play them back on this device? Nothing is sent or saved.",
-      )
-    )
-      return;
     const { live, stop } = begin(true);
     status("Opening microphone");
     const blocked = () =>
@@ -247,8 +244,7 @@ export function Editor({ send }: { send: Send }) {
     if (shared) device.current = undefined;
     const { live, stop } = begin();
     device.current = shared;
-    number(6 - turns);
-    callMode(turns > 0);
+    if (turns) setTurn(6 - turns);
     status("Connecting");
     const base = { binding, provider, revision: state.revision, model };
 
@@ -314,7 +310,7 @@ export function Editor({ send }: { send: Send }) {
     }
     async function render(value: string) {
       if (!live() || !id || document.hidden) return;
-      allowRender(false);
+      setOffer(undefined);
       status("Checking audio");
       try {
         const output = device.current ?? (device.current = player());
@@ -356,14 +352,13 @@ export function Editor({ send }: { send: Send }) {
           if (useCloud && eligible) await render(value);
           else if (!useCloud || available) localReply(value);
           else {
-            callMode(false);
+            setTurn(undefined);
             warn(
               "Reply exceeds the Live limit of 240 characters. Read it below.",
             );
           }
         } else if (eligible) {
-          allowRender(true);
-          renderRef.current = () => void render(value);
+          setOffer({ play: () => void render(value) });
         } else if (native) warn("Live playback is limited to 240 characters.");
       } catch {
         stop("Check the main conversation.");
@@ -426,10 +421,7 @@ export function Editor({ send }: { send: Send }) {
             warn("No new speech. Call ended. Last reply shown.");
             return;
           }
-          if (turns && signal === "end") {
-            void end();
-            return;
-          }
+          if (turns && signal === "end") return void end();
           if (audio.length < 9600) return;
           if (++queued > 6)
             return stop("Connection too slow. Recording stopped.");
@@ -452,10 +444,6 @@ export function Editor({ send }: { send: Send }) {
     }
   }
   const submitRef = useRef<(text: string) => void>(() => {});
-  function play() {
-    warn("");
-    playLocal(text, () => {});
-  }
   function stopPlayback() {
     clearTimeout(localTimer.current);
     const active = talk.current;
@@ -465,6 +453,12 @@ export function Editor({ send }: { send: Send }) {
     device.current = undefined;
     speak(false);
   }
+  const playback = useCloud
+    ? "Share each short reply (up to 240 characters) with OpenAI in a separate paid GPT-Live voice session. " +
+      (available
+        ? "Long or unconfirmed replies use local PT-BR."
+        : "Long or unconfirmed replies stay as text.")
+    : "Play replies locally in PT-BR.";
   return (
     <section className={css.panel} aria-label="Voice">
       <header>
@@ -473,7 +467,13 @@ export function Editor({ send }: { send: Send }) {
       </header>
       {!stage || stage === "Loading" ? (
         <>
-          <button disabled={!!stage} onClick={() => void testAudio()}>
+          <button
+            disabled={!!stage}
+            onClick={confirmed(
+              "Record three seconds and play them back on this device? Nothing is sent or saved.",
+              testAudio,
+            )}
+          >
             Test mic &amp; speaker · local
           </button>
           <label>
@@ -527,23 +527,13 @@ export function Editor({ send }: { send: Send }) {
                   <button
                     className={css.primary}
                     disabled={!!stage || !model}
-                    onClick={() => {
-                      const playback = useCloud
-                        ? "Share each short reply (up to 240 characters) with OpenAI in a separate paid GPT-Live voice session. " +
-                          (available
-                            ? "Long or unconfirmed replies use local PT-BR."
-                            : "Long or unconfirmed replies stay as text.")
-                        : "Play replies locally in PT-BR.";
-                      if (
-                        confirm(
-                          "Send microphone audio to " +
-                            provider +
-                            " for paid transcription and automatically send speech after pauses to your main agent? Up to five turns. Background voices can send unintended requests. Use a quiet private room. " +
-                            playback,
-                        )
-                      )
-                        void start(5);
-                    }}
+                    onClick={confirmed(
+                      "Send microphone audio to " +
+                        provider +
+                        " for paid transcription and automatically send speech after pauses to your main agent? Up to five turns. Background voices can send unintended requests. Use a quiet private room. " +
+                        playback,
+                      () => void start(5),
+                    )}
                   >
                     Start call
                   </button>
@@ -575,14 +565,10 @@ export function Editor({ send }: { send: Send }) {
                 </button>
                 <button
                   disabled={!!stage}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Remove this provider key for all private sessions?",
-                      )
-                    )
-                      void settings("remove");
-                  }}
+                  onClick={confirmed(
+                    "Remove this provider key for all private sessions?",
+                    () => void settings("remove"),
+                  )}
                 >
                   Disconnect
                 </button>
@@ -666,16 +652,12 @@ export function Editor({ send }: { send: Send }) {
               Finish
             </button>
           )}
-          {stage === "Reply" && canRender && !speaking && (
+          {stage === "Reply" && offer && !speaking && (
             <button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Send this reply to OpenAI to generate AI voice? A separate Live session is billed.",
-                  )
-                )
-                  renderRef.current?.();
-              }}
+              onClick={confirmed(
+                "Send this reply to OpenAI to generate AI voice? A separate Live session is billed.",
+                offer.play,
+              )}
             >
               Play with GPT-Live · Marin
             </button>
@@ -694,7 +676,9 @@ export function Editor({ send }: { send: Send }) {
                   </button>
                 )}
                 {available ? (
-                  <button onClick={play}>Play reply · PT-BR</button>
+                  <button onClick={() => playLocal(text)}>
+                    Play reply · PT-BR
+                  </button>
                 ) : (
                   !clip && (
                     <small>

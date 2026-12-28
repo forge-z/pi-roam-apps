@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.26.6 — Optional Pi Scheduler 0.8.6: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.26.7 — Optional Pi Scheduler 0.8.7: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -195,7 +195,7 @@ The original 60-minute clock, private session, access, plan, model and size guar
 
 The private journal records the start time of an observed pending return and the latest interrupted or uncertain attempt, without answers or titles. A lost live watch cannot be resumed from this metadata. Optional Pi Proactive 0.4.0 can review these signals with separate owner opt-in. If no pending work was observed before an interruption, there may be no signal.
 
-### Public in-turn updates · 0.26.6
+### Public in-turn updates · 0.26.7
 
 Off by default. With separate owner approval, set `"commentary":true` on a private bot with progress enabled. During a new single Telegram text request or one photo with a caption (when media is allowed), eligible provider-marked **commentary** can appear in both the main session and the originating private chat. It remains visible as silent plain text, separate from the temporary minute counter, fixed milestones, final reply and optional subagent returns. `/status` shows **Public updates** and the last batch's Telegram confirmations versus reserved slots. This is not a read receipt.
 
@@ -207,4 +207,4 @@ The first sample is due after three seconds, then every 12 seconds while the tur
 
 **0.25.2** · With Pi Proactive 0.6.0, a verified offer includes a stable owner/account fingerprint for **Universal settings**. The fingerprint is not an alert grant. The exact bot, person, user, topic and session still have to match the separately approved delivery target. No source or alert is enabled on upgrade.
 
-With Usage 0.1.9 and Scheduler 0.8.6, chat exclusions also block Status quota reads and new Cron commands, menus and activations. Pause schedules separately before excluding Scheduler.
+With Usage 0.1.9 and Scheduler 0.8.7, chat exclusions also block Status quota reads and new Cron commands, menus and activations. Pause schedules separately before excluding Scheduler.

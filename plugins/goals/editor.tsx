@@ -28,47 +28,31 @@ export function Editor({
     if (inFlight.current && action === "get") return;
     const objective =
       action === "start" && selected
-        ? {
-            criterion: criterion.trim(),
-            due: Number.isFinite(Date.parse(due))
-              ? new Date(due).toISOString()
-              : "",
-          }
+        ? { criterion: criterion.trim(), due: new Date(due).toJSON() ?? "" }
         : undefined;
     if (objective && !validObjective(objective, Date.now())) {
       warn("Enter a success criterion and a future deadline within 24 hours.");
       return;
     }
-    if (
-      action === "clear" &&
-      (!review ||
-        !window.confirm(
-          `Delete the private review and any evidence for “${review.goal}”? This cannot be undone. Tasks and chat will not change.`,
-        ))
-    )
-      return;
-    if (
-      action === "verify" &&
-      (!review?.canVerify ||
-        !window.confirm(
-          "Confirm you personally checked this criterion: " +
-            review.criterion +
-            "\nSource: " +
-            source +
-            "\nObserved: " +
-            finding +
-            "\nThis saves your assessment in this private session. It will not start work.",
-        ))
-    )
-      return;
-    if (
-      action === "start" &&
-      (!state?.ready ||
-        !window.confirm(
-          `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}\nSave this private review on the server until one hour after the deadline.` : ""}${review ? "\nStarting deletes the previous review and any evidence." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`,
-        ))
-    )
-      return;
+    let prompt: string | undefined;
+    if (action === "start") {
+      if (!state?.ready) return;
+      prompt = `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}\nSave this private review on the server until one hour after the deadline.` : ""}${review ? "\nStarting deletes the previous review and any evidence." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`;
+    } else if (action === "clear") {
+      if (!review) return;
+      prompt = `Delete the private review and any evidence for “${review.goal}”? This cannot be undone. Tasks and chat will not change.`;
+    } else if (action === "verify") {
+      if (!review?.canVerify) return;
+      prompt =
+        "Confirm you personally checked this criterion: " +
+        review.criterion +
+        "\nSource: " +
+        source +
+        "\nObserved: " +
+        finding +
+        "\nThis saves your assessment in this private session. It will not start work.";
+    }
+    if (prompt !== undefined && !window.confirm(prompt)) return;
     const id = Symbol(action);
     inFlight.current = id;
     if (action !== "get") busy(true);

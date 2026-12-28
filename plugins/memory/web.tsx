@@ -74,10 +74,10 @@ function Notebook({ held, workspace, thing }: Props) {
   const data = useMemo(() => stored(held.data.data), [held.data.data]);
   const notes = useMemo(() => parse(data), [data]);
   const entries = notes.filter((n) => !n.key.startsWith("memory."));
-  const results = recall(entries, q, page, true);
   const settings = notes.filter((n) => n.key.startsWith("memory."));
   const person = me?.kind === "person" ? me.person : undefined;
   const [tab, switchTab] = useState("Notes");
+  const results = tab === "Notes" && recall(entries, q, page, true);
   const decisions = me?.kind === "person" && me.owner && write;
   const tabs = [
     "Notes",
@@ -409,7 +409,7 @@ function Notebook({ held, workspace, thing }: Props) {
               <button
                 onClick={() => {
                   const url = URL.createObjectURL(
-                    new Blob([exportNotes(held.data.data)], {
+                    new Blob([exportNotes(notes)], {
                       type: "application/json",
                     }),
                   );
@@ -498,7 +498,7 @@ function Notebook({ held, workspace, thing }: Props) {
             </details>
           )}
         </div>
-        {tab === "Notes" && (
+        {results && (
           <>
             {" "}
             <div style={{ display: "flex", gap: 6, marginTop: 14 }}>

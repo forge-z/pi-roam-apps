@@ -4,9 +4,8 @@ import { useHeld, useAction } from "@earendil-works/pi-roam/v1/web";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { Setup, type Status, type Action } from "./route.ts";
 import css from "./web.module.css";
-const none = [] as const;
 export function Automatic({ session }: { session: SessionId }) {
-  const hold = useHeld(Setup, { session }, none),
+  const hold = useHeld(Setup, { session }, []),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
   const { state: status, run, pending, error } = useReview<Status>();

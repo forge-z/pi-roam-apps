@@ -16,25 +16,22 @@ function timing(values: number[]) {
   };
 }
 function groups<T extends object>(create: () => T) {
-  const rows = new Map<
-    string,
-    { name: string; count: number; errors: number; times: number[]; extra: T }
-  >();
+  const createRow = (name: string) => ({
+    name,
+    extra: create(),
+    count: 0,
+    errors: 0,
+    times: new Array<number>(),
+  });
+  const rows = new Map<string, ReturnType<typeof createRow>>();
   return {
     add(name: string, error: boolean, duration: number | undefined) {
       // Bound both the maps and the number of labels sent to the pane.
       if (rows.size >= 64 && !rows.has(name)) name = "(additional labels)";
-      const row = rows.get(name) ?? {
-        name,
-        extra: create(),
-        count: 0,
-        errors: 0,
-        times: [] as number[],
-      };
+      const row = rows.getOrInsertComputed(name, createRow);
       row.count++;
       if (error) row.errors++;
       if (valid(duration)) row.times.push(duration);
-      rows.set(name, row);
       return row.extra;
     },
     list() {

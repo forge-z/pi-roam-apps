@@ -395,6 +395,7 @@ export default defineFacet((host, facet) => {
               "Main conversation changed. Check the original session.",
             );
           }
+          const { id } = t;
           try {
             if (action === "cancel") {
               stop(t);
@@ -437,13 +438,10 @@ export default defineFacet((host, facet) => {
                 stop(t);
               }
             }
-            if (action === "audio" && t.phase === "listening" && t.link)
-              return {
-                ...state,
-                phase: "listening",
-                id: t.id,
-                text: t.link.append(input.data ?? ""),
-              };
+            if (action === "audio" && t.phase === "listening" && t.link) {
+              const text = t.link.append(input.data ?? "");
+              return { ...state, phase: t.phase, id, text };
+            }
             if (action === "finish" && t.phase === "listening" && t.link) {
               t.phase = "ending";
               const text = await t.link.finish();
@@ -452,9 +450,9 @@ export default defineFacet((host, facet) => {
               t.link = undefined;
               t.phase = "draft";
               expire(t, 180);
-              return { ...state, id: t.id, text, phase: "draft" };
+              return { ...state, id, text, phase: "draft" };
             }
-            const tag = "Pi Voice · " + t.id.slice(0, 8) + "-" + t.id.slice(-8);
+            const tag = "Pi Voice · " + id.slice(0, 8) + "-" + id.slice(-8);
             if (action === "send" && t.phase === "draft") {
               const text = input.data?.trim();
               if (!text || text.length > 4000) throw Error();
@@ -473,7 +471,7 @@ export default defineFacet((host, facet) => {
                     conversation,
                     author: { kind: "plugin", plugin: voice.name, name: tag },
                     text,
-                    requestId: t.id,
+                    requestId: id,
                   },
                   root,
                 );
@@ -481,7 +479,7 @@ export default defineFacet((host, facet) => {
               if (current !== t) throw Error();
               t.phase = "waiting";
               expire(t, 240);
-              return { ...state, id: t.id, phase: "waiting" };
+              return { ...state, id, phase: "waiting" };
             }
             if (action === "answer" && t.phase === "waiting") {
               const response = await runtime.value.host.root(
@@ -496,27 +494,22 @@ export default defineFacet((host, facet) => {
                 throw Error();
               const last = response.answers.at(-1);
               if (
-                response.state === "idle" &&
-                last?.author?.kind === "plugin" &&
-                last.author.plugin === voice.name &&
-                last.author.name === tag
-              ) {
-                if (t.phase !== "waiting") return fail("Already answered.");
-                if (t.live && last.text.trim() && last.text.length <= 240) {
-                  t.phase = "review";
-                  t.reply = last.text;
-                  expire(t, 90);
-                  return {
-                    ...state,
-                    id: t.id,
-                    text: last.text,
-                    phase: "reply",
-                  };
-                }
-                stop(t);
-                return { ...state, text: last.text, phase: "reply" };
+                response.state !== "idle" ||
+                last?.author?.kind !== "plugin" ||
+                last.author.plugin !== voice.name ||
+                last.author.name !== tag
+              )
+                return { ...state, id, phase: "waiting" };
+              if (t.phase !== "waiting") return fail("Already answered.");
+              const { text } = last;
+              if (t.live && text.trim() && text.length <= 240) {
+                t.phase = "review";
+                t.reply = text;
+                expire(t, 90);
+                return { ...state, id, text, phase: "reply" };
               }
-              return { ...state, id: t.id, phase: "waiting" };
+              stop(t);
+              return { ...state, text, phase: "reply" };
             }
             return fail("Out of order.");
           } catch {

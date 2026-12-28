@@ -1,5 +1,5 @@
-import { audit, stale } from "./curate.ts";
-import { manualKey, parse } from "./core.ts";
+import { matches, stale } from "./curate.ts";
+import { manualKey, stored } from "./core.ts";
 
 // Each book keeps only the last report. No text, identifiers or old keys survive a deletion here.
 export type Report = {
@@ -11,16 +11,21 @@ export type Report = {
   aged: number;
 };
 export function summarize(data: string, now: number): Report {
-  const notes = parse(data);
-  const pairs = audit(notes, true);
-  return {
+  const notes = stored(data);
+  const report: Report = {
     at: now,
     notes: notes.filter((n) => manualKey(n.key)).length,
-    duplicates: pairs.filter((p) => p.reason === "duplicate").length,
-    conflicts: pairs.filter((p) => p.reason === "possible conflict").length,
-    similar: pairs.filter((p) => p.reason.startsWith("related")).length,
+    duplicates: 0,
+    conflicts: 0,
+    similar: 0,
     aged: stale(notes, now).length,
   };
+  for (const { reason } of matches(notes, true)) {
+    if (reason === "duplicate") report.duplicates++;
+    else if (reason === "possible conflict") report.conflicts++;
+    else report.similar++;
+  }
+  return report;
 }
 // Before today's cutoff there is no catch-up for yesterday. A restart after
 // the cutoff catches up at most once, not once per missed night.

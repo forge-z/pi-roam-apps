@@ -4,11 +4,19 @@ import {
   ResetEntry,
   ToolResultEntry,
 } from "@earendil-works/pi-roam/v1";
-import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import {
+  inputAuthor,
+  type InputAuthor,
+} from "@earendil-works/pi-roam/v1/harness";
 import { telegram } from "./plugin.ts";
 import type { Pulse } from "./contract.ts";
 
 export const telegramTag = /^Telegram (\d+)\/(\d+)( @[^ ]+)?$/;
+export function matchesTag(who: InputAuthor | null | undefined, tag: string) {
+  return (
+    who?.kind === "plugin" && who.plugin === telegram.name && who.name === tag
+  );
+}
 type Entry = NonNullable<Parameters<typeof AssistantEntry.is>[0]>;
 // Default projection: only counts and fixed categories cross the worker boundary.
 function stage(line: string): Pulse["stage"] {
@@ -49,12 +57,7 @@ export function summarize(entries: readonly Entry[], tag: string): Pulse {
   for (const entry of entries) {
     if (CompactionEntry.is(entry)) continue;
     const who = inputAuthor(entry);
-    if (who)
-      return who.kind === "plugin" &&
-        who.plugin === telegram.name &&
-        who.name === tag
-        ? p
-        : no;
+    if (who) return matchesTag(who, tag) ? p : no;
     const msg = entry.model?.[0];
     if (ResetEntry.is(entry) || msg?.role === "user") return no;
     if (ToolResultEntry.is(entry) && msg?.role === "toolResult") {
@@ -88,7 +91,8 @@ export function publicUpdate(
   entries: readonly Entry[],
   after: number,
 ): Pulse["update"] {
-  for (const entry of [...entries].reverse()) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
     if (
       !AssistantEntry.is(entry) ||
       !Number.isSafeInteger(entry.id) ||

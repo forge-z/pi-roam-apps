@@ -1,7 +1,7 @@
 {
   "name": "forge.goals",
   "title": "Pi Goals",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Bounded checklist runs with optional private owner reviews that survive restarts without restoring approval.",
   "requires": ["pi.coding", "pi.transcript", "pi.harness"]
 }

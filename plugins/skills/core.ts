@@ -38,8 +38,10 @@ export function validate(d: Draft) {
 }
 export function overlaps(d: Draft, other: Draft) {
   if (d.name && d.name === other.name) return "Name taken";
-  if (key(d.body) && key(d.body) === key(other.body)) return "Same steps";
-  if (key(d.description) && key(d.description) === key(other.description))
+  const body = key(d.body);
+  if (body && body === key(other.body)) return "Same steps";
+  const description = key(d.description);
+  if (description && description === key(other.description))
     return "Same description";
   const triggers = new Set(phrases(d.triggers));
   return phrases(other.triggers).some((p) => triggers.has(p))

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import type { PanelInput, PanelState, Request } from "./contract.ts";
 import { fileFormat } from "./format.ts";
 import { cellAt, paragraphAt, slideAt, type Position } from "./shortcuts.ts";
@@ -24,16 +24,24 @@ function Preview({
   busy: boolean;
 }) {
   const lines = text.split("\n");
+  function shortcut(pos: Position | undefined, content: ReactNode) {
+    if (!pick || !pos) return content;
+    const label =
+      format === "xlsx" ? `Read ${pos.first} ${pos.second}` : undefined;
+    return (
+      <button disabled={busy} aria-label={label} onClick={() => pick(pos)}>
+        {content}
+      </button>
+    );
+  }
   return (
     <div className={css.preview}>
       {lines.slice(0, 220).map((line, i) => {
-        const slide = format === "pptx" && slideAt(line);
-        if (pick && slide)
+        const slide = pick && format === "pptx" && slideAt(line);
+        if (slide)
           return (
             <h4 key={i}>
-              <button disabled={busy} onClick={() => pick(slide)}>
-                Slide {slide.first} · Read shape 1
-              </button>
+              {shortcut(slide, `Slide ${slide.first} · Read shape 1`)}
             </h4>
           );
         if (line.startsWith("==="))
@@ -45,39 +53,25 @@ function Preview({
               {clean.split("\t").map((part, j) => {
                 const at = part.indexOf("=");
                 if (at <= 0) return <div key={j}>{part}</div>;
-                const pos = cellAt(line, part);
-                const content = (
-                  <>
-                    <small>{part.slice(0, at)}</small>
-                    {part.slice(at + 1)}
-                  </>
-                );
                 return (
                   <div key={j}>
-                    {pick && pos ? (
-                      <button
-                        disabled={busy}
-                        aria-label={"Read " + pos.first + " " + pos.second}
-                        onClick={() => pick(pos)}
-                      >
-                        {content}
-                      </button>
-                    ) : (
-                      content
+                    {shortcut(
+                      pick && cellAt(line, part),
+                      <>
+                        <small>{part.slice(0, at)}</small>
+                        {part.slice(at + 1)}
+                      </>,
                     )}
                   </div>
                 );
               })}
             </div>
           );
-        const para = format === "docx" && paragraphAt(line);
-        if (pick && para)
+        const para = pick && format === "docx" && paragraphAt(line);
+        if (para)
           return (
             <p key={i}>
-              <button disabled={busy} onClick={() => pick(para)}>
-                Read paragraph {para.first} · run 1
-              </button>{" "}
-              {clean}
+              {shortcut(para, `Read paragraph ${para.first} · run 1`)} {clean}
             </p>
           );
         return <p key={i}>{clean}</p>;
@@ -120,6 +114,24 @@ export function Editor({
   const dirty = creating ? !!value : !!loaded && value !== original;
   function discard() {
     return !dirty || confirm("Discard your unsaved changes?");
+  }
+  function discardButton(
+    text: string,
+    action: () => void,
+    disabled?: boolean,
+    key?: Format,
+  ) {
+    return (
+      <button
+        key={key}
+        disabled={disabled}
+        onClick={() => {
+          if (discard()) action();
+        }}
+      >
+        {text}
+      </button>
+    );
   }
   function clearField() {
     write("");
@@ -255,6 +267,17 @@ export function Editor({
   function goTo(page: number) {
     act("visual", { page });
   }
+  function zoomButton(text: string, next: number, label?: string) {
+    return (
+      <button
+        aria-label={label}
+        disabled={next < 0 || next > 4}
+        onClick={() => magnify(next)}
+      >
+        {text}
+      </button>
+    );
+  }
   function pick(pos: Position) {
     if (!taken || busy || locked.current || creating || !format || !discard())
       return;
@@ -340,14 +363,7 @@ export function Editor({
             </option>
           ))}
         </select>
-        <button
-          disabled={busy}
-          onClick={() => {
-            if (discard()) act("list");
-          }}
-        >
-          Refresh
-        </button>
+        {discardButton("Refresh", () => act("list"), busy)}
         {active && !creating && (
           <button disabled={busy} onClick={() => act("download")}>
             Download
@@ -388,17 +404,9 @@ export function Editor({
               }}
             />
           </label>
-          {formats.map((f) => (
-            <button
-              key={f}
-              disabled={busy}
-              onClick={() => {
-                if (discard()) reset(f);
-              }}
-            >
-              + {label[f]}
-            </button>
-          ))}
+          {formats.map((f) =>
+            discardButton(`+ ${label[f]}`, () => reset(f), busy, f),
+          )}
         </div>
       )}
       <small role="status">{busy ? "Working…" : message}</small>
@@ -420,15 +428,8 @@ export function Editor({
               </div>
             )
           )}
-          {!creating && (
-            <button
-              onClick={() => {
-                if (discard()) act("field", { target });
-              }}
-            >
-              Read field
-            </button>
-          )}
+          {!creating &&
+            discardButton("Read field", () => act("field", { target }))}
           {(creating || loaded === target) && (
             <>
               {!creating && (
@@ -458,15 +459,7 @@ export function Editor({
               </button>
             </>
           )}
-          {creating && (
-            <button
-              onClick={() => {
-                if (discard()) reset();
-              }}
-            >
-              Cancel
-            </button>
-          )}
+          {creating && discardButton("Cancel", reset)}
         </fieldset>
       )}
       {creating ? null : active && format ? (
@@ -511,23 +504,9 @@ export function Editor({
                     ),
                   )}
                 </select>
-                <button onClick={() => magnify(zoom ? 0 : 1)}>
-                  {zoom ? "Fit" : "Actual size"}
-                </button>
-                <button
-                  aria-label="Zoom in"
-                  disabled={zoom >= 4}
-                  onClick={() => magnify(zoom < 2 ? 2 : zoom + 1)}
-                >
-                  +
-                </button>
-                <button
-                  aria-label="Zoom out"
-                  disabled={!zoom}
-                  onClick={() => magnify(zoom - 1)}
-                >
-                  −
-                </button>
+                {zoomButton(zoom ? "Fit" : "Actual size", zoom ? 0 : 1)}
+                {zoomButton("+", zoom < 2 ? 2 : zoom + 1, "Zoom in")}
+                {zoomButton("−", zoom - 1, "Zoom out")}
                 {taken && format === "pptx" && (
                   <button
                     disabled={busy}

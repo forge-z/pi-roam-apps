@@ -101,10 +101,9 @@ function SessionShortcut({ model, session, path }: ShortcutProps) {
     </ButtonLink>
   ));
 }
-const none = [] as const;
 function DefaultShortcut({ session }: { session: SessionId }) {
   const links = useLinks(),
-    hold = useHeld(Destination, { session }, none);
+    hold = useHeld(Destination, { session }, []);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const { overlap } = useAction(api);
   const [target, setTarget] = useState<{
@@ -216,6 +215,12 @@ function button(label: string, onClick: () => void, disabled?: boolean) {
     </button>
   );
 }
+function submit(run: () => Promise<void>) {
+  return (event: React.SubmitEvent) => {
+    event.preventDefault();
+    void run();
+  };
+}
 function textField(value: string, change: (value: string) => void) {
   return {
     value,
@@ -258,14 +263,9 @@ function checkbox(
     </label>
   );
 }
-function numberField(
-  label: string,
-  value: number,
-  change: (value: number) => void,
-  min: number,
-  max: number,
-) {
-  return (
+function useNumber(label: string, initial: number, min: number, max: number) {
+  const [value, change] = useState(initial);
+  const field = () => (
     <label>
       {label}{" "}
       <input
@@ -278,18 +278,33 @@ function numberField(
       />
     </label>
   );
+  return [value, field] as const;
 }
 
+const depths = ["auto", "lite", "deep-lite", "deep"];
+const categories = [
+  "",
+  "news",
+  "publication",
+  "company",
+  "people",
+  "personal site",
+  "financial report",
+];
+const formats = ["text", "highlights", "summary"];
+const efforts = ["auto", "minimal", "low", "medium", "high", "xhigh", "ultra"];
+const intervals = ["1h", "6h", "1d", "7d"];
 type Delivery = "local" | "telegram" | "external";
 function useSimpleForm(
-  name: string,
+  { name, fields, path }: (typeof operations)[number],
+  id: ReturnType<typeof textField>,
   delivery: Delivery,
   setDelivery: (d: Delivery) => void,
   telegramReady?: boolean,
 ) {
   const q = useText(),
     mode = useText("auto"),
-    [count, setCount] = useState(5),
+    [count, results] = useNumber("Results", 5, 1, 50),
     category = useText(),
     since = useText(),
     domains = useText(),
@@ -297,12 +312,11 @@ function useSimpleForm(
     [summary, setSummary] = useState(false),
     extractMode = useText("text"),
     [fresh, setFresh] = useState(false),
-    [maxCharacters, setCharacters] = useState(10000),
+    [maxCharacters, characters] = useNumber("Characters", 10000, 100, 50000),
     focus = useText(),
     webhook = useText(),
     period = useText("1d");
 
-  const results = () => numberField("Results", count, setCount, 1, 50);
   const question = "What do you want to find?";
   function form(
     placeholder: string,
@@ -330,6 +344,7 @@ function useSimpleForm(
       ),
     };
   }
+  if (/\{(?:webset|monitor|runId)\}/.test(path)) return;
   switch (name) {
     case "search": {
       const dated = !["company", "people"].includes(category.value);
@@ -348,21 +363,8 @@ function useSimpleForm(
             since.value && dated ? since.value + "T00:00:00Z" : undefined,
         }),
         <>
-          {select("Depth", mode, ["auto", "lite", "deep-lite", "deep"])}
-          {select(
-            "Category",
-            category,
-            [
-              "",
-              "news",
-              "publication",
-              "company",
-              "people",
-              "personal site",
-              "financial report",
-            ],
-            (k) => k || "All sources",
-          )}
+          {select("Depth", mode, depths)}
+          {select("Category", category, categories, (k) => k || "All sources")}
           {results()}
         </>,
         <details open={!!(since.value || domains.value)}>
@@ -395,14 +397,8 @@ function useSimpleForm(
           maxAgeHours: fresh ? 0 : undefined,
         }),
         <>
-          {select(
-            "Extract format",
-            extractMode,
-            ["text", "highlights", "summary"],
-            pretty,
-          )}
-          {!summarize &&
-            numberField("Characters", maxCharacters, setCharacters, 100, 50000)}
+          {select("Extract format", extractMode, formats, pretty)}
+          {!summarize && characters()}
           {!text && <input placeholder="Optional focus" {...focus} />}
           {checkbox("Fresh crawl", fresh, setFresh)}
         </>,
@@ -420,18 +416,7 @@ function useSimpleForm(
       return form(
         "Describe your research goal and desired output…",
         (query) => ({ query, effort: effort.value }),
-        <label>
-          Effort{" "}
-          {select(undefined, effort, [
-            "auto",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "ultra",
-          ])}
-        </label>,
+        <label>Effort {select(undefined, effort, efforts)}</label>,
       );
     case "websets-create":
     case "websets-preview":
@@ -474,11 +459,24 @@ function useSimpleForm(
               {...webhook}
             />
           )}
-          {select("Interval", period, ["1h", "6h", "1d", "7d"])}
+          {select("Interval", period, intervals)}
         </>,
       );
     }
   }
+  if (fields) return;
+  if (!path.includes("{id}")) return { fields: null, params: () => ({}) };
+  return {
+    params: () => ({ path: { id: id.value.trim() } }),
+    fields: (
+      <input
+        required
+        aria-label="Resource ID"
+        placeholder="Resource ID"
+        {...id}
+      />
+    ),
+  };
 }
 
 function Workbench({ held }: Props) {
@@ -503,11 +501,13 @@ function Workbench({ held }: Props) {
     [rev, refresh] = useReducer((n: number) => n + 1, 0),
     [delivery, setDelivery] = useState<Delivery>("local");
   const simple = useSimpleForm(
-    name,
+    op,
+    textField(id, setId),
     delivery,
     setDelivery,
     inbox?.telegramReady,
   );
+  const active = raw || !simple;
   const reading = useAction(use);
   useEffect(() => {
     if (!connected || group !== "Monitors" || !use) {
@@ -553,9 +553,6 @@ function Workbench({ held }: Props) {
     if (r.kind === "done" && r.value.status === "ok") refresh();
     else report("Alert change failed");
   }
-  const advancedOnly =
-    (!!op.fields && !simple) || /\{(?:webset|monitor|runId)\}/.test(op.path);
-  const active = raw || advancedOnly;
   function choose(n: string, value = "", request = panelDraft(n, value)) {
     setName(n);
     setDelivery("local");
@@ -564,11 +561,6 @@ function Workbench({ held }: Props) {
     edit(json(request));
     show(null);
     report("");
-  }
-  const needsId = op.path.includes("{id}");
-  function params() {
-    if (simple) return simple.params();
-    return needsId ? { path: { id: id.trim() } } : {};
   }
   async function connect(drop = false) {
     if (!configure || busy) return;
@@ -600,7 +592,7 @@ function Workbench({ held }: Props) {
     if (!call || !connected || busy) return;
     let payload;
     try {
-      payload = active ? JSON.parse(draft) : params();
+      payload = active ? JSON.parse(draft) : simple.params();
     } catch {
       report("Please check your JSON.");
       return;
@@ -732,12 +724,7 @@ function Workbench({ held }: Props) {
               in Pi’s encrypted vault. This session’s agents can spend credits
               and access Exa data. Only connect in a trusted private session.
             </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void connect();
-              }}
-            >
+            <form onSubmit={submit(connect)}>
               <input
                 ref={secret}
                 type="password"
@@ -815,19 +802,13 @@ function Workbench({ held }: Props) {
                 groups[group],
                 pretty,
               )}
-              {!advancedOnly &&
+              {simple &&
                 button(raw ? "Simple" : "Advanced JSON", () => {
-                  if (!raw) edit(json(params()));
+                  if (!raw) edit(json(simple.params()));
                   setRaw(!raw);
                 })}
             </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run();
-              }}
-              className={styles.stack}
-            >
+            <form onSubmit={submit(run)} className={styles.stack}>
               {active ? (
                 <>
                   <small>
@@ -843,16 +824,9 @@ function Workbench({ held }: Props) {
                     required
                   />
                 </>
-              ) : simple ? (
+              ) : (
                 simple.fields
-              ) : needsId ? (
-                <input
-                  required
-                  aria-label="Resource ID"
-                  placeholder="Resource ID"
-                  {...textField(id, setId)}
-                />
-              ) : null}
+              )}
               <div className={styles.row}>
                 <small>
                   {op.confirm

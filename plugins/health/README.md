@@ -1,6 +1,6 @@
 # Pi Health
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.6 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.2.7 · Pi Roam 1.12.0
 
 Open **Health** from the rail or phone drawer (under **Tools** when grouped), or use **Open Health** in an owner-only session. **Both modes are off by default.** Opening the panel checks for an existing watch; it never starts one. Only the owner can opt in, separately for each session. Both modes start at the current end of the main conversation, without backfill.
 

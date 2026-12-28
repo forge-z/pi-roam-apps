@@ -44,12 +44,15 @@ type Chain = {
   invalid?: boolean;
 };
 
+const history = (child: Child) => [...(child.previous ?? []), child];
+
 // Keep identities only. Each assignment needs its own unique carrier.
 // Durable publishes a carrier's terminal write and its report admission in
 // the same commit. Never pair by completion order (or by name).
 export function receipts(main: ConversationId, rounds = false) {
   const children = new Map<ConversationId, Child>();
   const chain: Chain = { children, rounds, tags: [], added: new Set() };
+  const links = () => children.values().flatMap(history);
   function join(first: string, next: string) {
     const a = telegramTag.exec(chain.tags.at(-1) ?? first),
       b = telegramTag.exec(next);
@@ -115,11 +118,7 @@ export function receipts(main: ConversationId, rounds = false) {
           !carrier ||
           (child.assignment &&
             (child.assignment !== sub.id || child.carrier !== carrier)) ||
-          [...children.values()].some(
-            (other) =>
-              (other !== child && other.carrier === carrier) ||
-              other.previous?.some((p) => p.carrier === carrier),
-          )
+          links().some((link) => link !== child && link.carrier === carrier)
         )
           chain.invalid = true;
         child.assignment = sub.id;
@@ -127,16 +126,9 @@ export function receipts(main: ConversationId, rounds = false) {
         continue;
       }
       if (!chain.original) chain.original = sub.id;
-      const group = [...children.values()].flatMap((c) => [
-        ...(c.previous ?? []),
-        c,
-      ]);
-      if (
-        sub.id === chain.original ||
-        chain.added.has(sub.id) ||
-        group.some((link) => link.report === sub.id)
-      )
-        continue;
+      if (sub.id === chain.original || chain.added.has(sub.id)) continue;
+      const group = links().toArray();
+      if (group.some((link) => link.report === sub.id)) continue;
       const matches = group.filter(
         (link) =>
           link.carrier &&
@@ -183,20 +175,15 @@ function spawns(
     | undefined;
   if (!Array.isArray(details?.calls)) return false;
   for (const call of details.calls) {
-    if (call?.name === "pi__subagents__tools__send") {
-      if (m.isError !== false || call.status !== "ok") return false;
-      sends.push(entry.id);
-      continue;
+    const send = call?.name === "pi__subagents__tools__send";
+    if (!send && call?.name !== "pi__subagents__tools__spawn") continue;
+    if (m.isError !== false || call.status !== "ok") return false;
+    if (send) sends.push(entry.id);
+    else {
+      const key = call.subject?.conversation ?? "";
+      if (!turn || missing.get(key) !== turn || !missing.delete(key))
+        return false;
     }
-    if (call?.name !== "pi__subagents__tools__spawn") continue;
-    if (
-      !turn ||
-      missing.get(call.subject?.conversation ?? "") !== turn ||
-      m.isError !== false ||
-      call.status !== "ok" ||
-      !missing.delete(call.subject?.conversation ?? "")
-    )
-      return false;
   }
   return true;
 }
@@ -244,10 +231,7 @@ async function verifyChild(
     carrier: TaskId;
   }[] = [];
   let cursor = 0;
-  for (const { assignment, carrier, report } of [
-    ...(link.previous ?? []),
-    link,
-  ]) {
+  for (const { assignment, carrier, report } of history(link)) {
     if (!assignment || !carrier || !report) return;
     const task = await tx.task(carrier),
       a = await tx.submission(assignment),
@@ -362,18 +346,22 @@ export async function completion(
     last = x.sub.answer;
   }
   let pending = false;
+  const missing = new Map<string, EntryId>();
   for (const [id, link] of children) {
-    const row = settings.conversations.get(conversationKey(id));
+    const key = conversationKey(id);
+    const row = settings.conversations.get(key);
+    const turn = turns.entries().find(([start, end]) => id > start && id < end);
     if (
       !row?.name ||
       row.archived ||
       row.forkedAt ||
       row.reply ||
-      ![...turns].some(([start, end]) => id > start && id < end) ||
+      !turn ||
       !link.assignment ||
       !link.carrier
     )
       return skip;
+    missing.set(key, turn[1]);
     if (!link.report) {
       const task = await tx.task(link.carrier);
       if (!task || task.state.status === "terminal" || task.abortRequested)
@@ -384,17 +372,16 @@ export async function completion(
   // A partial group, even with several settled main answers, never qualifies.
   if (pending || (await tx.doc(LiveDoc, main)).run) return wait;
   if ((await tx.doc(InboxDoc, main)).items.length) return skip;
-  const missing = new Map<string, EntryId>();
   const reports = new Map<EntryId, { key: string; answer: EntryId }>();
   const raw: string[] = [];
   const sends: number[] = [],
     repeats: number[] = [];
   for (const [id, link] of children) {
     const key = conversationKey(id);
-    const end = [...turns].find(([start, end]) => id > start && id < end)![1];
+    const end = missing.get(key);
+    if (end === undefined) return skip;
     const proofs = await verifyChild(tx, main, id, link, end);
     if (!proofs) return skip;
-    missing.set(key, end);
     for (const [index, proof] of proofs.entries()) {
       if (reports.has(proof.entry)) return skip;
       if (index) repeats.push(proof.carrier);

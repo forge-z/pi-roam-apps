@@ -116,21 +116,17 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 			const unit = event.deltaMode === 1 ? 32 : 1;
 			turn(event, event.deltaX * unit, event.deltaY * unit);
 		};
-		const menu = (event: Event) => event.preventDefault();
-		view.addEventListener("pointerdown", down);
-		view.addEventListener("pointermove", move);
-		view.addEventListener("pointerup", up);
-		view.addEventListener("pointercancel", lost);
-		view.addEventListener("wheel", wheeled, { passive: false });
-		view.addEventListener("contextmenu", menu);
+		const controller = new AbortController();
+		const { signal } = controller;
+		view.addEventListener("pointerdown", down, { signal });
+		view.addEventListener("pointermove", move, { signal });
+		view.addEventListener("pointerup", up, { signal });
+		view.addEventListener("pointercancel", lost, { signal });
+		view.addEventListener("wheel", wheeled, { passive: false, signal });
+		view.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
 		return () => {
 			wheel = undefined;
-			view.removeEventListener("pointerdown", down);
-			view.removeEventListener("pointermove", move);
-			view.removeEventListener("pointerup", up);
-			view.removeEventListener("pointercancel", lost);
-			view.removeEventListener("wheel", wheeled);
-			view.removeEventListener("contextmenu", menu);
+			controller.abort();
 		};
 	}, [canvas, sink, on, picking, send]);
 
@@ -141,7 +137,8 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 			field.value = SINK;
 			field.setSelectionRange(1, 1);
 		};
-		const key = (event: KeyboardEvent, isDown: boolean) => {
+		const key = (event: KeyboardEvent) => {
+			const isDown = event.type === "keydown";
 			if (event.isComposing || event.keyCode === 229 || event.key === "Unidentified" || event.key === "Process") return;
 			if (event.key === "F6") {
 				if (isDown) leave();
@@ -160,8 +157,6 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 			const { key, code, keyCode } = event;
 			send({ type: "key", down: isDown, key, code, vk: Math.min(255, keyCode), modifiers: modifiersOf(event) });
 		};
-		const keyDown = (event: KeyboardEvent) => key(event, true);
-		const keyUp = (event: KeyboardEvent) => key(event, false);
 		const tap = (name: "Backspace" | "Enter", vk: number) => {
 			for (const isDown of [true, false]) send({ type: "key", down: isDown, key: name, code: name, vk, modifiers: 0 });
 		};
@@ -183,18 +178,14 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 			if (text !== "") send({ type: "text", text });
 		};
 		reset();
-		field.addEventListener("keydown", keyDown);
-		field.addEventListener("keyup", keyUp);
-		field.addEventListener("beforeinput", before);
-		field.addEventListener("compositionend", composed);
-		field.addEventListener("paste", paste);
-		return () => {
-			field.removeEventListener("keydown", keyDown);
-			field.removeEventListener("keyup", keyUp);
-			field.removeEventListener("beforeinput", before);
-			field.removeEventListener("compositionend", composed);
-			field.removeEventListener("paste", paste);
-		};
+		const controller = new AbortController();
+		const { signal } = controller;
+		field.addEventListener("keydown", key, { signal });
+		field.addEventListener("keyup", key, { signal });
+		field.addEventListener("beforeinput", before, { signal });
+		field.addEventListener("compositionend", composed, { signal });
+		field.addEventListener("paste", paste, { signal });
+		return () => controller.abort();
 	}, [sink, on, picking, send, leave, cancelPick]);
 }
 

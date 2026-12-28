@@ -127,16 +127,8 @@ export default defineFacet((_, self) => {
               (n) => n.revision === previous,
             );
             if (!version) return "missing";
-            return ref.change(
-              {
-                key,
-                text: version.text,
-                source: version.source,
-                expected,
-                ...stamp(),
-              },
-              ctx,
-            );
+            const { text, source } = version;
+            return ref.change({ key, text, source, expected, ...stamp() }, ctx);
           }),
       }),
       defineTool({

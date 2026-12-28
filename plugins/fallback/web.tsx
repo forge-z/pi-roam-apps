@@ -26,7 +26,7 @@ import {
   sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fallback, Availability, visible, labels } from "./plugin.ts";
-import { Review, type Command } from "./contract.ts";
+import { Review } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.fallback").sidePart<undefined>("pane");
 
@@ -78,9 +78,8 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
-const none = [] as const;
 function Enabled({ session }: { session: SessionId }) {
-  const hold = useHeld(Review, { session }, none),
+  const hold = useHeld(Review, { session }, []),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
   if (!api) return <p>Open Fallback in an owner-only session.</p>;
@@ -89,7 +88,7 @@ function Enabled({ session }: { session: SessionId }) {
       <Automatic key={"auto:" + session} session={session} />
       <Editor
         key={session}
-        send={async (input: Command) => {
+        send={async (input) => {
           const result = await act.overlap((ctx) => api.change(input, ctx));
           if (result.kind !== "done") throw Error("Unavailable");
           return result.value;

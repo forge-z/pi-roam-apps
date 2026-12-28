@@ -135,11 +135,9 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
     let active = true;
     void overlap((ctx) => list({}, ctx)).then((result) => {
       if (!active) return;
-      if (result.kind === "done") setEntries(result.value);
-      else {
-        setEntries(undefined);
-        report("Could not load logins. Refresh to retry.");
-      }
+      if (result.kind === "done") return setEntries(result.value);
+      setEntries(undefined);
+      report("Could not load logins. Refresh to retry.");
     });
     return () => {
       active = false;
@@ -191,14 +189,9 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
           ? save(input, ctx)
           : remove({ id: item.id, revision: item.revision }, ctx),
       );
-      if (result.kind !== "done") {
-        report("Request interrupted. Refresh before retrying.");
-        return;
-      }
-      if (result.value !== "ok") {
-        report(result.value);
-        return;
-      }
+      if (result.kind !== "done")
+        return report("Request interrupted. Refresh before retrying.");
+      if (result.value !== "ok") return report(result.value);
       search("");
       reload(form ? "Login saved." : "Login deleted.");
     } finally {
@@ -206,11 +199,14 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
     }
   }
   const q = filter.trim().toLowerCase();
-  const matches = entries?.filter((row) =>
-    `${row.name} ${row.url} ${(row.websites ?? []).join(" ")}`
-      .toLowerCase()
-      .includes(q),
-  );
+  const matches =
+    draft || !q
+      ? entries
+      : entries?.filter((row) =>
+          `${row.name} ${row.url} ${(row.websites ?? []).join(" ")}`
+            .toLowerCase()
+            .includes(q),
+        );
   return (
     <div className={styles.root}>
       <main>

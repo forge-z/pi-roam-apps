@@ -36,9 +36,15 @@ export function concepts(text: string) {
     terms.flatMap((t) => (vocabulary.has(t) ? [vocabulary.get(t)!] : [])),
   );
 }
+export function common<T>(a: Set<T>, b: Set<T>) {
+  if (a.size > b.size) [a, b] = [b, a];
+  let total = 0;
+  for (const t of a) if (b.has(t)) total++;
+  return total;
+}
 export function similarity(query: Set<number>, text: string) {
+  if (!query.size) return 0;
   const terms = concepts(text);
-  let shared = 0;
-  for (const term of query) if (terms.has(term)) shared++;
+  const shared = common(query, terms);
   return shared ? shared / Math.sqrt(query.size * terms.size) : 0;
 }

@@ -99,9 +99,8 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
-const none = [] as const;
 function Enabled({ session }: { session: SessionId }) {
-  const hold = useHeld(Review, { session }, none),
+  const hold = useHeld(Review, { session }, []),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
   const period = useDisplay(prefPeriod),

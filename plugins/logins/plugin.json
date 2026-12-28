@@ -1,7 +1,7 @@
 {
   "name": "forge.logins",
   "title": "Logins",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Owner-only website logins backed by Pi Secrets.",
   "requires": ["pi.secrets"]
 }

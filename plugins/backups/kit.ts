@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   sources,
   skills,
@@ -363,14 +364,7 @@ export function pack(server: string, keyFile: string, output: string) {
       cipher.getAuthTag(),
     ]);
     plain.fill(0);
-    const again = snapshot(root);
-    check(
-      entries.length === again.length &&
-        entries.every(
-          ([name, data], i) =>
-            name === again[i]![0] && data.equals(again[i]![1]),
-        ),
-    );
+    check(isDeepStrictEqual(entries, snapshot(root)));
     write(output, archive);
     const saved = load(output, maxArchive);
     check(archive.equals(saved));

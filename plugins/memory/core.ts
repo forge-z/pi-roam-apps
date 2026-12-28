@@ -85,7 +85,7 @@ export function recall(
   semantic = false,
 ) {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const notes = parse(data);
+  const notes = stored(data);
   const matches = notes.filter((n) => {
     if (!words.length) return true;
     const line = fold([n.key, n.text, n.source].join(" "));
@@ -99,5 +99,8 @@ export function recall(
     );
     matches.push(...ranked.filter((n) => !exact.has(n.key)));
   }
-  return { total: matches.length, notes: matches.slice(offset, offset + 10) };
+  return {
+    total: matches.length,
+    notes: parse(matches.slice(offset, offset + 10)),
+  };
 }

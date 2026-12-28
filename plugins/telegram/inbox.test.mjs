@@ -368,3 +368,38 @@ test("no overlap, stale agent results, ambiguous relaunch or late delivery", asy
   for (const [msg] of f.sent) assert.match(msg, /summary unconfirmed/);
   assert.deepEqual(f.cron, []);
 });
+
+test("only a reviewed active watch offers replies", async (t) => {
+  const f = fixture(t);
+  f.menu();
+  f.active = true;
+  const review = f.service.review;
+  f.service.review = async (link) => ({
+    ...(await review(link)),
+    toggle: "reply",
+  });
+  await f.open();
+  await f.press("Bot Inbox");
+  await f.press("Enable replies");
+  assert.deepEqual(f.changes, [[target, "hidden", "reply"]]);
+});
+
+test("follow-ups stay read only even after opt-in", async (t) => {
+  const f = fixture(t);
+  for (const [patch, write] of [
+    [{}, false],
+    [{ replies: true, ids: [ids[1]] }, false],
+    [{ replies: true }, true],
+  ]) {
+    f.queue(patch);
+    await f.tick();
+    const { text } = f.launches.at(-1);
+    assert.equal(text.includes("demo_2.reply"), write);
+    if (write) {
+      assert.match(text, /recipient exatamente "demo_2"/);
+      assert.match(text, /auto_/);
+      assert.match(text, /Nunca responda a respostas/);
+    }
+    await f.tick();
+  }
+});

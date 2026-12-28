@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.27.2 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.28.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -8,7 +8,7 @@ Aceita intervalo relativo, data local, horário diário, dias úteis (segunda a 
 
 O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.scheduler.telegram.v1, com vínculo verificado e acesso à sessão. Pausar um vínculo no Telegram impede novas reservas de entrega para aquele bot após a releitura, sem cancelar autorizações. Isso é diferente de desativar uma ferramenta do agente. Ao retornar, disparos atrasados do mesmo lembrete são agrupados em um só. A reserva antes do envio evita repetição, mas falhas não têm reenvio automático e cancelar não recolhe um envio iniciado. `/quiet` silencia. `server/forge-scheduler/agenda.sqlite` guarda em texto claro os lembretes, a última resposta de comando e 50 estados de entrega por vínculo. Proteja backups. Desvincular não apaga os dados. Gerencie a agenda no Telegram, não nas configurações da web.
 
-## Ferramentas do agente · 0.10.0
+## Ferramentas do agente · 0.11.0
 
 Mantenha o padrão em **Global → Settings → Agent tools → Scheduler**. Para excluir um chat ou projeto, abra **Settings → Agent tools → Scheduler** nesse local e escolha **Disable here** na opção herdada. Para voltar a usar, acesse **Settings → Disabled here → Scheduler → Enable** no mesmo local. A partir do próximo pedido, `reminders` sai ou volta naquele chat ou nos chats atuais e futuros que herdam do projeto. Outros projetos e configurações locais mais próximas não mudam.
 
@@ -77,7 +77,10 @@ No Telegram privado do proprietário, abra **Tools → Crons → Pending → esc
 - No máximo uma grade diária de consultas (até 48), três diagnósticos e 24 horas a partir da proposta. Vale o primeiro limite atingido. Tarefas de IA já vencidas têm prioridade. Atrasos consomem horários sem repetição. Eventos pendentes podem entrar na próxima consulta válida. O diagnóstico ocupa a vaga de execução e pode atrasar outras tarefas.
 - Horário, eventos consumidos, saldo e histórico são gravados juntos **antes** do despacho. Uma interrupção pode deixar `diagnostic claimed` com resultado desconhecido. Sem nova tentativa ou devolução. Revogar não cancela uma reserva já feita. Mantenha o relógio correto e não restaure autorizações ou cursores antigos de cópias de segurança. Remova os monitoramentos antes de voltar de versão.
 
-## Bot Inbox · Scheduler 0.10.0 + Telegram 0.27.2
+## Bot Inbox · Scheduler 0.11.0 + Telegram 0.28.0
+
+**Respostas opcionais.** Com **Enable + agent** ativo e o login atual do Executor já autorizado para `<bot>.reply`, reabra **Bot Inbox → Enable replies**. A partir do próximo lote, inclusive itens na fila, o agente recebe instruções para responder uma vez por recado direto inicial, na mesma conversa. Não deve responder a respostas, canais, avisos gerais ou pedidos de decisão, nem executar ordens. São instruções ao modelo, não um isolamento técnico. **Summaries only** desativa novas respostas. Nenhuma opção reinicia o cursor, o prazo ou o orçamento, nem cancela trabalho iniciado.
+
 
 **Desligado por padrão.** A integração do Telegram já consulta o Scheduler localmente a cada cinco segundos, em média. Dentro da faixa aprovada, o Scheduler reserva uma consulta por minuto do relógio e acessa o Executor por HTTPS de saída. Não é preciso abrir uma porta pública, criar um webhook, instalar outro serviço nem chamar um modelo para consultar a caixa. Sem novidade, não há mensagem nem chamada de IA. O monitor é independente de `watch`, das faixas de IA e do exemplo local `botInbox`. Instalar, iniciar ou parar o monitor não converte nem pausa nenhum Cron.
 

@@ -2,7 +2,7 @@
 
 Painel nativo e ferramentas para o agente no Pi Roam 1.12.0. [Instalação e verificação](SKILL.md). Use apenas em **uma sessão privada e confiável**. O painel e o agente usam a mesma conexão. Abrir o painel não consome créditos da Exa.
 
-[English](README.md) · Português · 0.3.9
+[English](README.md) · Português · 0.3.10
 
 ## Desativar a Exa em um chat ou projeto
 

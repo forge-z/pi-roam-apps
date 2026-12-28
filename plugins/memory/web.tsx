@@ -1,21 +1,31 @@
 import { DecisionPanel } from "./decision-panel.tsx";
-import { DreamPanel } from "./dream-panel.tsx";
+import { DreamPanel, pairKey, type Decision } from "./dream-panel.tsx";
 import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
 import { useState, useMemo, useRef } from "react";
-import { useMe, useAction } from "@earendil-works/pi-roam/v1/web";
 import { exportNotes, transferLimit } from "./transfer.ts";
-import { history, manualKey, recall, type Note } from "./core.ts";
+import {
+  capacity,
+  history,
+  manualKey,
+  parse,
+  recall,
+  stamp,
+  textLimit,
+  type Note,
+} from "./core.ts";
 import { audit, stale } from "./curate.ts";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
   BuildIcon,
+  useMe,
+  useAction,
+  type Result,
   thingPage,
   useThings,
   type ThingViewProps,
 } from "@earendil-works/pi-roam/v1/web";
 import { Availability, visible, Book, BookView, labels } from "./contract.ts";
-import { parse } from "./core.ts";
 
 export default defineFacet((_, self) => {
   thingPage(self, Availability, {
@@ -90,6 +100,29 @@ function Notebook({ held, workspace, thing }: Props) {
     edit(n);
   };
   const get = (key: string) => notes.find((n) => n.key === key);
+  function outcome(result: Result<string>, fallback = "failed") {
+    const message = result.kind === "done" ? result.value : fallback;
+    report(message);
+    return message;
+  }
+  const merge =
+    write &&
+    (async ({ keep, drop, text }: Decision, fallback = "failed") => {
+      const result = await action.run((ctx) =>
+        write.merge(
+          {
+            keep: keep.key,
+            drop: drop.key,
+            keepRevision: keep.revision,
+            dropRevision: drop.revision,
+            text,
+            ...stamp(),
+          },
+          ctx,
+        ),
+      );
+      return outcome(result, fallback);
+    });
   async function save(
     key: string,
     text: string,
@@ -98,20 +131,9 @@ function Notebook({ held, workspace, thing }: Props) {
   ) {
     if (!write) return;
     const result = await action.run((ctx) =>
-      write.change(
-        {
-          key,
-          text,
-          source,
-          expected,
-          date: new Date().toISOString(),
-          revision: crypto.randomUUID(),
-        },
-        ctx,
-      ),
+      write.change({ key, text, source, expected, ...stamp() }, ctx),
     );
-    const s = result.kind === "done" ? result.value : "failed";
-    report(s);
+    const s = outcome(result);
     if (!key.startsWith("memory.") && (s === "saved" || s === "deleted")) {
       if (draft?.key === key) edit(null);
       go(0);
@@ -132,9 +154,10 @@ function Notebook({ held, workspace, thing }: Props) {
     const result = await control.run((ctx) =>
       review.reviewBook({ action }, ctx),
     );
-    report(result.kind === "done" ? result.value : "Review unavailable");
+    outcome(result, "Review unavailable");
   };
   const auto = get("memory.auto");
+  const canCurate = person && write && review;
   return (
     <div
       ref={top}
@@ -294,7 +317,7 @@ function Notebook({ held, workspace, thing }: Props) {
             <b>This notebook</b>
             <p>
               <small>
-                {notes.length} of 100 slots used, including settings.
+                {notes.length} of {capacity} slots used, including settings.
               </small>
             </p>
             {settings.map((n) => (
@@ -310,9 +333,7 @@ function Notebook({ held, workspace, thing }: Props) {
                     onClick={() => {
                       if (
                         confirm(
-                          "Remove " +
-                            (names[n.key] ?? n.key) +
-                            " from this notebook?",
+                          `Remove ${names[n.key] ?? n.key} from this notebook?`,
                         )
                       )
                         void save(n.key, "", n.revision);
@@ -400,8 +421,7 @@ function Notebook({ held, workspace, thing }: Props) {
                       const r = await action.run((ctx) =>
                         write.loadNotes({ json }, ctx),
                       );
-                      report(r.kind === "done" ? r.value : "failed");
-                      if (r.kind === "done" && r.value === "saved") setJson("");
+                      if (outcome(r) === "saved") setJson("");
                     }}
                   >
                     Import
@@ -417,30 +437,8 @@ function Notebook({ held, workspace, thing }: Props) {
             data={data}
             last={last}
             run={person && review ? run : undefined}
-            onEdit={person && write && review ? startEdit : undefined}
-            apply={
-              person && write && review
-                ? async ({ keep, drop, text }) => {
-                    const r = await action.run((ctx) =>
-                      write.merge(
-                        {
-                          keep: keep.key,
-                          drop: drop.key,
-                          keepRevision: keep.revision,
-                          dropRevision: drop.revision,
-                          text,
-                          revision: crypto.randomUUID(),
-                          date: new Date().toISOString(),
-                        },
-                        ctx,
-                      ),
-                    );
-                    const s = r.kind === "done" ? r.value : "failed";
-                    report(s);
-                    return s;
-                  }
-                : undefined
-            }
+            onEdit={canCurate ? startEdit : undefined}
+            apply={canCurate ? merge : undefined}
           />
           {!last && (
             <details>
@@ -451,9 +449,7 @@ function Notebook({ held, workspace, thing }: Props) {
                 const a = get(p.keep)!,
                   b = get(p.drop)!;
                 return (
-                  <details
-                    key={JSON.stringify([a.key, a.revision, b.key, b.revision])}
-                  >
+                  <details key={pairKey(a, b)}>
                     <summary>
                       {a.key} ↔ {b.key} · {p.reason}
                     </summary>
@@ -463,39 +459,18 @@ function Notebook({ held, workspace, thing }: Props) {
                     <p>
                       <b>{b.key}</b> · {b.text}
                     </p>
-                    {write && a.text === b.text && (
+                    {merge && a.text === b.text && (
                       <button
                         onClick={async () => {
                           if (
-                            !confirm(
-                              "Keep " +
-                                a.key +
-                                " and permanently remove " +
-                                b.key +
-                                " and its history? The kept text will be: " +
-                                a.text,
+                            confirm(
+                              `Keep ${a.key} and permanently remove ${b.key} and its history? The kept text will be: ${a.text}`,
                             )
                           )
-                            return;
-                          const result = await action.run((ctx) =>
-                            write.merge(
-                              {
-                                keep: a.key,
-                                drop: b.key,
-                                keepRevision: a.revision,
-                                dropRevision: b.revision,
-                                text: a.text,
-                                revision: crypto.randomUUID(),
-                                date: new Date().toISOString(),
-                              },
-                              ctx,
-                            ),
-                          );
-                          report(
-                            result.kind === "done"
-                              ? result.value
-                              : "Merge failed",
-                          );
+                            await merge(
+                              { keep: a, drop: b, text: a.text },
+                              "Merge failed",
+                            );
                         }}
                       >
                         Keep {a.key} only
@@ -547,7 +522,7 @@ function Notebook({ held, workspace, thing }: Props) {
                 />
                 <textarea
                   rows={3}
-                  maxLength={500}
+                  maxLength={textLimit}
                   aria-label="Note text"
                   value={draft.text}
                   onChange={(e) => edit({ ...draft, text: e.target.value })}

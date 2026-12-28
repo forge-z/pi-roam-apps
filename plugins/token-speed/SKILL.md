@@ -13,4 +13,4 @@ description: Add output speed beside the Pi Roam composer cost.
 
 **0.1.3 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Show or hide tok/s next to the cost. Hiding it keeps the native footer. No request data is saved in preferences.
 
-**0.1.5 · Disable here.** In a project or chat, use **Settings → Token Speed access → Disable here**. Restore with **Disabled here → Enable** at the same place. The native footer stays, without a speed subscription. Verify only in isolation: `node --test tests/usage.test.mjs` at the repository root.
+**0.1.6 · Disable here.** In a project or chat, use **Settings → Token Speed access → Disable here**. Restore with **Disabled here → Enable** at the same place. The native footer stays, without a speed subscription. Verify only in isolation: `node --test tests/usage.test.mjs` at the repository root.

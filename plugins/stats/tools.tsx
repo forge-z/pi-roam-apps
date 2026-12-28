@@ -1,15 +1,22 @@
 import { Button } from "@earendil-works/elanor-react";
+import type { PathRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   ChevronRightIcon,
   ExpandMoreIcon,
+  type Target,
   usePageView,
 } from "@earendil-works/pi-roam/v1/web";
-import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
-import { type ComponentProps, useState } from "react";
+import type { CodingRailSection as Section } from "@earendil-works/pi-roam/v1/web/coding";
+import { type ComponentProps, type ComponentType, useState } from "react";
 
-type Section = RailModel["sections"][number];
-type Tool = Section & { forgeToolV1: Section["component"] };
+type Props = ComponentProps<Section["component"]>;
+export type ShortcutProps = Props & {
+  session: WorkspaceId;
+  focus: Target | null;
+  path: readonly PathRow[];
+};
+type Tool = Section & { forgeToolV1: ComponentType<Props | ShortcutProps> };
 const preference = "forge.rail.tools.open.v1";
 function initial() {
   try {
@@ -18,26 +25,25 @@ function initial() {
     return false;
   }
 }
-function isTool(s: Section): s is Tool {
-  return (
-    s.slot === "header" &&
-    "forgeToolV1" in s &&
-    typeof s.forgeToolV1 === "function"
-  );
+function isTool(s: Section & { forgeToolV1?: unknown }): s is Tool {
+  return s.slot === "header" && typeof s.forgeToolV1 === "function";
 }
 // Only the first installed shortcut follows the page and remembers the group state.
 export function tool(
   part: string,
   order: number,
-  Shortcut: Section["component"],
+  Shortcut: ComponentType<ShortcutProps>,
 ): Tool {
-  function Tools(props: ComponentProps<Section["component"]>) {
+  function Tools({ group, ...rail }: Props & { group?: boolean }) {
     const page = usePageView();
-    const [open, setOpen] = useState(initial);
-    if (page.kind !== "app" || page.path.at(-1)?.kind !== SessionWorkspace.name)
-      return null;
-    const members = props.model.sections.filter(isTool);
-    if (members.length === 1) return <Shortcut {...props} />;
+    const [open, setOpen] = useState(group ? initial : false);
+    if (page.kind !== "app") return null;
+    const { path, focus } = page;
+    const here = path.at(-1);
+    if (here?.kind !== SessionWorkspace.name) return null;
+    const props = { ...rail, session: here.workspace, path, focus };
+    const members = group && rail.model.sections.filter(isTool);
+    if (!members || members.length === 1) return <Shortcut {...props} />;
     function toggle() {
       setOpen(!open);
       try {
@@ -78,11 +84,12 @@ export function tool(
     slot: "header",
     part,
     order,
-    forgeToolV1: Shortcut,
-    component(props) {
-      return props.model.sections.find(isTool)?.part === part ? (
-        <Tools {...props} />
-      ) : null;
-    },
+    // Older groups pass only the rail props. Resolve the session locally then.
+    forgeToolV1: (props) =>
+      "session" in props ? <Shortcut {...props} /> : <Tools {...props} />,
+    component: (props) =>
+      props.model.sections.find(isTool)?.part === part ? (
+        <Tools {...props} group />
+      ) : null,
   };
 }

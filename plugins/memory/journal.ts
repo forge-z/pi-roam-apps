@@ -1,4 +1,4 @@
-import { parse } from "./core.ts";
+import { parse, textLimit, type Note } from "./core.ts";
 // Only called for a verified committed person entry, never the model's reply.
 export function journal(
   input: string,
@@ -18,7 +18,7 @@ export function episode(
   data: string,
 ) {
   if (!Number.isSafeInteger(id) || id < 1) return;
-  if (!text || text.length > 500) return;
+  if (!text || text.length > textLimit) return;
   const key = `episode.${id}`;
   if (parse(data).some((n) => n.key === key)) return;
   return { key, text, expected: "", source: `entry:${person}:${id}` };
@@ -44,9 +44,18 @@ export function procedure(
     return;
   const text = steps.map((s, i) => `${i + 1}. ${s}`).join(" ");
   if (text.length > 220) return;
-  const key = "procedure." + m[1].toLowerCase(),
-    prefix = `entry:${person}:`,
-    old = parse(data).find((n) => n.key === key);
+  const key = "procedure." + m[1].toLowerCase();
+  return nextEntry(parse(data), `entry:${person}:`, id, key, text);
+}
+// Procedures and AI proposals may only replace an earlier entry from the same source.
+export function nextEntry(
+  notes: Note[],
+  prefix: string,
+  id: number,
+  key: string,
+  text: string,
+) {
+  const old = notes.find((n) => n.key === key);
   if (
     old &&
     (!old.source.startsWith(prefix) ||

@@ -1,19 +1,10 @@
 // The browser on the page: its pane beside the chat, picks in messages, the tools' cards and their switches.
 
-import { tool } from "./tools.tsx";
+import { tool, type ShortcutProps } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import {
-	CheckRow,
-	command,
-	PublicIcon,
-	useCommand,
-	useLinks,
-	useMessages,
-	usePageView,
-} from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, command, PublicIcon, useCommand, useLinks, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
@@ -83,20 +74,12 @@ function Commands({ open, session }: SideCommandsProps<undefined>) {
 	return null;
 }
 
-function BrowserShortcut() {
-	const page = usePageView();
+function BrowserShortcut({ session, focus }: ShortcutProps) {
 	const links = useLinks();
 	const { t } = useMessages(messages);
-	if (
-		!useBrowser(page.kind === "app" ? page.path.at(-1)?.workspace : undefined) ||
-		page.kind !== "app" ||
-		page.focus?.kind !== "workspace" ||
-		page.path.at(-1)?.kind !== SessionWorkspace.name
-	)
-		return null;
-	const session = page.focus;
+	if (!useBrowser(session) || focus?.kind !== "workspace") return null;
 	// Coding's side route focuses the existing tab and takes the phone drawer's history entry.
-	const open = () => links.open(session, { kind: "app", app: CodingApp, piece: ["~side", BrowserPane.part] });
+	const open = () => links.open(focus, { kind: "app", app: CodingApp, piece: ["~side", BrowserPane.part] });
 	return (
 		<Button hierarchy="tertiary" iconStart={<PublicIcon />} onClick={open}>
 			{t("title")}

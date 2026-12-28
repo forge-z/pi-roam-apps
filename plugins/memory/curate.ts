@@ -1,5 +1,14 @@
+import type { Merge } from "./contract.ts";
 import { concepts } from "./concepts.ts";
-import { stored, manualKey, parse, update, type Note } from "./core.ts";
+import {
+  stored,
+  manualKey,
+  parse,
+  stamp,
+  textLimit,
+  update,
+  type Note,
+} from "./core.ts";
 const normal = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const editable = (n: Note) => manualKey(n.key);
 export function audit(data: string, dream = false) {
@@ -8,8 +17,8 @@ export function audit(data: string, dream = false) {
   // Normalize once per note, not for every pair (up to 4,950 per book).
   const exact = notes.map((n) => normal(n.text));
   const terms = exact.map((text) => new Set(text.match(/\p{L}+|\d+/gu) ?? []));
-  const topics = exact.map(
-    (text) => /^([^:=]{3,40})[:=]/.exec(text)?.[1].trim(),
+  const topics = exact.map((text) =>
+    /^([^:=]{3,40})[:=]/.exec(text)?.[1].trim(),
   );
   const negative = terms.map((words) =>
     ["never", "nunca", "não", "not"].some((w) => words.has(w)),
@@ -50,15 +59,7 @@ export function audit(data: string, dream = false) {
   }
   return pairs;
 }
-export type Merge = {
-  keep: string;
-  drop: string;
-  keepRevision: string;
-  dropRevision: string;
-  text: string;
-  revision: string;
-  date: string;
-};
+export type { Merge };
 export function consolidate(
   data: string,
   m: Merge,
@@ -104,8 +105,7 @@ export function weekly(data: string, person: string, now = Date.now()) {
       text: setting.text,
       expected: setting.revision,
       source: `review:${now}`,
-      revision: crypto.randomUUID(),
-      date: new Date(now).toISOString(),
+      ...stamp(new Date(now)),
     },
     summary:
       count || pairs
@@ -161,16 +161,12 @@ function features(text: string) {
   const durations = [...folded.matchAll(/\d\s*(\p{L}+)/gu)].flatMap(
     ([, word]) => (units.has(word) ? [units.get(word)!] : []),
   );
+  const terms = new Set(words.filter((w) => w.length >= 3 && !ignored.has(w)));
   return {
     markers,
     durations,
-    subject: new Set(
-      words.filter(
-        (w) =>
-          w.length >= 3 && !ignored.has(w) && !states.has(w) && !units.has(w),
-      ),
-    ),
-    terms: new Set(words.filter((w) => w.length >= 3 && !ignored.has(w))),
+    subject: new Set([...terms].filter((w) => !states.has(w) && !units.has(w))),
+    terms,
     topics: concepts(text),
     negative: /\b(?:nunca|nao|sem|not|never|without|cannot|don['’]t)\b/.test(
       folded,
@@ -214,5 +210,5 @@ export function suggestion(a: string, b: string, reason: string) {
   if (a === b) return a;
   if (normal(a) === normal(b)) return "";
   const text = a + " · " + b;
-  return text.length <= 500 ? text : "";
+  return text.length <= textLimit ? text : "";
 }

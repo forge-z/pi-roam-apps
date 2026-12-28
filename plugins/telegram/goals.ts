@@ -1,5 +1,5 @@
 import { channel } from "node:diagnostics_channel";
-import { quiet } from "./options.ts";
+import { quiet, offersFor } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
 // Fixed terminal notices only. Never forward checklist text, notes or model output.
 export function offerGoals(
@@ -14,16 +14,9 @@ export function offerGoals(
   const bus = channel("forge.goals.telegram.v1");
   const live = () => !signal.aborted && verified();
   const offer = (input: unknown) => {
-    const q = input as { session: string; person: string; offers: unknown[] };
-    if (
-      q?.session !== c.session ||
-      q.person !== c.person ||
-      !Array.isArray(q.offers) ||
-      !pi.privateMain ||
-      !live()
-    )
-      return;
-    q.offers.push({
+    const offers = offersFor(c, input);
+    if (!offers || !pi.privateMain || !live()) return;
+    offers.push({
       target,
       send: async (main: string, status: string, current: () => boolean) => {
         if (

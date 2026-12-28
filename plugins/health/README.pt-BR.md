@@ -1,6 +1,6 @@
 # Pi Health
 
-[English](README.md) · [Instalação e verificação](SKILL.md) · 0.2.3 · Pi Roam 1.12.0
+[English](README.md) · [Instalação e verificação](SKILL.md) · 0.2.4 · Pi Roam 1.12.0
 
 Abra **Health** pela barra lateral ou pelo menu do celular (em **Tools** quando agrupado), ou use **Open Health** em uma sessão exclusiva do proprietário. **Os dois modos vêm desligados.** Abrir o painel apenas verifica se já há monitoramento. Só o proprietário pode ativá-lo, em cada sessão. Ambos os modos consideram apenas resultados novos da conversa principal, a partir da ativação.
 

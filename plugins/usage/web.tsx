@@ -1,6 +1,5 @@
 import { display, useDisplay } from "./display.tsx";
 import {
-  ThingsList,
   type SessionId,
   defineFacet,
   Translations,
@@ -10,6 +9,7 @@ import {
   thingPage,
   useHeld,
   usePageView,
+  useThings,
   useAction,
   createPortal,
 } from "@earendil-works/pi-roam/v1/web";
@@ -34,17 +34,13 @@ function VisibleMonitor({ session }: { session: SessionId }) {
   ]);
   const show = useDisplay(prefQuotas) === "Show";
   const page = usePageView();
-  const access = useHeld(
-    ThingsList,
-    { workspace: session, kind: Availability.name, from: "" },
-    ["list"],
-  );
+  const access = useThings(session, { kind: Availability });
   return preference.kind === "ready" &&
     show &&
     (page.kind === "app" || page.kind === "target") &&
     page.path.at(-1)?.workspace === session &&
     access.kind === "ready" &&
-    access.held.data.list.rows.some(visible) ? (
+    access.rows.some(visible) ? (
     <Monitor key={session} session={session} />
   ) : null;
 }

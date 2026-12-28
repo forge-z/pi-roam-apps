@@ -1,4 +1,4 @@
-import { access, requireAccess } from "./availability.ts";
+import { access, requireAccess, workersOnly } from "./availability.ts";
 import { Decisions, decisionServer } from "./decision-server.ts";
 import { botServer } from "./bot-server.ts";
 import { due, summarize } from "./dream.ts";
@@ -8,9 +8,6 @@ import { importNotes, transferLimit } from "./transfer.ts";
 import { consolidate } from "./curate.ts";
 import {
   ThingPlace,
-  constant,
-  allow,
-  deny,
   defineFacet,
   eq,
   queries,
@@ -71,15 +68,7 @@ export default defineFacet((host) => {
         return offers.length === 1 ? offers[0]!() : "";
       },
     }),
-    {
-      admit: (_, who) =>
-        constant(
-          who.kind === "worker"
-            ? allow({ session: who.session })
-            : deny("Workers only"),
-        ),
-      untraced: true,
-    },
+    workersOnly,
   );
   host.serve(Store, (_, self) => {
     const rows = self.table(Rows),

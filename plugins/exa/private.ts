@@ -55,44 +55,37 @@ export function serveSelection(host: FacetHost<PiRoamPrincipal>) {
     });
   });
 }
+
+const defined = (value: unknown) => value !== undefined;
+
 // Check actual session and agent shares, not just the worker's identity.
 export async function privateOwner(
   ctx: Ctx<PiRoamPrincipal>,
   viewing?: SessionId,
 ) {
   const who = ctx.principal;
-  const session =
-    who?.kind === "worker"
-      ? who.session
-      : who?.kind === "person"
-        ? viewing
-        : undefined;
-  if (!session || !who) return;
+  if (who?.kind !== "worker" && who?.kind !== "person") return;
+  const session = who.kind === "worker" ? who.session : viewing;
+  if (!session) return;
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
   if (who.kind === "person" && who.person !== owner) return;
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(who),
   });
-  const rights = await until(access.answer, (v) => v !== undefined, ctx);
+  const rights = await until(access.answer, defined, ctx);
   if (!rights?.ticks.includes("read")) return;
+  const workspace = session;
   for (const thing of [NO_THING, rights.agentThing]) {
-    const list = await ctx.get(ShareList, { workspace: session, thing });
-    const { rows } = await until(list.list, (v) => v !== undefined, ctx);
-    if (
-      !rows.some(
-        (r) => r.owner && r.party.kind === "person" && r.party.person === owner,
-      )
-    )
-      return;
-    if (
-      rows.some(({ party }) =>
-        party.kind === "person"
-          ? party.person !== owner
-          : party.kind !== "agent" || party.session !== session,
-      )
-    )
-      return;
+    const share = await ctx.get(ShareList, { workspace, thing });
+    const current = await until(share.list, defined, ctx);
+    let hasOwner = false;
+    for (const { party, owner: isOwner } of current.rows) {
+      if (party.kind === "agent" && party.session === session) continue;
+      if (party.kind !== "person" || party.person !== owner) return;
+      if (isOwner) hasOwner = true;
+    }
+    if (!hasOwner) return;
   }
   if (await available(session, ctx)) return owner;
 }

@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+
+export function fingerprint(...fields: unknown[]) {
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+}
+
 // Pi AI can render an ordinary 429 as a ChatGPT usage limit. Do not trust that hint.
 export function exhausted(detail?: string) {
   if (!detail || detail.length > 4096) return false;

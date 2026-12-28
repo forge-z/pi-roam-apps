@@ -28,13 +28,10 @@ const groups = [
 const vocabulary = new Map(
   groups.flatMap((group, i) => group.split(" ").map((w) => [w, i] as const)),
 );
+export const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 export function concepts(text: string) {
-  const terms =
-    text
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .match(/[a-z0-9]+/g) ?? [];
+  const terms = fold(text).match(/[a-z0-9]+/g) ?? [];
   return new Set(
     terms.flatMap((t) => (vocabulary.has(t) ? [vocabulary.get(t)!] : [])),
   );

@@ -6,6 +6,8 @@ import { extract, rank } from "./automatic.ts";
 import { parse } from "./core.ts";
 import { safeStatement, saveRequest } from "./intelligence.ts";
 import { contextPayload } from "./ranking.ts";
+export const saveResult = (status: string) =>
+  `[Pi Memory: session save result: ${status}. Do not repeat this write.]`;
 // Only authenticated, single-text inputs reach here. Only recognized preferences and explicit saves go to the private store.
 export async function inherited(
   input: string,
@@ -30,8 +32,7 @@ export async function inherited(
     const requested = peer ? saveRequest(input) : undefined;
     const fact = peer ? extract(input) : undefined;
     if (requested || fact) {
-      if (requested && !safeStatement(requested))
-        return "[Pi Memory: session save result: blocked. Do not repeat this write.]";
+      if (requested && !safeStatement(requested)) return saveResult("blocked");
       const note = requested
         ? { key: "episode." + entry, text: requested }
         : fact!;
@@ -39,9 +40,7 @@ export async function inherited(
         { ...base, expected, note: { ...note, entry } },
         root,
       );
-      return requested
-        ? `[Pi Memory: session save result: ${saved.message || "unavailable"}. Do not repeat this write.]`
-        : "";
+      return requested ? saveResult(saved.message || "unavailable") : "";
     }
     const payload = peer
       ? contextPayload(

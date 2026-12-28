@@ -23,6 +23,8 @@ import {
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 
+const defined = (value: unknown) => value !== undefined;
+
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
   session: SessionId,
@@ -50,19 +52,11 @@ export async function requirePrivate(
     session,
     callerKey: callerKey(principal),
   });
-  const answer = await until(
-    access.answer,
-    (value) => value !== undefined,
-    ctx,
-  );
+  const answer = await until(access.answer, defined, ctx);
   if (!answer?.ticks.includes("read")) throw denied();
   for (const thing of [NO_THING, answer.agentThing]) {
     const share = await ctx.get(ShareList, { workspace: session, thing });
-    const current = await until(
-      share.list,
-      (value) => value !== undefined,
-      ctx,
-    );
+    const current = await until(share.list, defined, ctx);
     if (live) {
       const watch = await share.list.watch(ctx);
       live.cleanup(() => {
@@ -96,7 +90,7 @@ export async function privatePath(
 ) {
   if (ctx.principal?.kind !== "person") throw forbidden("Owner required.");
   const location = await ctx.get(Locate, { workspace: session, ...NOT_ASKED });
-  const found = await until(location.located, (v) => v !== undefined, ctx);
+  const found = await until(location.located, defined, ctx);
   const denied = () => forbidden("Private session path unavailable.");
   if (
     found?.kind !== "ready" ||

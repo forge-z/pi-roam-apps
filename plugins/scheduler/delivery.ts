@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { Row } from "./core.ts";
 import { advance } from "./window.ts";
 
 // A distinct namespace keeps older schedulers from executing a filtered
@@ -7,18 +8,6 @@ export const predicate = "delivery-v1";
 export const watchScope = (scope: string) => predicate + ":" + scope;
 export const watchText =
   "Diagnose new failed or uncertain scheduled deliveries in this pairing.";
-
-type Watch = {
-  id: number;
-  target?: string | null;
-  mode: string;
-  clock: string;
-  zone: string;
-  remaining?: number | null;
-  due: number;
-  budget?: number;
-  expires?: number;
-};
 
 export function deliveryGate(db: DatabaseSync) {
   // Only two *transitions* qualify. A diagnostic has its own history states;
@@ -50,7 +39,7 @@ export function deliveryGate(db: DatabaseSync) {
   // Caller holds BEGIN IMMEDIATE. Every elapsed slot costs a check, but only
   // a nonempty eligible batch consumes a turn. A committed claim never retries.
   return function claim(
-    r: Watch,
+    r: Row,
     target: string,
     now: number,
     record: (status: string) => number,

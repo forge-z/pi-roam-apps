@@ -79,18 +79,14 @@ export function adapter(
     for (const thing of [NO_THING, rights.agentThing]) {
       const share = await root.get(ShareList, { workspace: session, thing });
       const { rows } = await defined(share.list, root);
-      if (
-        !rows.some(
-          (r) =>
-            r.owner && r.party.kind === "person" && r.party.person === owner,
-        ) ||
-        rows.some(({ party }) =>
-          party.kind === "person"
-            ? party.person !== owner
-            : party.kind !== "agent" || party.session !== session,
-        )
-      )
-        throw Error("Private session required");
+      let hasOwner = false;
+      for (const { party, owner: isOwner } of rows) {
+        if (party.kind === "agent" && party.session === session) continue;
+        if (party.kind !== "person" || party.person !== owner)
+          throw Error("Private session required");
+        if (isOwner) hasOwner = true;
+      }
+      if (!hasOwner) throw Error("Private session required");
     }
     return rights.agentThing;
   }

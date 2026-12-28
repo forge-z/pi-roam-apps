@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
-import { quiet } from "./options.ts";
+import { quiet, offersFor } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
 export function offerProactive(
   c: BridgeConfig,
@@ -24,15 +24,8 @@ export function offerProactive(
       : undefined;
   const live = () => !signal.aborted && verified();
   const offer = (input: unknown) => {
-    const q = input as { session: string; person: string; offers: unknown[] };
-    if (
-      !live() ||
-      q?.session !== c.session ||
-      q.person !== c.person ||
-      !Array.isArray(q.offers)
-    )
-      return;
-    q.offers.push({
+    if (!live()) return;
+    offersFor(c, input)?.push({
       target,
       defaultsScope,
       // No content, token, conversation identity or chat history crosses this boundary.

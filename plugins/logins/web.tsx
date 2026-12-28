@@ -14,10 +14,11 @@ import {
   CodingRailSections,
   type RailModel,
 } from "@earendil-works/pi-roam/v1/web/coding";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import {
   Logins,
   Availability,
+  visible,
   Account,
   labels,
   view,
@@ -66,11 +67,7 @@ function Shortcut({ model }: { model: RailModel }) {
       model.root,
     { kind: Availability },
   );
-  if (
-    list.kind !== "ready" ||
-    !list.rows.some((r) => r.available && r.letIn && !r.hidden && !r.blocked)
-  )
-    return null;
+  if (list.kind !== "ready" || !list.rows.some(visible)) return null;
   // The global rail already lists every item with a view in Content and All.
   if (model.root === model.rootPath[0] && model.thingsShown !== "none")
     return null;
@@ -115,6 +112,15 @@ function OwnerPage() {
     );
   return <Panel held={hold.held} />;
 }
+function loginField(label: string, input: ComponentProps<"input">) {
+  return (
+    <label>
+      {label}
+      <input {...input} data-sensitive="" />
+    </label>
+  );
+}
+const websiteInput = { type: "url", required: true, maxLength: 2048 };
 const blank: Item = { id: "", revision: "", name: "", url: "" };
 function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
   const { run, overlap } = useAction(held);
@@ -139,7 +145,17 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
       active = false;
     };
   }, [list, overlap, version]);
-  function reload() {
+  function startEdit(item: Item) {
+    report("");
+    edit(item);
+  }
+  const websites = draft?.websites ?? [];
+  function setWebsites(websites: string[]) {
+    if (draft) edit({ ...draft, websites });
+  }
+  function reload(message = "") {
+    edit(undefined);
+    report(message);
     setEntries(undefined);
     refresh((v) => v + 1);
   }
@@ -183,10 +199,8 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
         report(result.value);
         return;
       }
-      edit(undefined);
       search("");
-      report(form ? "Login saved." : "Login deleted.");
-      reload();
+      reload(form ? "Login saved." : "Login deleted.");
     } finally {
       lock(false);
     }
@@ -211,82 +225,50 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
             method="post"
             key={draft.id}
             autoComplete="off"
-            onSubmit={(e: FormEvent<HTMLFormElement>) => {
+            onSubmit={(e) => {
               e.preventDefault();
               void change(draft, e.currentTarget);
             }}
           >
             <fieldset disabled={busy}>
               <legend>{draft.id ? "Edit login" : "New login"}</legend>
-              <label>
-                Name
-                <input
-                  name="label"
-                  defaultValue={draft.name}
-                  required
-                  placeholder="Account name"
-                  maxLength={100}
-                  data-sensitive=""
-                />
-              </label>
-              <label>
-                Primary website
-                <input
-                  name="website"
-                  type="url"
-                  placeholder="https://example.com/login"
-                  required
-                  defaultValue={draft.url}
-                  maxLength={2048}
-                  data-sensitive=""
-                />
-              </label>
-              {draft.websites?.map((website, i) => (
+              {loginField("Name", {
+                name: "label",
+                defaultValue: draft.name,
+                required: true,
+                placeholder: "Account name",
+                maxLength: 100,
+              })}
+              {loginField("Primary website", {
+                name: "website",
+                ...websiteInput,
+                placeholder: "https://example.com/login",
+                defaultValue: draft.url,
+              })}
+              {websites.map((website, i) => (
                 <div className={styles.website} key={i}>
-                  <label>
-                    Website {i + 2}
-                    <input
-                      type="url"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      data-sensitive=""
-                      maxLength={2048}
-                      required
-                      value={website}
-                      placeholder="https://www.example.com"
-                      onChange={(e) =>
-                        edit({
-                          ...draft,
-                          websites: draft.websites?.map((url, j) =>
-                            i === j ? e.target.value : url,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
+                  {loginField(`Website ${i + 2}`, {
+                    ...websiteInput,
+                    autoCapitalize: "none",
+                    spellCheck: false,
+                    value: website,
+                    placeholder: "https://www.example.com",
+                    onChange: (e) =>
+                      setWebsites(websites.with(i, e.target.value)),
+                  })}
                   <button
                     type="button"
                     aria-label={`Remove website ${i + 2}`}
-                    onClick={() =>
-                      edit({
-                        ...draft,
-                        websites: draft.websites?.filter((_, j) => i !== j),
-                      })
-                    }
+                    onClick={() => setWebsites(websites.toSpliced(i, 1))}
                   >
                     Remove
                   </button>
                 </div>
               ))}
-              {(draft.websites?.length ?? 0) < MAX_EXTRA && (
+              {websites.length < MAX_EXTRA && (
                 <button
                   type="button"
-                  onClick={() =>
-                    edit({
-                      ...draft,
-                      websites: [...(draft.websites ?? []), ""],
-                    })
-                  }
+                  onClick={() => setWebsites([...websites, ""])}
                 >
                   + Add website
                 </button>
@@ -303,38 +285,23 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                   again. Saving revokes previous agent approvals.
                 </p>
               )}
-              <label>
-                Username
-                <input
-                  name="user"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  data-sensitive=""
-                  required={!draft.id}
-                  maxLength={512}
-                />
-              </label>
-              <label>
-                Password
-                <input
-                  name="pass"
-                  type="password"
-                  autoComplete="new-password"
-                  data-sensitive=""
-                  required={!draft.id}
-                  maxLength={4096}
-                />
-              </label>
+              {loginField("Username", {
+                name: "user",
+                autoComplete: "off",
+                autoCapitalize: "none",
+                spellCheck: false,
+                required: !draft.id,
+                maxLength: 512,
+              })}
+              {loginField("Password", {
+                name: "pass",
+                type: "password",
+                autoComplete: "new-password",
+                required: !draft.id,
+                maxLength: 4096,
+              })}
               <footer>
-                <button
-                  type="button"
-                  onClick={() => {
-                    edit(undefined);
-                    report("");
-                    reload();
-                  }}
-                >
+                <button type="button" onClick={() => reload()}>
                   Cancel
                 </button>
                 <button className={styles.primary} type="submit">
@@ -354,22 +321,13 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                 data-sensitive=""
                 onChange={(e) => search(e.target.value)}
               />
-              <button
-                disabled={busy}
-                onClick={() => {
-                  report("");
-                  reload();
-                }}
-              >
+              <button disabled={busy} onClick={() => reload()}>
                 Refresh
               </button>
               <button
                 className={styles.primary}
                 disabled={busy || !entries}
-                onClick={() => {
-                  report("");
-                  edit(blank);
-                }}
+                onClick={() => startEdit(blank)}
               >
                 + New login
               </button>
@@ -383,13 +341,7 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
                     <small key={site}>{site}</small>
                   ))}
                 </div>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    report("");
-                    edit(item);
-                  }}
-                >
+                <button disabled={busy} onClick={() => startEdit(item)}>
                   Edit
                 </button>
                 <button
@@ -404,9 +356,7 @@ function Panel({ held }: { held: Held<typeof Account, typeof read> }) {
             {!matches?.length && (
               <p>
                 {!entries
-                  ? notice
-                    ? ""
-                    : "Loading…"
+                  ? !notice && "Loading…"
                   : entries.length
                     ? "No matching logins."
                     : "No logins yet. Add your first website account."}

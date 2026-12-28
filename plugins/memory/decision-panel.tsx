@@ -5,6 +5,7 @@ import type { Book } from "./contract.ts";
 import {
   DecisionControls,
   capacity,
+  fields,
   limits,
   valid,
   type Draft,
@@ -27,7 +28,6 @@ const labels = {
   rejected: "Rejected alternatives",
   source: "Evidence / source",
 };
-const fields = Object.keys(labels) as (keyof typeof labels)[];
 function Summary({ draft, date }: { draft: Draft; date?: string }) {
   return (
     <>
@@ -90,17 +90,16 @@ export function DecisionPanel({
           ? "Changed elsewhere. Nothing saved. Compare with the latest version below before trying again."
           : response.status,
       );
-      edit(undefined);
       review(false);
       search("");
     } catch {
       keep(undefined);
       set(undefined);
-      edit(undefined);
       report(
         "Unavailable. Check that this notebook belongs to this private session, then refresh before retrying.",
       );
     } finally {
+      edit(undefined);
       lock(false);
     }
   }
@@ -111,11 +110,17 @@ export function DecisionPanel({
     report("");
   }
   if (!api) return <p>Private owner access required.</p>;
+  const button = (label: string, onClick: () => void) => (
+    <button disabled={busy} onClick={onClick}>
+      {label}
+    </button>
+  );
+  const needle = query.toLowerCase().trim();
   const matches = ledger?.records.filter(({ draft: d }) =>
     [d.key, ...fields.map((k) => d[k])]
       .join(" ")
       .toLowerCase()
-      .includes(query.toLowerCase().trim()),
+      .includes(needle),
   );
   const duplicate =
     creating && ledger?.records.some((r) => r.draft.key === draft?.key);
@@ -123,11 +128,7 @@ export function DecisionPanel({
     <section>
       <div className="line">
         <b>Private decisions</b>
-        {!draft && (
-          <button disabled={busy} onClick={() => void run({ action: "get" })}>
-            Refresh
-          </button>
-        )}
+        {!draft && button("Refresh", () => void run({ action: "get" }))}
       </div>
       <p>
         Owner only · Local session notebook. Sources are not verified. No
@@ -138,9 +139,7 @@ export function DecisionPanel({
         <details>
           <summary>Unsaved draft · for comparison only</summary>
           <Summary draft={unsaved} />
-          <button disabled={busy} onClick={() => keep(undefined)}>
-            Dismiss
-          </button>
+          {button("Dismiss", () => keep(undefined))}
         </details>
       )}
       {ledger &&
@@ -153,21 +152,16 @@ export function DecisionPanel({
                   Save this exact record? Up to three previous versions stay
                   here. Only active records can be recalled.
                 </p>
-                <button
-                  disabled={busy}
-                  onClick={() =>
+                {button(
+                  "Confirm save",
+                  () =>
                     void run({
                       action: "save",
                       draft,
                       expected: ledger.revision,
-                    })
-                  }
-                >
-                  Confirm save
-                </button>
-                <button disabled={busy} onClick={() => review(false)}>
-                  Back
-                </button>
+                    }),
+                )}
+                {button("Back", () => review(false))}
               </>
             ) : (
               <>
@@ -234,9 +228,7 @@ export function DecisionPanel({
                 </button>
               </>
             )}
-            <button disabled={busy} onClick={() => edit(undefined)}>
-              Cancel
-            </button>
+            {button("Cancel", () => edit(undefined))}
           </div>
         ) : (
           <>
@@ -266,35 +258,27 @@ export function DecisionPanel({
             {matches?.map((record) => (
               <article key={record.revision}>
                 <Summary {...record} />
-                <button disabled={busy} onClick={() => start(record)}>
-                  Edit
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Permanently erase ${record.draft.key} and its history? This cannot be undone.`,
-                      )
+                {button("Edit", () => start(record))}
+                {button("Erase…", () => {
+                  const key = record.draft.key;
+                  if (
+                    confirm(
+                      `Permanently erase ${key} and its history? This cannot be undone.`,
                     )
-                      void run({
-                        action: "erase",
-                        key: record.draft.key,
-                        expected: ledger.revision,
-                      });
-                  }}
-                >
-                  Erase…
-                </button>
+                  )
+                    void run({
+                      action: "erase",
+                      key,
+                      expected: ledger.revision,
+                    });
+                })}
                 {!!record.history.length && (
                   <details>
                     <summary>History · {record.history.length}</summary>
                     {record.history.map((version) => (
                       <div className="card" key={version.revision}>
                         <Summary {...version} />
-                        <button disabled={busy} onClick={() => start(version)}>
-                          Restore as draft
-                        </button>
+                        {button("Restore as draft", () => start(version))}
                       </div>
                     ))}
                   </details>

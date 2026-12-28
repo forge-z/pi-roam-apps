@@ -1,6 +1,6 @@
 {
   "name": "forge-proactive",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "type": "module",
   "private": true,
   "description": "Private follow-ups with Global, workspace and chat defaults for Tasks and Goals, plus optional count-only alerts.",

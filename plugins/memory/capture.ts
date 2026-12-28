@@ -1,5 +1,5 @@
 import { DecisionLookup } from "./decisions.ts";
-import { inherited } from "./bot-context.ts";
+import { inherited, saveResult } from "./bot-context.ts";
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
 import { projectContext, projectHome } from "./project.ts";
@@ -11,32 +11,30 @@ import {
   saveRequest,
   telegramCommand,
 } from "./intelligence.ts";
-import { parse } from "./core.ts";
+import { parse, stamp, type Note } from "./core.ts";
 import { withTicks } from "@earendil-works/pi-roam/v1";
-import { Reports } from "./contract.ts";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { Reports, type Book } from "./contract.ts";
 import {
   conversationKey,
   inputAuthor,
   saidParts,
 } from "@earendil-works/pi-roam/v1/harness";
 import {
+  chord,
   GenerationTask,
   hook,
   type Extension,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { Book } from "./contract.ts";
 import { candidate, enabled, relevant } from "./automatic.ts";
 
+type Books = readonly HeldThing<typeof Book>[];
 export function capture(
-  source:
-    | readonly HeldThing<typeof Book>[]
-    | (() => readonly HeldThing<typeof Book>[]),
+  source: Books | (() => Books),
   active: () => boolean = () => true,
 ): Extension["hooks"] {
   const held = () => (typeof source === "function" ? source() : source);
-  const writable = (things: readonly HeldThing<typeof Book>[]) =>
+  const writable = (things: Books) =>
     things.filter((t) => t.depth === 0 && t.granted.has("write"));
 
   return [
@@ -100,15 +98,17 @@ export function capture(
           )
             return;
           const input = parts[0].text;
+          const trimmed = input.trim();
+          const isProject = /^pi memory: (project|promote) /i.test(trimmed);
+          const isCommand = /^pi memory:/i.test(trimmed);
           const committed = msg.content;
           const decision =
             /^pi memory: (?:decision|decisão|decisao) ([a-z0-9][a-z0-9_-]{0,35})$/iu.exec(
-              input.trim(),
+              trimmed,
             );
           if (latest !== record && !decision) return;
           if (
-            (decision ||
-              /^pi memory: (project|promote) /i.test(input.trim())) &&
+            (decision || isProject) &&
             (peer ||
               last.timestamp !== msg.timestamp ||
               last.content.length !== 2 ||
@@ -123,11 +123,11 @@ export function capture(
           if (!last.content.some((p) => p.type === "text" && p.text === input))
             return;
           const link = telegramCommand(input);
+          const peerPin = peer ? peer[1] + ":" + peer[3] : "";
           const offHere =
             !peer &&
             !!link &&
-            (link[1]?.toLowerCase() === "off" ||
-              /^desativar/i.test(input.trim()));
+            (link[1]?.toLowerCase() === "off" || /^desativar/i.test(trimmed));
           const things = held(),
             local = writable(things);
           const pinned = local.some((t) =>
@@ -136,15 +136,12 @@ export function capture(
             ),
           );
           let extra = "";
-          if (
-            offHere ||
-            (!pinned && !link && !/^pi memory:/i.test(input.trim()))
-          ) {
+          if (offHere || (!pinned && !link && !isCommand)) {
             try {
               extra = await inherited(
                 input,
                 person,
-                peer ? peer[1] + ":" + peer[3] : "",
+                peerPin,
                 conversationKey(api.conversationId),
                 Number(record.id),
                 msg.timestamp,
@@ -198,45 +195,39 @@ export function capture(
             if (ref.data.value !== data) return;
             return append(block || "[Pi Memory: decision unavailable.]");
           }
-          const pin = parse(data).find((n) => n.key === "memory.telegram");
+          const save = (
+            input: Pick<Note, "key" | "text" | "source"> & { expected: string },
+          ) => ref.change({ ...input, ...stamp() }, ctx);
+          const notes = parse(data);
+          const pin = notes.find((n) => n.key === "memory.telegram");
           const pinSource = "bridge:" + person + ":" + ownerBook.workspace;
           if (peer) {
             if (
               pin?.source !== pinSource ||
-              pin.text !== peer[1] + ":" + peer[3] ||
+              pin.text !== peerPin ||
               link ||
-              /^pi memory:/i.test(input.trim())
+              isCommand
             )
               return;
           } else {
             const explicit =
-              /^pi memory: telegram on (\d{4,16}) (\d{1,16})$/i.exec(
-                input.trim(),
-              );
+              /^pi memory: telegram on (\d{4,16}) (\d{1,16})$/i.exec(trimmed);
             if (link || explicit) {
-              const off =
-                link?.[1]?.toLowerCase() === "off" ||
-                /^desativar/i.test(input.trim());
               if (pin && pin.source !== pinSource) return;
-              if (off && !pin)
+              if (offHere && !pin)
                 return append("[Pi Memory: Telegram already disconnected.]");
-              const result = await ref.change(
-                {
-                  key: "memory.telegram",
-                  expected: pin?.revision ?? "",
-                  source: pinSource,
-                  text: off
-                    ? ""
-                    : explicit
-                      ? explicit[1] + ":" + explicit[2]
-                      : "current",
-                  date: new Date().toISOString(),
-                  revision: crypto.randomUUID(),
-                },
-                ctx,
-              );
+              const result = await save({
+                key: "memory.telegram",
+                expected: pin?.revision ?? "",
+                source: pinSource,
+                text: offHere
+                  ? ""
+                  : explicit
+                    ? explicit[1] + ":" + explicit[2]
+                    : "current",
+              });
               return append(
-                `[Pi Memory: Telegram ${off ? "disconnect" : "link"} result: ${result}.]`,
+                `[Pi Memory: Telegram ${offHere ? "disconnect" : "link"} result: ${result}.]`,
               );
             }
           }
@@ -252,18 +243,18 @@ export function capture(
             input,
             home,
           );
-          if (/^pi memory: (project|promote) /i.test(input.trim())) {
+          if (isProject) {
             await project.command(ctx);
             return;
           }
           const command =
             /^pi memory: (?:ia|ai) (on|off)(?: ([\w.-]{1,100}) ([\w./:-]{1,180}))?$/i.exec(
-              input.trim(),
+              trimmed,
             );
           if (command) {
             const owner = local.find((t) => withTicks(t.ref, "write") === ref);
             if (!owner) return;
-            const old = parse(data).find((n) => n.key === AI);
+            const old = notes.find((n) => n.key === AI);
             const source = "opt-in:" + person + ":" + owner.workspace;
             if (old && old.source !== source) return;
             const off = command[1].toLowerCase() === "off";
@@ -278,31 +269,23 @@ export function capture(
               (!model || !api.models.getModel(model.provider, model.modelId))
             )
               return;
-            await ref.change(
-              {
-                key: AI,
-                source,
-                text: model
-                  ? "model " + model.provider + " " + model.modelId
-                  : "",
-                expected: old?.revision ?? "",
-                revision: crypto.randomUUID(),
-                date: new Date().toISOString(),
-              },
-              ctx,
-            );
+            await save({
+              key: AI,
+              source,
+              text: model
+                ? "model " + model.provider + " " + model.modelId
+                : "",
+              expected: old?.revision ?? "",
+            });
             return;
           }
           const id = Number(record.id);
           const requested = saveRequest(input);
-          const receipt = (status: string) =>
-            append(
-              `[Pi Memory: session save result: ${status}. Do not repeat this write.]`,
-            );
+          const receipt = (status: string) => append(saveResult(status));
           if (requested) {
             if (!safeStatement(requested)) return receipt("blocked");
             if (
-              parse(data).some(
+              notes.some(
                 (n) =>
                   n.key.startsWith("episode.") &&
                   n.source.startsWith("entry:" + person + ":") &&
@@ -317,14 +300,7 @@ export function capture(
               procedure(input, person, id, data) ??
               candidate(data, person, input, id));
           if (next) {
-            const result = await ref.change(
-              {
-                ...next,
-                revision: crypto.randomUUID(),
-                date: new Date().toISOString(),
-              },
-              ctx,
-            );
+            const result = await save(next);
             return requested ? receipt(result) : undefined;
           }
           if (requested) return receipt("not saved");
@@ -349,7 +325,7 @@ export function capture(
             pin?.source === pinSource &&
             /^\d{4,16}:\d{1,16}$/.test(pin.text)
           ) {
-            const auto = parse(data).find((n) => n.key === "memory.auto");
+            const auto = notes.find((n) => n.key === "memory.auto");
             const since = Math.max(
               Date.parse(pin.date),
               Date.parse(auto?.date ?? ""),

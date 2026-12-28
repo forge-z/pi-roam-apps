@@ -1,4 +1,11 @@
+import { fold } from "./concepts.ts";
 import { search } from "./ranking.ts";
+export const capacity = 100;
+export const textLimit = 500;
+export const stamp = (date = new Date()) => ({
+  revision: crypto.randomUUID(),
+  date: date.toISOString(),
+});
 export type Note = {
   key: string;
   text: string;
@@ -6,7 +13,8 @@ export type Note = {
   date: string;
   revision: string;
 };
-export function stored(data: string): (Note & { history?: Note[] })[] {
+type StoredNote = Note & { history?: Note[] };
+export function stored(data: string): StoredNote[] {
   return JSON.parse(data);
 }
 export function parse(data: string): Note[] {
@@ -20,8 +28,6 @@ export function history(data: string, key: string) {
     ? (stored(data).find((n) => n.key === key)?.history ?? [])
     : [];
 }
-const fold = (s: string) =>
-  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 export const sensitive =
   /(?:bearer\s+|(?:token|senha|password|secret|api[-_ ]?key)\s*[:=]|-----BEGIN|sk-[\w-]{12}|gh[pousr]_|https?:\/\/\S*\?)/i;
 export function update(data: string, input: Note & { expected: string }) {
@@ -51,8 +57,8 @@ export function update(data: string, input: Note & { expected: string }) {
     return { status: "blocked" };
   if (old?.text === text && old.source === source)
     return { status: "unchanged" };
-  if (rest.length >= 100) return { status: "full" };
-  const saved: Note & { history?: Note[] } = {
+  if (rest.length >= capacity) return { status: "full" };
+  const saved: StoredNote = {
     key,
     text,
     source,

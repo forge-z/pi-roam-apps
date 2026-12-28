@@ -2,6 +2,9 @@ import {
   admin,
   viewer,
   type ThingListRow,
+  type PersonId,
+  type SessionId,
+  type ShareRow,
   plugin,
   WorkspaceId,
   arr,
@@ -35,6 +38,21 @@ export const Availability = voice.thing("availability", {
 });
 export function available(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
+}
+
+// A shared rule, not a shared grant: the server reads both lists independently.
+export function privateList(
+  rows: readonly ShareRow[],
+  session: SessionId,
+  owner: PersonId,
+) {
+  let hasOwner = false;
+  for (const { party, owner: isOwner } of rows) {
+    if (party.kind === "agent" && party.session === session) continue;
+    if (party.kind !== "person" || party.person !== owner) return false;
+    if (isOwner) hasOwner = true;
+  }
+  return hasOwner;
 }
 
 export const micOptions = ["Show", "Hide"] as const;

@@ -11,7 +11,12 @@ import type {
   LiveState,
 } from "@earendil-works/pi-roam/v1/worker";
 import { telegram } from "./plugin.ts";
-import { summarize, publicUpdate, telegramTag } from "./progress.ts";
+import {
+  matchesTag,
+  summarize,
+  publicUpdate,
+  telegramTag,
+} from "./progress.ts";
 
 // Pi Roam 1.12 SessionControl.send namespaces the request by plugin.
 // Its answer() attributes a final to the nearest user-role entry, which can
@@ -31,9 +36,7 @@ export async function bound(tx: Tx, conversation: ConversationId, tag: string) {
     return;
   const entry = await tx.entry(sub.entry);
   if (!entry || entry.conversationId !== conversation) return;
-  const a = inputAuthor(entry);
-  if (a?.kind !== "plugin" || a.plugin !== telegram.name || a.name !== tag)
-    return;
+  if (!matchesTag(inputAuthor(entry), tag)) return;
   return { sub, entry };
 }
 export async function pulse(

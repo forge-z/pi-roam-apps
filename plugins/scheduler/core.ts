@@ -99,44 +99,15 @@ export function openAgenda(
       .trim()
       .replace(/^\/agenda\b/, "")
       .trim();
-    if (input === "historico")
-      return (
-        sql.all`SELECT * FROM history WHERE scope=${scope} ORDER BY rowid DESC LIMIT 10`
-          .map(
-            (h) =>
-              `#${h.id} · ${({ enviado: "sent", falha: "failed", incerto: "unknown" } as Record<string, string>)[String(h.status)] ?? h.status} · ${stamp(Number(h.at), defaultZone)}`,
-          )
-          .join("\n") || "No deliveries yet."
-      );
-    const rows = rowsFor(scope);
+    if (input === "historico") return manage(scope, { action: "history" }, now);
     if (input === "listar")
-      return rows.map(describe).join("\n\n") || "No reminders.";
+      return rowsFor(scope).map(describe).join("\n\n") || "No reminders.";
     const edit = /^(cancelar|pausar|retomar) #?(\d+)$/.exec(input);
     if (edit) {
-      const r = rows.find((item) => item.id === Number(edit[2]));
-      if (!r) return "Reminder not found.";
-      if (edit[1] === "cancelar") {
-        sql.run`DELETE FROM reminders
-          WHERE scope IN (${scope}, ${taskScope(scope)}, ${watchScope(scope)}) AND id=${r.id}`;
-        return `Deleted #${r.id}.`;
-      }
-      if (r.remaining) {
-        if (edit[1] !== "pausar")
-          return "Review and enable this AI task in Tools → Crons.";
-        const rowScope =
-          r.mode === predicate ? watchScope(scope) : taskScope(scope);
-        sql.run`UPDATE reminders SET paused=1, target=NULL, revision=revision+1
-          WHERE scope=${rowScope} AND id=${r.id}`;
-        return "Paused #" + r.id + ".";
-      }
-      if (r.mode === "em") return "One-time reminders cannot be paused.";
-      // Repeating resume must not move a due but unclaimed occurrence.
-      if (edit[1] === "retomar" && !r.paused) return describe(r);
-      r.paused = Number(edit[1] === "pausar");
-      if (!r.paused) r.due = next(now, r.mode, r.clock, r.zone);
-      sql.run`UPDATE reminders SET paused=${r.paused}, due=${r.due}
-        WHERE scope=${scope} AND id=${r.id}`;
-      return describe(r);
+      const [, verb, id] = edit;
+      const action =
+        verb === "cancelar" ? "delete" : verb === "pausar" ? "pause" : "resume";
+      return manage(scope, { action, id: Number(id) }, now);
     }
     const once = /^em (\d{1,5}[mhd])\s+(.+)$/s.exec(input);
     if (once) {
@@ -176,25 +147,51 @@ export function openAgenda(
     const action = proposed ? "create" : input.action;
     const { id, when, runs } = input;
     if (!proposed && runs !== undefined) return "Only proposals accept runs.";
+    if (action === "history")
+      return (
+        sql.all`SELECT * FROM history WHERE scope=${scope} ORDER BY rowid DESC LIMIT 10`
+          .map(
+            (h) =>
+              `#${h.id} · ${({ enviado: "sent", falha: "failed", incerto: "unknown" } as Record<string, string>)[String(h.status)] ?? h.status} · ${stamp(Number(h.at), defaultZone)}`,
+          )
+          .join("\n") || "No deliveries yet."
+      );
     const rows = rowsFor(scope);
     if (action === "list")
       return rows.map(describe).join("\n") || "No reminders.";
-    if (action === "history") return command(scope, "historico", now);
     const old = rows.find((r) => r.id === id);
-    if (action !== "create" && !old) return "Reminder not found.";
-    if (action === "get") return heading(old!) + "\n" + old!.body;
-    if (action === "delete" || action === "pause" || action === "resume")
-      return command(
-        scope,
-        { delete: "cancelar", pause: "pausar", resume: "retomar" }[action] +
-          " " +
-          id,
-        now,
-      );
-    if (action !== "create" && action !== "update")
-      return "Unsupported action.";
-    if (action === "create" && (id !== undefined || rows.length >= 16))
-      return "Cannot create: omit id and keep at most 16 scheduled items.";
+    if (action === "create") {
+      if (id !== undefined || rows.length >= 16)
+        return "Cannot create: omit id and keep at most 16 scheduled items.";
+    } else {
+      if (!old) return "Reminder not found.";
+      if (action === "get") return heading(old) + "\n" + old.body;
+      if (action === "delete") {
+        sql.run`DELETE FROM reminders
+          WHERE scope IN (${scope}, ${taskScope(scope)}, ${watchScope(scope)}) AND id=${old.id}`;
+        return `Deleted #${old.id}.`;
+      }
+      if (action === "pause" || action === "resume") {
+        if (old.remaining) {
+          if (action === "resume")
+            return "Review and enable this AI task in Tools → Crons.";
+          const rowScope =
+            old.mode === predicate ? watchScope(scope) : taskScope(scope);
+          sql.run`UPDATE reminders SET paused=1, target=NULL, revision=revision+1
+            WHERE scope=${rowScope} AND id=${old.id}`;
+          return "Paused #" + old.id + ".";
+        }
+        if (old.mode === "em") return "One-time reminders cannot be paused.";
+        // Repeating resume must not move a due but unclaimed occurrence.
+        if (action === "resume" && !old.paused) return describe(old);
+        old.paused = Number(action === "pause");
+        if (!old.paused) old.due = next(now, old.mode, old.clock, old.zone);
+        sql.run`UPDATE reminders SET paused=${old.paused}, due=${old.due}
+          WHERE scope=${scope} AND id=${old.id}`;
+        return describe(old);
+      }
+      if (action !== "update") return "Unsupported action.";
+    }
     if (old?.remaining) return "Delete and propose a replacement for AI tasks.";
     if (
       watch &&

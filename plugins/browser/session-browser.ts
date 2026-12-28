@@ -37,8 +37,6 @@ export type Watcher = {
 	frame(jpeg: Buffer): void;
 };
 
-type Hold = { readonly kind: "free" } | { readonly kind: "acting"; until: number } | { readonly kind: "taken" };
-
 export type SessionBrowserOptions = {
 	readonly context: string;
 	readonly send: Send;
@@ -58,7 +56,7 @@ export class SessionBrowser {
 	readonly #pictures = new Map<string, string>();
 	#active: Tab | undefined;
 	#viewport: Viewport = "desktop";
-	#hold: Hold = { kind: "free" };
+	#control: BrowserState["control"] = "free";
 	#holdTimer: ReturnType<typeof setTimeout> | undefined;
 	#agents: Promise<unknown> = Promise.resolve();
 	#count = 0;
@@ -112,7 +110,7 @@ export class SessionBrowser {
 			problem: this.#active?.crashed === true ? "crashed" : (this.#active?.problem ?? null),
 			viewport: this.#viewport,
 			...this.size,
-			control: this.#hold.kind,
+			control: this.#control,
 		};
 	}
 
@@ -167,7 +165,6 @@ export class SessionBrowser {
 
 	/** A page of this context appeared, held still until it is followed: a tab opened here, or a page's popup. */
 	attached(session: string, target: string, hasOpener = false): void {
-		const run = () => this.#send("Runtime.runIfWaitingForDebugger", {}, session).catch(() => {});
 		const reserved = hasOpener ? Math.max(0, this.#opening - this.#unclaimed.size) : 0;
 		if (this.#closed || this.tabs.size + reserved >= MAX_TABS) {
 			void this.#send("Target.closeTarget", { targetId: target }).catch(() => {});
@@ -177,7 +174,7 @@ export class SessionBrowser {
 		this.tabs.set(tab.id, tab);
 		// The page runs on while its last settings are made: a popup shares its opener's process, which waits with it.
 		const started = tab.start(this.size, this.#viewport === "phone");
-		void run();
+		void this.#send("Runtime.runIfWaitingForDebugger", {}, session).catch(() => {});
 		this.#starting.set(tab, started.catch(() => {}).finally(() => this.#starting.delete(tab)));
 		if (this.#opening && !hasOpener) this.#unclaimed.set(target, { tab, input: this.#input });
 		else void this.#popup(tab, this.#input);
@@ -326,10 +323,11 @@ export class SessionBrowser {
 	personActs(): void {
 		this.#input++;
 		this.usedAt = Date.now();
-		if (this.#hold.kind === "taken") return;
-		const before = this.#hold.kind;
-		this.#hold = { kind: "acting", until: Date.now() + this.#holdMs };
-		this.#freeAfter(this.#holdMs);
+		const before = this.#control;
+		if (before === "taken") return;
+		this.#control = "acting";
+		clearTimeout(this.#holdTimer);
+		this.#holdTimer = setTimeout(() => this.control(false), this.#holdMs);
 		if (before === "free") this.changed();
 	}
 
@@ -338,7 +336,7 @@ export class SessionBrowser {
 	readonly protectedTabs = new Set<Tab>();
 	generation = 0;
 	get taken() {
-		return this.#hold.kind === "taken";
+		return this.#control === "taken";
 	}
 	async giveBack(current = () => true) {
 		if (this.#closed || !current() || !this.taken || this.filling) return false;
@@ -381,7 +379,7 @@ export class SessionBrowser {
 			tab.diagnostics.network.length = 0;
 		}
 		clearTimeout(this.#holdTimer);
-		this.#hold = { kind: taken ? "taken" : "free" };
+		this.#control = taken ? "taken" : "free";
 		this.changed();
 	}
 
@@ -390,21 +388,16 @@ export class SessionBrowser {
 		this.watch();
 	}
 
-	#freeAfter(ms: number): void {
-		clearTimeout(this.#holdTimer);
-		this.#holdTimer = setTimeout(() => this.control(false), ms);
-	}
-
 	/** Runs an agent's action once no person is acting. `free` throws when one began meanwhile: asked between its steps. */
 	agentActs<T>(act: (free: () => void) => Promise<T>): Promise<T> {
 		const run = this.#agents.then(async () => {
 			this.usedAt = Date.now();
 			const until = Date.now() + this.#holdWaitMs;
-			while (this.#hold.kind !== "free" && Date.now() < until && !this.#closed) await pause(100);
+			while (this.#control !== "free" && Date.now() < until && !this.#closed) await pause(100);
 			const generation = this.generation;
 			const free = () => {
 				if (this.#closed) throw new Refused("this browser closed");
-				if (this.#hold.kind !== "free" || generation !== this.generation) throw new Refused(HELD);
+				if (this.#control !== "free" || generation !== this.generation) throw new Refused(HELD);
 			};
 			free();
 			try {

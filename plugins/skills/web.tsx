@@ -33,7 +33,7 @@ import {
   prefSort,
   sortOptions,
 } from "./plugin.ts";
-import { Library, type Command } from "./contract.ts";
+import { Library } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.skills").sidePart<undefined>("pane");
 
@@ -93,9 +93,8 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
-const none = [] as const;
 function Enabled({ session }: { session: SessionId }) {
-  const hold = useHeld(Library, { session }, none),
+  const hold = useHeld(Library, { session }, []),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
   const sort = useDisplay(prefSort);
@@ -104,7 +103,7 @@ function Enabled({ session }: { session: SessionId }) {
     <Editor
       key={session}
       sort={sort}
-      send={async (input: Command) => {
+      send={async (input) => {
         const result = await act.overlap((ctx) => api.change(input, ctx));
         if (result.kind !== "done") throw Error("Unavailable");
         return result.value;

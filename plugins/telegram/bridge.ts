@@ -2,7 +2,7 @@ import type { followups, Watch } from "./follow.ts";
 import { questions } from "./questions.ts";
 import type { Pulse } from "./contract.ts";
 import { notice, minute } from "./progress.ts";
-import { isReply, replyContext } from "./reply.ts";
+import { isReply, replyContext, validText } from "./reply.ts";
 import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
 import { ask, agendaAvailable, agendaCommand } from "./agenda.ts";
@@ -263,13 +263,7 @@ export async function step(
     }
     m = { ...m, from: m.from, text: "[attachment]" };
   }
-  if (
-    !m.from ||
-    typeof m.text !== "string" ||
-    !m.text.trim() ||
-    m.text.length > 4096
-  )
-    return done();
+  if (!m.from || !validText(m.text)) return done();
   const cmd = m.text.trim();
   if (!media && !reaction && cmd === "/memory") {
     await done(current.delivery);
@@ -289,16 +283,10 @@ export async function step(
       ["/status", "/menu", "/quiet", "/sound", "/help"].includes(cmd)
     )
       follow?.move(current, n + 1);
-    if (cmd === "/quiet" || cmd === "/sound") muted = cmd === "/quiet";
+    const route = cmd === "/agenda" ? "crons" : cmd.slice(1);
+    if (route === "quiet" || route === "sound") muted = route === "quiet";
     await done(current.delivery);
-    return panel(
-      cfg,
-      pi,
-      api,
-      { ...current, muted },
-      cmd === "/agenda" ? "crons" : cmd.slice(1),
-      now(),
-    );
+    return panel(cfg, pi, api, { ...current, muted }, route, now());
   }
   if (!reaction && !media && /^\/agenda(?:\s|$)/.test(m.text)) {
     const answer = await agendaCommand(cfg, pi, n, m.text);
@@ -335,10 +323,8 @@ export async function step(
         !Number.isSafeInteger(x.date) ||
         x.date < m.date ||
         x.date - m.date > 2 ||
-        typeof x.text !== "string" ||
-        !x.text.trim() ||
-        x.text.startsWith("/") ||
-        x.text.length > 512
+        !validText(x.text, 512) ||
+        x.text.startsWith("/")
       )
         break;
       input += "\n" + x.text;
@@ -400,6 +386,7 @@ export async function step(
   };
   // SessionControl deduplicates retries by plugin, conversation and requestId.
   indicate(true);
+  const privateMain = () => pi.privateMain?.().catch(() => undefined);
   let referenceOK = !quoted;
   if (!pending.sent) {
     if (media) {
@@ -418,9 +405,7 @@ export async function step(
     }
     // A restored pre-upgrade memory-eligible tag must never carry quoted content.
     const reference =
-      quoted &&
-      !tag.includes(" @") &&
-      (await pi.privateMain?.().catch(() => undefined)) === conversation
+      quoted && !tag.includes(" @") && (await privateMain()) === conversation
         ? replyContext(m, bot, current.since)
         : undefined;
     if (reference) referenceOK = reference.verified;
@@ -445,18 +430,13 @@ export async function step(
     referenceOK &&
     !m.has_protected_content &&
     m.media_group_id == null &&
-    (!media ||
-      (!!m.photo &&
-        typeof m.caption === "string" &&
-        !!m.caption.trim() &&
-        m.caption.length <= 1024)) &&
+    (!media || (!!m.photo && validText(m.caption, 1024))) &&
     direct() &&
     last === n &&
     !muted &&
     !quiet(cfg, started);
   if (publicUpdates && media && !quoted)
-    publicUpdates =
-      (await pi.privateMain?.().catch(() => undefined)) === conversation;
+    publicUpdates = (await privateMain()) === conversation;
   let nextSample = started + (publicUpdates ? 3000 : 12000);
   const prompts = questions(cfg, api, pi, conversation, n, last);
   const saveUpdate = () => {
@@ -529,8 +509,7 @@ export async function step(
               check?.matched &&
               check.update?.event === update.event &&
               check.update.text === update.text &&
-              (await pi.privateMain().catch(() => undefined)) ===
-                conversation &&
+              (await privateMain()) === conversation &&
               cfg.commentary === true &&
               !quiet(cfg, now())
             ) {
@@ -556,7 +535,7 @@ export async function step(
           if (
             p?.matched &&
             (fresh || due) &&
-            (await pi.privateMain().catch(() => undefined)) === conversation &&
+            (await privateMain()) === conversation &&
             !quiet(cfg, now())
           ) {
             // Reserve before sending. A failed or ambiguous notice never replays the turn.

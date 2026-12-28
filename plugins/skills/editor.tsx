@@ -71,7 +71,10 @@ function Checks({ draft, others }: { draft: Draft; others: Draft[] }) {
   const [positive, yes] = useState(""),
     [negative, no] = useState("");
   const test = matcher(draft);
-  const compare = others.map((d) => ({ name: d.name, test: matcher(d) }));
+  const compare =
+    positive || negative
+      ? others.map((d) => ({ name: d.name, test: matcher(d) }))
+      : [];
   const cases = [positive, negative].flatMap((input, index) =>
     input
       .split("\n")
@@ -159,13 +162,17 @@ export function Editor({
     draft = edits ?? head?.draft;
   const changes = draft ? diff(head?.draft ?? blank, draft) : "";
   const problem = draft ? validate(draft) : "";
-  const others = items.filter((i) => i !== current).map((i) => i.head.draft);
+  const others = draft
+    ? items.filter((i) => i !== current).map((i) => i.head.draft)
+    : [];
   const search = query.trim().toLowerCase();
-  const visible = items.filter(({ head: { draft: d } }) =>
-    [d.name, d.description, d.triggers].some((s) =>
-      s.toLowerCase().includes(search),
-    ),
-  );
+  const visible = draft
+    ? []
+    : items.filter(({ head: { draft: d } }) =>
+        [d.name, d.description, d.triggers].some((s) =>
+          s.toLowerCase().includes(search),
+        ),
+      );
   if (sort === "Name")
     visible.sort((a, b) => a.head.draft.name.localeCompare(b.head.draft.name));
   const ref = current

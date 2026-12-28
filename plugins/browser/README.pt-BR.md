@@ -8,7 +8,7 @@ Use **Take control** antes de digitar dados sensíveis. As ferramentas do Browse
 
 Ao clicar em **Give control back**, o Pi Browser avisa o agente no chat principal da sessão privada. Isso pode iniciar uma resposta ou colocá-la na fila sem outra mensagem sua. O aviso não inclui dados da página ou da conta, não confirma login e não autoriza nova tentativa. Não há alerta separado pelo Telegram.
 
-## Ferramentas do agente · 0.5.9
+## Ferramentas do agente · 0.5.10
 
 Instale uma vez em **Global**. Chats e projetos atuais e novos herdam Browser tools, salvo quando **Inherit things** está desligado. Para desativar em um chat (inclusive na sessão de um bot) ou em um projeto e nos chats que herdam dele, abra **Settings → Agent tools → Browser tools** nesse local e escolha **Disable here** na opção herdada. Use **Enable** no mesmo local para reativar. Nada muda nos demais locais. O painel se desconecta e o Browser não aceita novas ações, inclusive de login. Isso não devolve o controle, não encerra a sessão no site nem revoga autorizações de login. As abas temporárias ainda expiram por inatividade. Para limitar só os agentes, use **Override here** e ajuste as opções individuais. O painel continua disponível.
 

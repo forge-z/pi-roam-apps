@@ -431,22 +431,21 @@ export default defineFacet((host, facet) => {
                 : 0,
             };
           }
-          if (input.action === "get") return view();
-          if (
-            input.revision !== revision() &&
-            !(
-              j &&
-              input.run === j.run &&
-              (input.action === "pause" || input.action === "stop")
-            )
-          )
+          const { action } = input;
+          if (action === "get") return view();
+          const interrupt =
+            j &&
+            input.run === j.run &&
+            (action === "pause" || action === "stop");
+          if (input.revision !== revision() && !interrupt)
             return view("State changed. Review before continuing.");
-          if (input.action === "verify" || input.action === "clear") {
+          const expected = saved ? saved.stamp : "";
+          if (action === "verify" || action === "clear") {
             if (ongoing(j) || !saved || input.run !== (j?.run ?? ""))
               return view("This review is not available.");
             let next: Assessment | undefined;
             let reason = "Review deleted.";
-            if (input.action === "verify") {
+            if (action === "verify") {
               if (saved.status !== "Unverified" || !canVerify())
                 return view("This run is not available for verification.");
               // The checklist or agent may have changed during the store read.
@@ -471,9 +470,7 @@ export default defineFacet((host, facet) => {
               };
               reason = updated.reason;
             }
-            if (
-              !(await store.swap({ ...key, expected: saved.stamp, next }, ctx))
-            ) {
+            if (!(await store.swap({ ...key, expected, next }, ctx))) {
               saved = await retained(session, j, ctx);
               return view("State changed. Review before continuing.");
             }
@@ -494,7 +491,7 @@ export default defineFacet((host, facet) => {
             return view(reason);
           }
           if (
-            input.action === "start" &&
+            action === "start" &&
             input.limits &&
             p?.status === "active" &&
             !ongoing(j)
@@ -585,12 +582,7 @@ export default defineFacet((host, facet) => {
               job.controller.signal.throwIfAborted();
               recheck(snap);
               if (saved || next) {
-                if (
-                  !(await store.swap(
-                    { ...key, expected: saved?.stamp ?? "", next },
-                    ctx,
-                  ))
-                )
+                if (!(await store.swap({ ...key, expected, next }, ctx)))
                   throw Error("Review again");
                 // A concurrent permanent removal can race the initial insert.
                 const found = await (
@@ -621,16 +613,16 @@ export default defineFacet((host, facet) => {
             return view();
           }
           if (j && ongoing(j)) {
-            if (input.action === "stop")
+            if (action === "stop")
               end(
                 j,
                 "Stopped",
                 "No further turns. Use Pi Stop for work already dispatched.",
               );
-            else if (input.action === "pause")
+            else if (action === "pause")
               end(j, "Paused", "No new turns. Time keeps counting.");
             else if (
-              input.action === "resume" &&
+              action === "resume" &&
               j.status === "Paused" &&
               !j.tag &&
               !limit(j, Date.now()) &&

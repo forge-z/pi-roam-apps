@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.26.6 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.26.7 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -8,7 +8,7 @@ Supports relative times, local dates, daily, weekdays (Mon–Fri) and a named we
 
 Telegram polls the scheduler every five seconds in-process via `forge.scheduler.telegram.v1` (trusted server plugins only), separately from the chat model. Requires verified binding and session access. Pausing a Telegram binding stops new delivery claims for it after reload, without cancelling approvals. This differs from disabling an agent tool. Overdue occurrences coalesce to one per reminder upon return. Claim before send: ambiguous or failed sends are not retried. Cancellation cannot recall a claimed message. `/quiet` silences notifications. Server-local `server/forge-scheduler/agenda.sqlite` holds plaintext reminders, last command receipt and up to 50 delivery states per binding (reserving one slot for the latest pending AI claim during its 30-minute tracking window). Protect backups. Unpairing does not delete records. Manage schedules in Telegram, not in the web settings.
 
-## Agent tools · 0.8.6
+## Agent tools · 0.8.7
 
 Keep the default in **Global → Settings → Agent tools → Scheduler**. To exclude one chat or project, open **Settings → Agent tools → Scheduler** there and choose **Disable here** on the inherited entry. Restore it under **Settings → Disabled here → Scheduler → Enable** at the same place. The next request loses or regains `reminders` in that chat or in existing and future chats inheriting from that project. Other projects and nearer overrides keep their settings.
 

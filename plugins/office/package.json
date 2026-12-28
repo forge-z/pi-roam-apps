@@ -1,6 +1,6 @@
 {
   "name": "forge-office",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "type": "module",
   "private": true,
   "description": "Preview session Office attachments as images or text and create validated copies locally.",

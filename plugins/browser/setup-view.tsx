@@ -1,9 +1,8 @@
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Setup } from "./own.ts";
-const none = [] as const;
 const labels: Record<string, string> = {
 	starting: "Starting setup…",
 	managed: "Chromium is installed. Check that it can start.",
@@ -21,18 +20,17 @@ const labels: Record<string, string> = {
 	unavailable: "Browser setup unavailable.",
 };
 export function SetupView({ session }: { session: SessionId }) {
-	const hold = useHeld(Setup, { session }, none);
+	const hold = useHeld(Setup, { session }, []);
 	const api = hold.kind === "ready" ? hold.held.plain : undefined;
 	const action = useAction(api);
-	const request = useRef(action.overlap);
-	request.current = action.overlap;
+	const request = useEffectEvent(action.overlap);
 	const [status, set] = useState("");
 	useEffect(() => {
 		if (!api || (status !== "" && status !== "installing")) return;
 		let active = true,
 			timer: ReturnType<typeof setTimeout> | undefined;
 		const check = async () => {
-			const result = await request.current((ctx) => api.status({}, ctx));
+			const result = await request((ctx) => api.status({}, ctx));
 			if (!active) return;
 			const next = result.kind === "done" ? result.value : "unavailable";
 			if (next === "installing" && status === "installing") timer = setTimeout(check, 2000);

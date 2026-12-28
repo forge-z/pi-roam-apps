@@ -1,6 +1,6 @@
 {
   "name": "forge-skills",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "type": "module",
   "private": true,
   "description": "Private skill drafts, trigger checks and versioned review without installation.",

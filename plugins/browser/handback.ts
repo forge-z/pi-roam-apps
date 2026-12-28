@@ -21,11 +21,7 @@ export async function notifyHandback(
 	if (principal.kind !== "person" || !current()) return;
 	// Allow a cold session to start under load. One budget, one attempt: a timeout
 	// during send is not proof that the session did not accept the event.
-	const timeout = AbortSignal.timeout(30_000);
-	const bounded = withAbortSignal(
-		context.abortSignal ? AbortSignal.any([timeout, context.abortSignal]) : timeout,
-		context,
-	);
+	const bounded = withAbortSignal(AbortSignal.timeout(30_000), context);
 	await host.root(async (server) => {
 		const control = await server.get(SessionControl, { session });
 		if (!current()) return;

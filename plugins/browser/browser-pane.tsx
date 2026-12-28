@@ -46,7 +46,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 	const sink = useRef<HTMLTextAreaElement>(null);
 	const address = useRef<HTMLInputElement>(null);
 	const [picking, setPicking] = useState(false);
-	const view = useView(session, canvas, box, () => {});
+	const view = useView(session, canvas, box);
 	const { state, current, acts, send, added } = view;
 	const stage = useRef<HTMLDivElement>(null);
 	const [zoom, magnify] = useState(1);

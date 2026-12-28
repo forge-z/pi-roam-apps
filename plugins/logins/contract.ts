@@ -12,21 +12,15 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { loginsPlugin as plugin } from "./plugin.ts";
 export const view = plugin.view("logins");
+const common = {
+  access: "Logins access",
+  unavailable:
+    "Browser sign-in is disabled here. Existing logins and grants are not deleted.",
+  name: "Logins",
+};
 export const labels = plugin.messages({
-  en: {
-    access: "Logins access",
-    unavailable:
-      "Browser sign-in is disabled here. Existing logins and grants are not deleted.",
-    name: "Logins",
-    manage: "Manage private logins",
-  },
-  "pt-BR": {
-    access: "Logins access",
-    unavailable:
-      "Browser sign-in is disabled here. Existing logins and grants are not deleted.",
-    name: "Logins",
-    manage: "Gerenciar logins privados",
-  },
+  en: { ...common, manage: "Manage private logins" },
+  "pt-BR": { ...common, manage: "Gerenciar logins privados" },
 });
 export const Availability = plugin.thing("availability", {
   version: 1,

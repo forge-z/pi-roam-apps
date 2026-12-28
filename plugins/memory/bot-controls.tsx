@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import type { SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useHeld, useAction } from "@earendil-works/pi-roam/v1/web";
 import { BotControls, type Choice, type Status } from "./bots.ts";
-const none = [] as const;
 const confirmations: Partial<Record<Choice, string>> = {
   enable:
     "Enable private memory for ALL current and future verified bots on this Telegram account? Each bot gets its own separate memory.",
@@ -16,7 +15,7 @@ export function TelegramDefaults({
   workspace: WorkspaceId;
   linked: boolean;
 }) {
-  const hold = useHeld(BotControls, { session: workspace as SessionId }, none);
+  const hold = useHeld(BotControls, { session: workspace as SessionId }, []);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const action = useAction(api);
   const [state, set] = useState<Status>();

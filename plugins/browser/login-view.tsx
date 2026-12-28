@@ -1,27 +1,23 @@
 import { Button } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { Reference, SessionId } from "@earendil-works/pi-roam/v1";
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useState, useRef } from "react";
 import { Login } from "./own.ts";
 import styles from "./browser-pane.module.css";
-const read = [] as const;
+
+type LoginOptions = Awaited<ReturnType<Reference<typeof Login>["options"]>>;
+
 export function LoginView({ session, tab, origin }: { session: SessionId; tab: string; origin: string }) {
-	const hold = useHeld(Login, { session }, read);
+	const hold = useHeld(Login, { session }, []);
 	const service = hold.kind === "ready" ? hold.held.plain : undefined;
 	const { run, overlap } = useAction(service);
-	const request = useRef(overlap);
-	request.current = overlap;
+	const request = useEffectEvent(overlap);
 	const [banner, show] = useState("");
 	const [refresh, retry] = useState(0);
 	const [busy, wait] = useState(false);
 	const pending = useRef(false);
 	const expires = useRef(0);
-	const [choices, set] = useState<{
-		ticket: string;
-		action: string;
-		allowed: boolean;
-		items: readonly { name: string; id: string }[];
-	}>();
+	const [choices, set] = useState<LoginOptions>();
 	useEffect(() => {
 		let active = true;
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,17 +30,21 @@ export function LoginView({ session, tab, origin }: { session: SessionId; tab: s
 			set(undefined);
 			show("Login options expired.");
 		};
-		void request.current((ctx) => service.options({ tab, origin }, ctx)).then((r) => {
-			if (!active) return;
-			if (r.kind !== "done" || (!r.value.items.length && !r.value.allowed)) {
-				show(refresh ? "No matching login available." : "");
-				return;
-			}
-			if (Date.now() >= until) return expire();
-			set(r.value);
-			show("");
-			if (r.value.items.length) timer = setTimeout(expire, until - Date.now());
-		}).catch(() => { if (active && refresh) show("Login unavailable."); });
+		void request((ctx) => service.options({ tab, origin }, ctx))
+			.then((r) => {
+				if (!active) return;
+				if (r.kind !== "done" || (!r.value.items.length && !r.value.allowed)) {
+					show(refresh ? "No matching login available." : "");
+					return;
+				}
+				if (Date.now() >= until) return expire();
+				set(r.value);
+				show("");
+				if (r.value.items.length) timer = setTimeout(expire, until - Date.now());
+			})
+			.catch(() => {
+				if (active && refresh) show("Login unavailable.");
+			});
 		return () => {
 			active = false;
 			clearTimeout(timer);

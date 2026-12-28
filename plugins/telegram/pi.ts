@@ -1,5 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { Continuation, Lane } from "./contract.ts";
+import { matchesTag } from "./progress.ts";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -25,16 +26,6 @@ import { SessionControl, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { available, telegram } from "./plugin.ts";
 import type { BridgeConfig, Pi } from "./bridge.ts";
 
-function timedContext(context: Context, ms: number) {
-  const timeout = AbortSignal.timeout(ms);
-  return withAbortSignal(
-    context.abortSignal
-      ? AbortSignal.any([context.abortSignal, timeout])
-      : timeout,
-    context,
-  );
-}
-
 // Keep Telegram messages attributed to the plugin, never impersonate a browser user.
 export function adapter(
   host: Pick<Host<PiRoamPrincipal>, "root" | "get">,
@@ -48,6 +39,12 @@ export function adapter(
     root.get(SessionAccess, { session, callerKey });
   const defined = <T>(source: Watchable<T>, root: Ctx<PiRoamPrincipal>) =>
     until(source, (value) => value !== undefined, root);
+  async function requireAccess(root: Ctx<PiRoamPrincipal>, message: string) {
+    const rights = await defined((await accessLink(root)).answer, root);
+    if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
+      throw Error(message);
+    return rights;
+  }
   async function access<T>(
     fn: (
       root: Ctx<PiRoamPrincipal>,
@@ -58,9 +55,7 @@ export function adapter(
     scope = context,
   ) {
     return host.root(async (root) => {
-      const rights = await defined((await accessLink(root)).answer, root);
-      if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
-        throw Error("Session access denied");
+      const rights = await requireAccess(root, "Session access denied");
       const agent = await root.get(AgentKind.contract, {
         workspace: session,
         thing: rights.agentThing,
@@ -75,9 +70,7 @@ export function adapter(
   async function privateSession(root: Ctx<PiRoamPrincipal>) {
     const owner = await (await root.get(Things, {})).owner({}, root);
     if (owner !== person) throw Error("Owner required");
-    const rights = await defined((await accessLink(root)).answer, root);
-    if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
-      throw Error("Access denied");
+    const rights = await requireAccess(root, "Access denied");
     for (const thing of [NO_THING, rights.agentThing]) {
       const share = await root.get(ShareList, { workspace: session, thing });
       const { rows } = await defined(share.list, root);
@@ -118,7 +111,8 @@ export function adapter(
   return {
     watch: async ({ conversation, tag }) => {
       if (cfg.followups !== true) return;
-      const deadline = () => timedContext(context, 5000);
+      const deadline = () =>
+        withAbortSignal(AbortSignal.timeout(5000), context);
       const snapshot = () =>
         access(async (root, main, agent) => {
           if (main !== conversation) throw Error("Main changed");
@@ -233,7 +227,7 @@ export function adapter(
         if (main !== conversation) return;
         await privateSession(root);
         const remote = await root.get(Lane, { session });
-        const scope = timedContext(root, 2500);
+        const scope = withAbortSignal(AbortSignal.timeout(2500), root);
         const commentary = cfg.commentary === true && cfg.progress !== false;
         const result = await remote.progress(
           commentary && after !== undefined
@@ -292,16 +286,16 @@ export function adapter(
         // Pi Roam 1.12 exposes the provider's supported levels in picker order.
         const levels = entry.thinkingLevels;
         if (!pick) return { current, version, levels, providers };
+        const { effort = current?.thinking } = pick;
+        const level = levels.find((l) => l === effort);
         if (
           pick.effort !== undefined &&
           (current?.provider !== key.provider ||
             current?.model !== key.model ||
-            !levels.some((l) => l === pick.effort))
+            level === undefined)
         )
           return "Unsupported thinking level.";
-        const thinking =
-          levels.find((l) => l === (pick.effort ?? current?.thinking)) ??
-          levels[0];
+        const thinking = level ?? levels[0];
         if (!thinking) return "Model unavailable.";
         const model = { ...key, thinking };
         if (
@@ -362,12 +356,7 @@ export function adapter(
         );
         if (answer.state === "working") return { kind: "wait" as const };
         const last = answer.answers.at(-1);
-        if (
-          !last ||
-          last.author?.kind !== "plugin" ||
-          last.author.plugin !== telegram.name ||
-          last.author.name !== tag
-        )
+        if (!last || !matchesTag(last.author, tag))
           return last && last.at >= started
             ? { kind: "skip" as const }
             : { kind: "wait" as const };

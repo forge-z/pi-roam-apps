@@ -63,36 +63,20 @@ export async function installLibraries(home: string) {
 			env: { PATH: "/usr/bin:/bin", HOME: temp, LANG: "C", APT_CONFIG: config },
 			timeout: 180000,
 		};
-		const apt = (...args: string[]) =>
-			run(
-				"/usr/bin/apt-get",
-				[
-					"-o",
-					`Dir::State::status=${temp}/status`,
-					"-o",
-					`Dir::State::extended_states=${temp}/extended_states`,
-					"-o",
-					`Dir::Etc::sourcelist=${temp}/sources.list`,
-					"-o",
-					`Dir::Etc::sourceparts=${temp}/empty`,
-					"-o",
-					`Dir::State::lists=${temp}/lists`,
-					"-o",
-					`Dir::Cache::archives=${temp}/archives`,
-					"-o",
-					"Dir::Cache::pkgcache=",
-					"-o",
-					"Dir::Cache::srcpkgcache=",
-					"-o",
-					"Acquire::Languages=none",
-					"-o",
-					"APT::Update::Error-Mode=any",
-					"-o",
-					"Acquire::AllowInsecureRepositories=false",
-					...args,
-				],
-				options,
-			);
+		const settings = [
+			`Dir::State::status=${temp}/status`,
+			`Dir::State::extended_states=${temp}/extended_states`,
+			`Dir::Etc::sourcelist=${temp}/sources.list`,
+			`Dir::Etc::sourceparts=${temp}/empty`,
+			`Dir::State::lists=${temp}/lists`,
+			`Dir::Cache::archives=${temp}/archives`,
+			"Dir::Cache::pkgcache=",
+			"Dir::Cache::srcpkgcache=",
+			"Acquire::Languages=none",
+			"APT::Update::Error-Mode=any",
+			"Acquire::AllowInsecureRepositories=false",
+		].flatMap((setting) => ["-o", setting]);
+		const apt = (...args: string[]) => run("/usr/bin/apt-get", [...settings, ...args], options);
 		await apt("update");
 		await apt("--download-only", "--no-install-recommends", "--no-remove", "-y", "install", ...packages);
 		const archives = (await readdir(join(temp, "archives"))).filter((file) => file.endsWith(".deb"));

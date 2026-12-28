@@ -2,10 +2,10 @@
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { addToMessage } from "./composer-bridge.ts";
 import { BrowserView } from "./own.ts";
-import { ViewLink } from "./view-link.ts";
+import { connectView } from "./view-link.ts";
 import type { Box, BrowserState, PageOptions, PaneMessage, ServerMessage } from "./wire.ts";
 
 type ViewState = {
@@ -29,52 +29,41 @@ export type View = ViewState & {
 	readonly forget: (what: "options" | "probed" | "why") => void;
 };
 
-const NOTHING = [] as const;
-
 export function useView(
 	session: SessionId,
 	canvas: RefObject<HTMLCanvasElement | null>,
 	box: RefObject<HTMLElement | null>,
-	onPicture: () => void,
 ): View {
-	const hold = useHeld(BrowserView, { session }, NOTHING);
+	const hold = useHeld(BrowserView, { session }, []);
 	const view = hold.kind === "ready" ? hold.held.plain : undefined;
-	const action = useAction(view);
-	const run = useRef(action.overlap);
-	run.current = action.overlap;
-	const link = useRef<ViewLink>(undefined);
+	const { overlap } = useAction(view);
+	const run = useEffectEvent(overlap);
+	const link = useRef<ReturnType<typeof connectView>>(undefined);
 	const [told, setTold] = useState(EMPTY);
-	const picture = useRef(onPicture);
-	picture.current = onPicture;
 
 	useEffect(() => {
 		if (view === undefined) return;
 		let onScreen = false;
 		const seen = () => link.current?.send({ type: "visible", on: onScreen && document.visibilityState === "visible" });
-		const opened = new ViewLink(
-			(context) => view.attach({}, context),
-			() => run.current,
-			{
-				onOpened: seen,
-				onRefused: () => setTold((now) => ({ ...now, refused: true })),
-				onPicture: async (jpeg) => {
-					try {
-						const image = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
-						draw(canvas.current, image);
-						picture.current();
-						setTold((now) => (now.drawn ? now : { ...now, drawn: true }));
-					} catch {
-						// A picture that can't be drawn is skipped for the next.
-					} finally {
-						opened.send({ type: "drawn" });
-					}
-				},
-				onMessage: (message) => {
-					if (message.type === "picked") addToMessage(session, message.pick);
-					setTold((now) => after(now, message));
-				},
+		const opened = connectView((context) => view.attach({}, context), run, {
+			onOpened: seen,
+			onRefused: () => setTold((now) => ({ ...now, refused: true })),
+			onPicture: async (jpeg) => {
+				try {
+					const image = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
+					draw(canvas.current, image);
+					setTold((now) => (now.drawn ? now : { ...now, drawn: true }));
+				} catch {
+					// A picture that can't be drawn is skipped for the next.
+				} finally {
+					opened.send({ type: "drawn" });
+				}
 			},
-		);
+			onMessage: (message) => {
+				if (message.type === "picked") addToMessage(session, message.pick);
+				setTold((now) => after(now, message));
+			},
+		});
 		link.current = opened;
 		// Pictures come only while the pane is on screen.
 		const observer = new IntersectionObserver(([entry]) => {

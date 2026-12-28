@@ -25,14 +25,7 @@ import {
   SessionParts,
   sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import {
-  office,
-  Desk,
-  names,
-  type PanelInput,
-  Tools,
-  available,
-} from "./contract.ts";
+import { office, Desk, names, Tools, available } from "./contract.ts";
 import { Editor } from "./editor.tsx";
 const pane = plugin("forge.office").sidePart<undefined>("pane");
 const labels = office.messages({
@@ -95,16 +88,15 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
-const none = [] as const;
 function Enabled({ session }: { session: SessionId }) {
-  const hold = useHeld(Desk, { session }, none),
+  const hold = useHeld(Desk, { session }, []),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
   if (!api) return <p>Open Office in a private session on This device.</p>;
   return (
     <Editor
       key={session}
-      send={async (input: PanelInput) => {
+      send={async (input) => {
         const result = await act.overlap((ctx) => api.panel(input, ctx));
         if (result.kind !== "done") throw Error("Unavailable");
         return result.value;

@@ -23,39 +23,22 @@ export type LinkEvents = {
 
 const FINAL: ReadonlySet<string> = new Set(["forbidden", "gone", "invalid"]);
 
-export class ViewLink {
-	readonly #attach: (context: Context) => Promise<{ readonly url: string }>;
-	readonly #runOf: () => Action["overlap"];
-	readonly #events: LinkEvents;
-	readonly #loop: { stop(): void };
-	#socket: WebSocket | undefined;
-	#final = false;
+export function connectView(
+	attach: (context: Context) => Promise<{ readonly url: string }>,
+	run: Action["overlap"],
+	view: LinkEvents,
+) {
+	let current: WebSocket | undefined;
+	let final = false;
+	const loop = keepConnected({ open, onState: () => {}, canRetry: async () => !final, environment: ENVIRONMENT });
+	return {
+		send(message: PaneMessage) {
+			if (current?.readyState === WebSocket.OPEN) current.send(JSON.stringify(message));
+		},
+		stop: loop.stop,
+	};
 
-	constructor(
-		attach: (context: Context) => Promise<{ readonly url: string }>,
-		runOf: () => Action["overlap"],
-		events: LinkEvents,
-	) {
-		this.#attach = attach;
-		this.#runOf = runOf;
-		this.#events = events;
-		this.#loop = keepConnected({
-			open: (socketEvents) => this.#open(socketEvents),
-			onState: () => {},
-			canRetry: async () => !this.#final,
-			environment: ENVIRONMENT,
-		});
-	}
-
-	send(message: PaneMessage): void {
-		if (this.#socket?.readyState === WebSocket.OPEN) this.#socket.send(JSON.stringify(message));
-	}
-
-	stop(): void {
-		this.#loop.stop();
-	}
-
-	#open(events: SocketEvents): LoopLink {
+	function open(events: SocketEvents): LoopLink {
 		const listeners: (() => void)[] = [];
 		const abort = new AbortController();
 		let socket: WebSocket | undefined;
@@ -65,21 +48,21 @@ export class ViewLink {
 			abort.abort();
 			clearTimeout(silence);
 			socket?.close();
-			if (this.#socket === socket) this.#socket = undefined;
+			if (current === socket) current = undefined;
 			for (const listener of listeners) listener();
 		};
 		const refused = () => {
-			this.#final = true;
-			this.#events.onRefused();
+			final = true;
+			view.onRefused();
 		};
 		const heard = () => {
 			events.received();
 			clearTimeout(silence);
 			silence = setTimeout(end, 3 * PING_MS);
 		};
-		void this.#runOf()(async (ctx) => {
+		void run(async (ctx) => {
 			try {
-				return (await this.#attach(withAbortSignal(abort.signal, ctx))).url;
+				return (await attach(withAbortSignal(abort.signal, ctx))).url;
 			} catch (error) {
 				if (isChordError(error) && FINAL.has(error.code)) return undefined;
 				throw error;
@@ -95,17 +78,17 @@ export class ViewLink {
 			socket.binaryType = "arraybuffer";
 			socket.onopen = () => {
 				if (abort.signal.aborted) return;
-				this.#socket = socket;
+				current = socket;
 				events.opened();
 				heard();
-				this.#events.onOpened();
+				view.onOpened();
 			};
 			socket.onmessage = ({ data }) => {
 				if (abort.signal.aborted) return;
 				heard();
-				if (data instanceof ArrayBuffer) this.#events.onPicture(data);
+				if (data instanceof ArrayBuffer) view.onPicture(data);
 				// The server's own messages.
-				else this.#events.onMessage(JSON.parse(String(data)) as ServerMessage);
+				else view.onMessage(JSON.parse(String(data)) as ServerMessage);
 			};
 			socket.onclose = ({ code }) => {
 				if (abort.signal.aborted) return;
@@ -135,13 +118,11 @@ const ENVIRONMENT: LoopEnvironment = {
 		const visible = () => {
 			if (document.visibilityState === "visible") listener();
 		};
-		window.addEventListener("online", listener);
-		window.addEventListener("pageshow", listener);
-		document.addEventListener("visibilitychange", visible);
-		return () => {
-			window.removeEventListener("online", listener);
-			window.removeEventListener("pageshow", listener);
-			document.removeEventListener("visibilitychange", visible);
-		};
+		const controller = new AbortController();
+		const { signal } = controller;
+		window.addEventListener("online", listener, { signal });
+		window.addEventListener("pageshow", listener, { signal });
+		document.addEventListener("visibilitychange", visible, { signal });
+		return () => controller.abort();
 	},
 };

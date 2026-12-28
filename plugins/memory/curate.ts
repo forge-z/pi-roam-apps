@@ -1,9 +1,8 @@
 import type { Merge } from "./contract.ts";
-import { concepts } from "./concepts.ts";
+import { common, concepts } from "./concepts.ts";
 import {
   stored,
   manualKey,
-  parse,
   stamp,
   textLimit,
   update,
@@ -12,46 +11,48 @@ import {
 } from "./core.ts";
 const normal = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const editable = (n: Note) => manualKey(n.key);
-export function audit(data: Snapshot, dream = false) {
-  const notes = parse(data).filter(editable);
-  const pairs = [];
-  // Normalize once per note, not for every pair (up to 4,950 per book).
-  const exact = notes.map((n) => normal(n.text));
-  const terms = exact.map((text) => new Set(text.match(/\p{L}+|\d+/gu) ?? []));
-  const topics = exact.map((text) =>
-    /^([^:=]{3,40})[:=]/.exec(text)?.[1].trim(),
-  );
-  const negative = terms.map((words) =>
-    ["never", "nunca", "não", "not"].some((w) => words.has(w)),
-  );
-  const signals = dream ? notes.map((n) => features(n.text)) : [];
+// Reports only count matches. Build and sort the full review list only for readers.
+export function* matches(data: Snapshot, dream: boolean) {
+  const notes = stored(data)
+    .filter(editable)
+    .map(({ key, text }) => {
+      const exact = normal(text);
+      const terms = new Set(exact.match(/\p{L}+|\d+/gu) ?? []);
+      const topic = /^([^:=]{3,40})[:=]/.exec(exact)?.[1].trim();
+      const negative = ["never", "nunca", "não", "not"].some((w) =>
+        terms.has(w),
+      );
+      const signals = dream ? features(text, exact) : undefined;
+      return { key, exact, terms, topic, negative, signals };
+    });
+  type Row = (typeof notes)[number];
+  function reason(a: Row, b: Row) {
+    if (a.exact === b.exact) return "duplicate";
+    if (a.topic && a.topic === b.topic) return "possible conflict";
+    const overlap = common(a.terms, b.terms);
+    const x = a.terms.size,
+      y = b.terms.size;
+    if (
+      a.negative !== b.negative &&
+      overlap >= 4 &&
+      overlap >= 0.8 * Math.max(x, y)
+    )
+      return "possible conflict";
+    const hint = a.signals && b.signals && compare(a.signals, b.signals);
+    if (hint === "conflict") return "possible conflict";
+    if (overlap >= 5 && overlap / (x + y - overlap) >= 0.8)
+      return "related wording; check for contradiction";
+    if (hint) return "related concepts; verify scope";
+  }
   for (const [i, a] of notes.entries())
     for (let j = i + 1; j < notes.length; j++) {
-      const b = notes[j];
-      const overlap = common(terms[i], terms[j]);
-      const similar =
-        overlap >= 5 &&
-        overlap / (terms[i].size + terms[j].size - overlap) >= 0.8;
-      const same = exact[i] === exact[j];
-      const conflict =
-        (topics[i] && topics[i] === topics[j]) ||
-        (overlap >= 4 &&
-          overlap >= 0.8 * Math.max(terms[i].size, terms[j].size) &&
-          negative[i] !== negative[j]);
-      const hint = dream && !same ? compare(signals[i], signals[j]) : undefined;
-      if (same || conflict || similar || hint)
-        pairs.push({
-          keep: a.key,
-          drop: b.key,
-          reason: same
-            ? "duplicate"
-            : conflict || hint === "conflict"
-              ? "possible conflict"
-              : similar
-                ? "related wording; check for contradiction"
-                : "related concepts; verify scope",
-        });
+      const b = notes[j],
+        why = reason(a, b);
+      if (why) yield { keep: a.key, drop: b.key, reason: why };
     }
+}
+export function audit(data: Snapshot, dream = false) {
+  const pairs = [...matches(data, dream)];
   if (dream) {
     const priority = (reason: string) =>
       reason === "possible conflict" ? 0 : reason === "duplicate" ? 1 : 2;
@@ -86,7 +87,7 @@ export function consolidate(
 }
 const day = 86400000;
 export function stale(data: Snapshot, now = Date.now()) {
-  return parse(data)
+  return stored(data)
     .filter(editable)
     .flatMap((n) => {
       const days = Math.floor((now - Date.parse(n.date)) / day);
@@ -101,7 +102,7 @@ export function weekly(data: Snapshot, person: string, now = Date.now()) {
   );
   if (!setting || !(now - Date.parse(setting.date) >= 7 * day)) return;
   const count = stale(notes, now).length,
-    pairs = audit(notes).length;
+    pairs = matches(notes, false).reduce((total) => total + 1, 0);
   return {
     change: {
       key: setting.key,
@@ -155,8 +156,8 @@ const timeUnits = [
 const units = new Map(
   timeUnits.flatMap((row, i) => row.split(" ").map((w) => [w, i] as const)),
 );
-function features(text: string) {
-  const folded = normal(text).normalize("NFD").replace(/\p{M}/gu, "");
+function features(text: string, normalized: string) {
+  const folded = normalized.normalize("NFD").replace(/\p{M}/gu, "");
   const words = folded.match(/\p{L}+/gu) ?? [];
   const markers = new Set(
     words.flatMap((w) => (states.has(w) ? [states.get(w)!] : [])),
@@ -177,11 +178,6 @@ function features(text: string) {
     numbers: (folded.match(/[+-]?\d+(?:[.,]\d+)*%?/g) ?? []).join("|"),
   };
 }
-function common<T>(a: Set<T>, b: Set<T>) {
-  let total = 0;
-  for (const t of a) if (b.has(t)) total++;
-  return total;
-}
 function compare(
   a: ReturnType<typeof features>,
   b: ReturnType<typeof features>,
@@ -199,11 +195,13 @@ function compare(
     a.durations.length === 1 &&
     b.durations.length === 1 &&
     a.durations[0] !== b.durations[0];
-  const sameSubject =
+  if (
+    (opposite || changedUnit) &&
     a.subject.size >= 2 &&
     a.subject.size === b.subject.size &&
-    common(a.subject, b.subject) === a.subject.size;
-  if (sameSubject && (opposite || changedUnit)) return "conflict";
+    common(a.subject, b.subject) === a.subject.size
+  )
+    return "conflict";
   if (!close && !related) return;
   if (
     a.negative !== b.negative ||

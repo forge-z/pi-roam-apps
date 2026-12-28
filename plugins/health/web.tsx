@@ -95,13 +95,12 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
-const none = [] as const;
 function Enabled({ session }: { session: SessionId }) {
   const [panel] = useState(() => uuidv7());
-  const hold = useHeld(Review, { session, panel }, none);
+  const hold = useHeld(Review, { session, panel }, []);
   const api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
-  const watch = useHeld(Continuous, { session }, none);
+  const watch = useHeld(Continuous, { session }, []);
   const continuous = watch.kind === "ready" ? watch.held.plain : undefined;
   const manage = useAction(continuous);
   const rows = useDisplay(prefRows);

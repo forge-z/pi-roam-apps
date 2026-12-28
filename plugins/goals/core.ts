@@ -98,13 +98,9 @@ export function same(a: Plan, b: Plan) {
   );
 }
 export function limit(r: Run, now: number) {
-  return now >= r.deadline
-    ? "Time limit"
-    : r.spent >= r.limits.tokens
-      ? "Token threshold"
-      : r.used >= r.limits.turns
-        ? "Turn limit"
-        : "";
+  if (now >= r.deadline) return "Time limit";
+  if (r.spent >= r.limits.tokens) return "Token threshold";
+  return r.used >= r.limits.turns ? "Turn limit" : "";
 }
 export function end(
   r: Pick<Run, "status" | "reason">,

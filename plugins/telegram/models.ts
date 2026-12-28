@@ -63,18 +63,18 @@ export async function modelPage(
     providers.length === 1
       ? providers[0]
       : providers.find((p) => p.id === provider);
-  const entries: Entry[] = source
-    ? source.models.map((m) => [
-        (current?.provider === source.id && current.model === m.id
-          ? "✓ "
-          : "") + m.name,
-        select(source.id, m.id),
-      ])
-    : providers.map((p) => [
-        (p.id === current?.provider ? "✓ " : "") + p.name,
-        "model|" + JSON.stringify([p.id, 0]),
-      ]);
-  for (const item of entries.slice(offset, offset + 8)) row(item);
+  const entries = source ? source.models : providers;
+  for (const item of entries.slice(offset, offset + 8)) {
+    const selected = source
+      ? current?.provider === source.id && current.model === item.id
+      : current?.provider === item.id;
+    row([
+      (selected ? "✓ " : "") + item.name,
+      source
+        ? select(source.id, item.id)
+        : "model|" + JSON.stringify([item.id, 0]),
+    ]);
+  }
   const nav: Entry[] = [];
   const go = (start: number) => "model|" + JSON.stringify([source?.id, start]);
   if (offset) nav.push(["← Previous", go(offset - 8)]);

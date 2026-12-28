@@ -12,7 +12,7 @@ import { CHOOSE, DESCRIBE, OPTIONS, SELECT_ALL } from "./in-page.ts";
 import { keyEvents } from "./keys.ts";
 import { TEXT_MAX } from "./limits.ts";
 import type { Cdp } from "./pipe.ts";
-import { type Frame, type NodeAt, snapshot } from "./snapshot.ts";
+import { type Frame, type NodeAt, snapshot, type SnapshotSource } from "./snapshot.ts";
 import type { Box, Move, PageOptions, Size } from "./wire.ts";
 
 export type Send = (method: string, params?: object, session?: string) => Promise<Cdp>;
@@ -38,7 +38,7 @@ export class Tab {
 	/** Why the last page did not open. */
 	problem: "blocked" | "failed" | undefined;
 	readonly diagnostics = new Diagnostics();
-	readonly #send: Send;
+	readonly #send: SnapshotSource["send"];
 	readonly #guard: Guard;
 	readonly #changed: () => void;
 	/** The sessions of frames that have their own, by frame id. */
@@ -65,6 +65,11 @@ export class Tab {
 		this.#changed = changed;
 	}
 
+	/** Page commands always use this tab's session. Frame commands name their own session explicitly. */
+	#page(method: string, params: object = {}): Promise<Cdp> {
+		return this.#send(method, params, this.session);
+	}
+
 	/** Every DevTools session of the page: its own, then its frames'. */
 	owns(session: string): boolean {
 		return session === this.session || [...this.#frames.values()].includes(session);
@@ -73,9 +78,9 @@ export class Tab {
 	/** Follows the page, before it runs. */
 	async start(size: Size, phone: boolean): Promise<void> {
 		await Promise.all([this.#follow(this.session), this.resize(size, phone)]);
-		await this.#send("Page.setInterceptFileChooserDialog", { enabled: true }, this.session);
+		await this.#page("Page.setInterceptFileChooserDialog", { enabled: true });
 		// Its page behaves as the one in front, also while another tab shows.
-		await this.#send("Emulation.setFocusEmulationEnabled", { enabled: true }, this.session);
+		await this.#page("Emulation.setFocusEmulationEnabled", { enabled: true });
 	}
 
 	async #follow(session: string): Promise<void> {
@@ -100,18 +105,15 @@ export class Tab {
 
 	async resize({ width, height }: Size, phone: boolean): Promise<void> {
 		// A wheel turn outside the window's own area scrolls nothing, so the window is as large as the page.
-		const { windowId } = await this.#send("Browser.getWindowForTarget", {}, this.session);
-		await this.#send(
-			"Browser.setWindowBounds",
-			{ windowId, bounds: { width: width + 40, height: height + 200 } },
-			this.session,
-		);
-		await this.#send(
-			"Emulation.setDeviceMetricsOverride",
-			{ width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone },
-			this.session,
-		);
-		await this.#send("Emulation.setTouchEmulationEnabled", { enabled: phone }, this.session);
+		const { windowId } = await this.#page("Browser.getWindowForTarget");
+		await this.#page("Browser.setWindowBounds", { windowId, bounds: { width: width + 40, height: height + 200 } });
+		await this.#page("Emulation.setDeviceMetricsOverride", {
+			width,
+			height,
+			deviceScaleFactor: phone ? 2 : 1,
+			mobile: phone,
+		});
+		await this.#page("Emulation.setTouchEmulationEnabled", { enabled: phone });
 	}
 
 	// What the page tells.
@@ -221,7 +223,7 @@ export class Tab {
 		// Chromium keeps pages off file: and chrome: themselves; what still gets here (blob:, data:) is left at once.
 		if (unreachable === undefined && !isWeb(url) && url !== "about:blank" && url !== "") {
 			this.#set({ problem: "blocked" });
-			void this.#send("Page.navigate", { url: "about:blank" }, this.session).catch(() => {});
+			void this.#page("Page.navigate", { url: "about:blank" }).catch(() => {});
 		}
 	}
 
@@ -242,20 +244,20 @@ export class Tab {
 		this.problem = undefined;
 		this.#set({ loading: true });
 		// Answers once the server did; a page that never answers is the caller's to stop waiting for.
-		const answer = await this.#send("Page.navigate", { url }, this.session);
+		const answer = await this.#page("Page.navigate", { url });
 		if (answer.errorText !== undefined && answer.errorText !== "net::ERR_ABORTED") this.#set({ loading: false });
 	}
 
 	/** False when there is no history entry in that direction. */
 	async move(to: Move): Promise<boolean> {
 		if (to === "reload" || to === "stop") {
-			await this.#send(to === "reload" ? "Page.reload" : "Page.stopLoading", {}, this.session);
+			await this.#page(to === "reload" ? "Page.reload" : "Page.stopLoading");
 			return true;
 		}
-		const { currentIndex, entries } = await this.#send("Page.getNavigationHistory", {}, this.session);
+		const { currentIndex, entries } = await this.#page("Page.getNavigationHistory");
 		const entry = entries[currentIndex + (to === "back" ? -1 : 1)];
 		if (entry === undefined) return false;
-		await this.#send("Page.navigateToHistoryEntry", { entryId: entry.id }, this.session);
+		await this.#page("Page.navigateToHistoryEntry", { entryId: entry.id });
 		return true;
 	}
 
@@ -270,11 +272,9 @@ export class Tab {
 
 	/** Chromium tells a new title late, and not always: read from the page once it loaded. */
 	async #readTitle(): Promise<void> {
-		const answer = await this.#send(
-			"Runtime.evaluate",
-			{ expression: "document.title", returnByValue: true },
-			this.session,
-		).catch(() => undefined);
+		const answer = await this.#page("Runtime.evaluate", { expression: "document.title", returnByValue: true }).catch(
+			() => undefined,
+		);
 		if (typeof answer?.result.value === "string") this.titled(answer.result.value);
 	}
 
@@ -284,7 +284,7 @@ export class Tab {
 		this.#alive();
 		return snapshot(
 			{
-				send: (method, params, session) => this.#send(method, params, session),
+				send: this.#send,
 				call: (at, source) => this.#call(at, source),
 				refOf: (at) => this.#refOf(at),
 				frameIn: (at) => this.#frameIn(at),
@@ -296,11 +296,11 @@ export class Tab {
 
 	async picture(clip?: Box): Promise<string> {
 		this.#alive();
-		const { data } = await this.#send(
-			"Page.captureScreenshot",
-			{ format: "jpeg", quality: 70, ...(clip === undefined ? {} : { clip: { ...clip, scale: 1 } }) },
-			this.session,
-		);
+		const { data } = await this.#page("Page.captureScreenshot", {
+			format: "jpeg",
+			quality: 70,
+			...(clip === undefined ? {} : { clip: { ...clip, scale: 1 } }),
+		});
 		return data;
 	}
 
@@ -310,7 +310,7 @@ export class Tab {
 	}
 
 	async documentId(): Promise<string> {
-		const tree = await this.#send("Page.getFrameTree", {}, this.session);
+		const tree = await this.#page("Page.getFrameTree");
 		return tree.frameTree.frame.loaderId;
 	}
 	async signIn(
@@ -326,7 +326,7 @@ export class Tab {
 	): Promise<string | boolean> {
 		const {
 			frameTree: { frame },
-		} = await this.#send("Page.getFrameTree", {}, this.session);
+		} = await this.#page("Page.getFrameTree");
 		if (
 			!loader ||
 			frame.loaderId !== loader ||
@@ -336,25 +336,21 @@ export class Tab {
 			/[?#]/.test(url)
 		)
 			return false;
-		const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
+		const { executionContextId } = await this.#page("Page.createIsolatedWorld", { frameId: frame.id });
 		if (!executionContextId || (await this.documentId()) !== loader) return false;
-		if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: true }, this.session);
+		if (auth) await this.#page("Network.setBypassServiceWorker", { bypass: true });
 		try {
 			if (auth && !(await auth.valid())) return false;
 			if (auth) this.#redirect = new LoginRedirect(loader, JSON.parse(auth.shape)[0]);
 			const args = auth ? [url, auth.shape, auth.user, auth.password] : [url];
-			const answer = await this.#send(
-				"Runtime.callFunctionOn",
-				{
-					executionContextId,
-					functionDeclaration: SIGN_IN,
-					arguments: args.map((value) => ({ value })),
-					awaitPromise: true,
-					returnByValue: true,
-					silent: true,
-				},
-				this.session,
-			);
+			const answer = await this.#page("Runtime.callFunctionOn", {
+				executionContextId,
+				functionDeclaration: SIGN_IN,
+				arguments: args.map((value) => ({ value })),
+				awaitPromise: true,
+				returnByValue: true,
+				silent: true,
+			});
 			if (answer.exceptionDetails) return false;
 			const value = answer.result?.value;
 			if (auth && value === true) {
@@ -364,7 +360,7 @@ export class Tab {
 			return auth ? value === true : typeof value === "string" && value.length <= 4096 ? value : false;
 		} finally {
 			this.#redirect = undefined;
-			if (auth) await this.#send("Network.setBypassServiceWorker", { bypass: false }, this.session).catch(() => {});
+			if (auth) await this.#page("Network.setBypassServiceWorker", { bypass: false }).catch(() => {});
 		}
 	}
 	// A different document alone is insufficient: Back or Reload might restore a
@@ -377,7 +373,7 @@ export class Tab {
 		const safe = async () => {
 			const {
 				frameTree: { frame },
-			} = await this.#send("Page.getFrameTree", {}, this.session);
+			} = await this.#page("Page.getFrameTree");
 			if (
 				frame.loaderId !== expected ||
 				frame.unreachableUrl ||
@@ -385,23 +381,19 @@ export class Tab {
 				new URL(frame.url).origin !== saved.origin
 			)
 				return false;
-			const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
+			const { executionContextId } = await this.#page("Page.createIsolatedWorld", { frameId: frame.id });
 			if (!executionContextId) return false;
-			const answer = await this.#send(
-				"Runtime.callFunctionOn",
-				{
-					executionContextId,
-					functionDeclaration: `function(){return window===top&&isSecureContext&&document.readyState==='complete'&&!document.querySelector('input[type=password],input[autocomplete*=password],input[autocomplete=one-time-code]')}`,
-					returnByValue: true,
-					silent: true,
-				},
-				this.session,
-			);
+			const answer = await this.#page("Runtime.callFunctionOn", {
+				executionContextId,
+				functionDeclaration: `function(){return window===top&&isSecureContext&&document.readyState==='complete'&&!document.querySelector('input[type=password],input[autocomplete*=password],input[autocomplete=one-time-code]')}`,
+				returnByValue: true,
+				silent: true,
+			});
 			return !answer.exceptionDetails && answer.result?.value === true;
 		};
 		if (!(await safe())) return false;
-		await this.#send("Page.resetNavigationHistory", {}, this.session);
-		const history = await this.#send("Page.getNavigationHistory", {}, this.session);
+		await this.#page("Page.resetNavigationHistory");
+		const history = await this.#page("Page.getNavigationHistory");
 		return (
 			history.entries.length === 1 &&
 			history.currentIndex === 0 &&
@@ -414,36 +406,28 @@ export class Tab {
 	async fillLogin(loader: string, url: string, user: string, password: string, protect: () => void): Promise<boolean> {
 		const {
 			frameTree: { frame },
-		} = await this.#send("Page.getFrameTree", {}, this.session);
+		} = await this.#page("Page.getFrameTree");
 		if (frame.loaderId !== loader || frame.url !== url || frame.parentId || !url.startsWith("https://")) return false;
-		const { executionContextId } = await this.#send("Page.createIsolatedWorld", { frameId: frame.id }, this.session);
+		const { executionContextId } = await this.#page("Page.createIsolatedWorld", { frameId: frame.id });
 		if (!executionContextId || (await this.documentId()) !== loader) return false;
 		this.#protected = { loader, origin: new URL(url).origin };
 		protect();
-		const answer = await this.#send(
-			"Runtime.callFunctionOn",
-			{
-				executionContextId,
-				functionDeclaration: FILL,
-				arguments: [url, user, password].map((value) => ({ value })),
-				returnByValue: true,
-				silent: true,
-			},
-			this.session,
-		);
+		const answer = await this.#page("Runtime.callFunctionOn", {
+			executionContextId,
+			functionDeclaration: FILL,
+			arguments: [url, user, password].map((value) => ({ value })),
+			returnByValue: true,
+			silent: true,
+		});
 		return !answer.exceptionDetails && answer.result?.value === true;
 	}
 
 	/** Whether the page shows `text` now, in its own document. */
 	async shows(text: string): Promise<boolean> {
-		const answer = await this.#send(
-			"Runtime.evaluate",
-			{
-				expression: `!!document.body && document.body.innerText.includes(${JSON.stringify(text)})`,
-				returnByValue: true,
-			},
-			this.session,
-		);
+		const answer = await this.#page("Runtime.evaluate", {
+			expression: `!!document.body && document.body.innerText.includes(${JSON.stringify(text)})`,
+			returnByValue: true,
+		});
 		return answer.result.value === true;
 	}
 
@@ -489,25 +473,25 @@ export class Tab {
 	}
 
 	mouse(event: object): Promise<Cdp> {
-		return this.#send("Input.dispatchMouseEvent", event, this.session);
+		return this.#page("Input.dispatchMouseEvent", event);
 	}
 
 	key(event: object): Promise<Cdp> {
-		return this.#send("Input.dispatchKeyEvent", event, this.session);
+		return this.#page("Input.dispatchKeyEvent", event);
 	}
 
 	text(text: string): Promise<Cdp> {
-		return this.#send("Input.insertText", { text }, this.session);
+		return this.#page("Input.insertText", { text });
 	}
 
 	// By place: what a person points at.
 
 	async #under(x: number, y: number): Promise<NodeAt> {
-		const { backendNodeId, frameId } = await this.#send(
-			"DOM.getNodeForLocation",
-			{ x: Math.round(x), y: Math.round(y), ignorePointerEventsNone: false },
-			this.session,
-		);
+		const { backendNodeId, frameId } = await this.#page("DOM.getNodeForLocation", {
+			x: Math.round(x),
+			y: Math.round(y),
+			ignorePointerEventsNone: false,
+		});
 		return { session: this.session, frame: frameId, node: backendNodeId };
 	}
 

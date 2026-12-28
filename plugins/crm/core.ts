@@ -21,6 +21,8 @@ export function draftOf(e: Entry): Draft {
 export const closed = (d: Draft) => d.stage === "Won" || d.stage === "Lost";
 const key = (v: string) =>
   v.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+const companyNamed = (entries: Entry[], nameKey: string) =>
+  entries.find((e) => e.kind === "Company" && key(e.name) === nameKey);
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Validation(message);
 }
@@ -39,7 +41,7 @@ function normalize(input: Draft, others: Entry[]): Draft {
   check(name, "Enter a name.");
   if (d.kind === "Company") {
     check(
-      !others.some((e) => e.kind === "Company" && key(e.name) === name),
+      !companyNamed(others, name),
       "A company with this name already exists.",
     );
     return d;
@@ -125,8 +127,9 @@ export function change(
     );
     const entries = [...current.entries];
     function save(draft: Draft, note: string, id?: string) {
-      const old =
-        id === undefined ? undefined : entries.find((e) => e.id === id);
+      const index =
+        id === undefined ? -1 : entries.findIndex((e) => e.id === id);
+      const old = index < 0 ? undefined : entries[index];
       check(id === undefined || old?.kind === draft.kind, "Record not found.");
       const d = normalize(
         draft,
@@ -158,48 +161,37 @@ export function change(
         id: old?.id ?? mint(),
         history: [{ at, text }, ...(old?.history ?? [])].slice(0, 40),
       };
-      if (old) entries[entries.indexOf(old)] = record;
+      if (old) entries[index] = record;
       else entries.push(record);
       return record;
     }
-    switch (input.action) {
-      case "save":
-        check(input.draft, "Missing record.");
-        save(input.draft, input.note ?? "", input.id);
-        break;
-      case "delete": {
-        const index = entries.findIndex((e) => e.id === input.id);
-        check(index >= 0, "Record not found.");
-        check(
-          !entries.some(
-            (e) => e.company === input.id || e.contact === input.id,
-          ),
-          "Remove or reassign linked records first.",
-        );
-        entries.splice(index, 1);
-        break;
-      }
-      case "import": {
-        const rows = parseContacts(input.csv ?? "");
-        for (const [i, row] of rows.entries()) {
-          try {
-            const name = key(row.company);
-            const company =
-              entries.find(
-                (e) => e.kind === "Company" && key(e.name) === name,
-              ) ??
-              save({ ...blank("Company"), name: row.company }, "CSV import");
-            save(
-              { ...blank("Contact"), ...row, company: company.id },
-              "CSV import",
-            );
-          } catch (err) {
-            if (err instanceof Validation)
-              throw new Validation(`Line ${i + 2}: ${err.message}`);
-            throw err;
-          }
+    if (input.action === "save") {
+      check(input.draft, "Missing record.");
+      save(input.draft, input.note ?? "", input.id);
+    } else if (input.action === "delete") {
+      const index = entries.findIndex((e) => e.id === input.id);
+      check(index >= 0, "Record not found.");
+      check(
+        !entries.some((e) => e.company === input.id || e.contact === input.id),
+        "Remove or reassign linked records first.",
+      );
+      entries.splice(index, 1);
+    } else if (input.action === "import") {
+      const rows = parseContacts(input.csv ?? "");
+      for (const [i, row] of rows.entries()) {
+        try {
+          const company =
+            companyNamed(entries, key(row.company)) ??
+            save({ ...blank("Company"), name: row.company }, "CSV import");
+          save(
+            { ...blank("Contact"), ...row, company: company.id },
+            "CSV import",
+          );
+        } catch (err) {
+          if (err instanceof Validation)
+            throw new Validation(`Line ${i + 2}: ${err.message}`);
+          throw err;
         }
-        break;
       }
     }
     const board = { revision: current.revision + 1, entries };

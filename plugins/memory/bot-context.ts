@@ -29,13 +29,12 @@ export async function inherited(
       return "[Pi Memory: Telegram account default paused for this bot.]";
     if (!state.pin) return "";
     const expected = state.revision;
-    const requested = peer ? saveRequest(input) : undefined;
-    const fact = peer ? extract(input) : undefined;
-    if (requested || fact) {
-      if (requested && !safeStatement(requested)) return saveResult("blocked");
-      const note = requested
-        ? { key: "episode." + entry, text: requested }
-        : fact!;
+    const requested = peer && saveRequest(input);
+    if (requested && !safeStatement(requested)) return saveResult("blocked");
+    const note = requested
+      ? { key: "episode." + entry, text: requested }
+      : peer && extract(input);
+    if (note) {
       const saved = await remote.use(
         { ...base, expected, note: { ...note, entry } },
         root,
@@ -50,20 +49,10 @@ export async function inherited(
           })),
         )
       : undefined;
-    const reports = await (
-      await root.get(Reports, {})
-    )
-      .context(
-        {
-          person,
-          main,
-          turn: String(entry),
-          at,
-          pin: state.pin,
-          since: state.since,
-        },
-        root,
-      )
+    const recent = await root.get(Reports, {});
+    const { pin, since } = state;
+    const reports = await recent
+      .context({ person, main, turn: String(entry), at, pin, since }, root)
       .catch(() => "");
     if (!payload && !reports) return "";
     if ((await remote.use({ ...base, expected }, root)).revision !== expected)

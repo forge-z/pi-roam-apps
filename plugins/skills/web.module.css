@@ -18,6 +18,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .panel article,
 .panel details {
@@ -56,16 +58,14 @@
 }
 .panel button {
   cursor: pointer;
+  min-height: 40px;
+  overflow-wrap: anywhere;
 }
 .panel button:hover {
   background: var(--line);
 }
 .panel button:disabled {
   opacity: 0.5;
-}
-.panel header {
-  flex-wrap: wrap;
-  gap: 4px;
 }
 .panel pre {
   white-space: pre-wrap;
@@ -77,10 +77,6 @@
 .panel textarea {
   resize: vertical;
   min-height: 64px;
-}
-.panel button {
-  min-height: 40px;
-  overflow-wrap: anywhere;
 }
 .panel [role="status"]:not(:empty) {
   position: sticky;

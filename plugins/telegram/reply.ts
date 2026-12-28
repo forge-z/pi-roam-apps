@@ -1,5 +1,8 @@
 import type { Update } from "./bridge.ts";
 type Message = NonNullable<Update["message"]>;
+export function validText(text: unknown, limit = 4096): text is string {
+  return typeof text === "string" && !!text.trim() && text.length <= limit;
+}
 export function isReply(m: Message) {
   return (
     m.reply_to_message != null || m.quote != null || m.external_reply != null
@@ -40,8 +43,7 @@ export function replyContext(m: Message, bot: string, since: number) {
         ? "user"
         : null;
   const body = p.text ?? p.caption;
-  if (!author || typeof body !== "string" || !body.trim() || body.length > 4096)
-    return unavailable;
+  if (!author || !validText(body)) return unavailable;
   let text = body;
   if (m.quote != null) {
     const { position, text: part } = m.quote;

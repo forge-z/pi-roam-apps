@@ -2,17 +2,17 @@ import {
   applyChange,
   capacity,
   manualKey,
-  parse,
+  stored,
   textLimit,
   type Snapshot,
 } from "./core.ts";
 // At most six JSON characters per UTF-16 unit, plus keys and formatting.
 export const transferLimit = 320_000;
-export function exportNotes(data: string) {
+export function exportNotes(data: Snapshot) {
   return JSON.stringify(
     {
       version: 1,
-      notes: parse(data)
+      notes: stored(data)
         .filter((n) => manualKey(n.key))
         .map(({ key, text }) => ({ key, text })),
     },

@@ -124,14 +124,16 @@ export function DreamPanel({
     const notes = new Map(data.map((n) => [n.key, n]));
     return { notes, pairs: audit(data, true), old: stale(data) };
   }, [last?.at, data]);
+  const all = live?.pairs ?? [];
   const pairs =
-    live?.pairs.filter(
-      (p) =>
-        filter === "all" ||
-        (filter === "conflict" && p.reason === "possible conflict") ||
-        (filter === "duplicate" && p.reason === "duplicate") ||
-        (filter === "similar" && p.reason.startsWith("related")),
-    ) ?? [];
+    filter === "all"
+      ? all
+      : all.filter(
+          ({ reason }) =>
+            (filter === "conflict" && reason === "possible conflict") ||
+            (filter === "duplicate" && reason === "duplicate") ||
+            (filter === "similar" && reason.startsWith("related")),
+        );
   const limit = 8,
     start = Math.min(
       offset,
@@ -158,13 +160,13 @@ export function DreamPanel({
         <>
           <div className="card">
             <b>
-              {live.pairs.length === 0
+              {all.length === 0
                 ? "No pairs to review"
-                : live.pairs.length === 1
+                : all.length === 1
                   ? "1 pair to review"
-                  : live.pairs.length + " pairs to review"}
+                  : all.length + " pairs to review"}
             </b>
-            {!!live.pairs.length && (
+            {!!all.length && (
               <>
                 <p>
                   <small>

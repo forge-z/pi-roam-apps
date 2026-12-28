@@ -15,19 +15,16 @@ type Hit = {
   ids: string[];
   current: (dispatch?: boolean) => Promise<boolean>;
 };
+type Review = { text: string; active: boolean; token?: string };
+type Mode = "off" | "notice" | "agent";
 type Inbox = {
-  review(
-    link: Link,
-  ): Promise<{ text: string; active: boolean; token?: string }>;
-  change(
-    link: Link,
-    token: string,
-    mode: "off" | "notice" | "agent",
-  ): Promise<string>;
+  review(link: Link): Promise<Review>;
+  change(link: Link, token: string, mode: Mode): Promise<string>;
   due(link: Link): boolean;
   check(link: Link, busy?: boolean): Promise<Hit | undefined>;
 };
 const bus = channel("forge.scheduler.inbox.v1");
+const methods = ["review", "change", "due", "check"] as const;
 function service() {
   if (!bus.hasSubscribers) return;
   const offers: Inbox[] = [];
@@ -35,10 +32,7 @@ function service() {
   const [one] = offers;
   if (
     offers.length === 1 &&
-    typeof one?.review === "function" &&
-    typeof one.change === "function" &&
-    typeof one.due === "function" &&
-    typeof one.check === "function"
+    methods.every((k) => typeof one?.[k] === "function")
   )
     return one;
 }
@@ -46,8 +40,11 @@ function service() {
 // Never interpolate a provider's text. Rebuild the thread references from IDs.
 const event =
   /^(t|r)_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:_([1-9]\d{0,15}))?$/;
-function message({ kind, bot, ids }: Hit) {
+function message({ main, current, kind, bot, ids }: Hit) {
   if (
+    typeof main !== "string" ||
+    !main ||
+    typeof current !== "function" ||
     typeof bot !== "string" ||
     !/^[a-z][a-z0-9_]{0,23}$/.test(bot) ||
     !Array.isArray(ids)
@@ -63,10 +60,11 @@ function message({ kind, bot, ids }: Hit) {
   for (const id of ids) {
     const match = typeof id === "string" && event.exec(id);
     if (!match) return;
-    const [, type, thread, seq] = match;
-    if (type === "t" && !seq) refs.push({ thread });
-    else if (type === "r" && Number.isSafeInteger(Number(seq)))
-      refs.push({ thread, after: Number(seq) - 1, seq: Number(seq) });
+    const [, type, thread, index] = match;
+    const seq = Number(index);
+    if (type === "t" && !index) refs.push({ thread });
+    else if (type === "r" && Number.isSafeInteger(seq))
+      refs.push({ thread, after: seq - 1, seq });
     else return;
   }
   if (kind === "notice")
@@ -86,16 +84,9 @@ export async function inboxMenu(
   api: Transport,
   main?: string,
 ) {
+  if (!main || !api.controls || !pi.launch || !pi.taskState) return;
   const bound = bindings.get(api);
-  if (
-    !main ||
-    !api.controls ||
-    bound?.c !== c ||
-    bound.pi !== pi ||
-    !pi.launch ||
-    !pi.taskState
-  )
-    return;
+  if (bound?.c !== c || bound.pi !== pi) return;
   const inbox = service();
   if (inbox && (await bound.link.main()) === main)
     return { inbox, link: bound.link };
@@ -129,14 +120,7 @@ export function bindInbox(
     if (!inbox || inbox.due(link) !== true || !(await available()) || !live())
       return;
     const hit = await inbox.check(link, busy);
-    if (
-      !hit ||
-      !live() ||
-      typeof hit.main !== "string" ||
-      !hit.main ||
-      typeof hit.current !== "function"
-    )
-      return;
+    if (!hit || !live()) return;
     const text = message(hit);
     if (!text) return;
     const { main, kind } = hit;
@@ -152,11 +136,8 @@ export function bindInbox(
       if (await current(true))
         await api.send(body, !!state.muted || quiet(c, Date.now()));
     };
-    if (kind !== "agent") {
-      await send(text);
-      return;
-    }
-    if (!busy && pi.launch && (await current(true)))
+    if (kind !== "agent") await send(text);
+    else if (!busy && pi.launch && (await current(true)))
       return { main, text, send, current };
   };
 }

@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.27.0
+# Pi Telegram 0.27.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.9.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.9.1 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -181,7 +181,7 @@ Desligado por padrão. Peça um **novo monitoramento de entregas** com faixa di�
 
 Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram novas falhas de envio de lembretes ou entregas incertas de relatórios de IA agendados neste vínculo. Um diagnóstico em conversa nova, sem ferramentas, recebe até oito ocorrências com número do cron, estado e horário da reserva, sem conteúdo. Sem contexto de relatórios nem repetição automática. No máximo uma grade diária, três turnos e 24 horas a partir da proposta. Valem as instruções da sessão, os custos, a vaga compartilhada de execução e o histórico do Pi. `diagnostic claimed` não confirma entrega. Atualize as duas pastas juntas.
 
-### Bot Inbox · Telegram 0.27.0 + Scheduler 0.9.0
+### Bot Inbox · Telegram 0.27.1 + Scheduler 0.9.1
 
 Desligado por padrão. Com [a conexão exclusiva de leitura configurada pelo dono](../scheduler/README.pt-BR.md), use **Tools → Crons → Bot Inbox** no chat privado. **Alerts only** envia um aviso fixo; **Enable + agent** abre uma conversa nova com as ferramentas da sessão para resumir novidades. A consulta por código é feita a cada 60 segundos das 07h às 22h em São Paulo. Sem novidade, não há IA. A primeira leitura ignora o histórico. Limites: 30 dias ou 930 lotes com novidade no total. **Stop inbox watch** impede novas consultas, sem cancelar trabalho já iniciado. Não muda os Crons existentes.
 
@@ -207,7 +207,7 @@ Continuam valendo os 60 minutos do pedido original e as verificações de privac
 
 O registro privado guarda o horário de início do retorno pendente observado e o problema mais recente de interrupção ou entrega incerta, sem respostas nem títulos. Esses dados não permitem retomar o envio. O Pi Proactive 0.4.0 pode consultar os sinais com autorização separada. Se a interrupção ocorrer antes de a ponte identificar uma pendência, pode não haver registro.
 
-### Atualizações públicas durante o pedido · 0.27.0
+### Atualizações públicas durante o pedido · 0.27.1
 
 Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Em um novo pedido de texto ou uma foto individual com legenda (se a mídia estiver permitida), as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
 
@@ -219,4 +219,4 @@ A primeira verificação ocorre a partir de três segundos e as seguintes a cada
 
 **0.25.2** · Para o Pi Proactive 0.6.0, um vínculo verificado fornece um identificador estável do dono e da conta para **Universal settings**. Ele não autoriza alertas. Bot, pessoa, usuário, tópico e sessão ainda precisam corresponder ao destino autorizado separadamente. A atualização não ativa fontes nem alertas.
 
-Com Usage 0.1.9 e Scheduler 0.9.0, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.
+Com Usage 0.1.9 e Scheduler 0.9.1, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.

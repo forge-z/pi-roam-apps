@@ -171,22 +171,23 @@ export async function panel(
     } else if (page === "inbox") {
       text = "Bot Inbox unavailable. Reopen Crons.";
       try {
-        const binding =
+        const bot =
           messageId !== undefined &&
           previous &&
           (await inboxMenu(c, pi, api, allowed));
-        if (binding && route === "inbox") {
-          const review = await binding.inbox.review(binding.link);
-          if ((await binding.link.main()) === allowed && (await available())) {
+        if (bot && route === "inbox") {
+          const review = await bot.inbox.review(bot.link);
+          if ((await bot.link.main()) === allowed && (await available())) {
             text = review.text;
+            const { token, active } = review;
             if (
-              typeof review.token === "string" &&
-              review.token &&
-              typeof review.active === "boolean"
+              typeof token === "string" &&
+              token &&
+              typeof active === "boolean"
             ) {
-              snapshot = review.token;
+              snapshot = token;
               reviewedMain = allowed;
-              if (review.active) row(["Stop inbox watch", "inbox:off"]);
+              if (active) row(["Stop inbox watch", "inbox:off"]);
               else
                 row(
                   ["Alerts only", "inbox:notice"],
@@ -195,17 +196,13 @@ export async function panel(
             }
           }
         } else if (
-          binding &&
+          bot &&
           previous.snapshot &&
           previous.main === allowed &&
           route === "inbox:" + value &&
           (value === "off" || value === "notice" || value === "agent")
         ) {
-          text = await binding.inbox.change(
-            binding.link,
-            previous.snapshot,
-            value,
-          );
+          text = await bot.inbox.change(bot.link, previous.snapshot, value);
         }
       } catch {
         // Do not expose connector errors or review tokens.

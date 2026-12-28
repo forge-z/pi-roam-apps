@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
 import {
   type Ctx,
   type PiRoamPrincipal,
   type SessionId,
-  type ThingListRow,
   ThingsList,
   ShareList,
   until,
@@ -11,122 +9,85 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ThingBlocks } from "@earendil-works/pi-roam/v1/server";
+import {
+  type Cursor,
+  validatePage,
+  validSource,
+  exact,
+  record,
+  requireValid as check,
+  fingerprint,
+} from "./inbox.ts";
+const tool = "bot_inbox";
+const builtins = ["skills", "search", "describe", "call", "execute", "resume"];
+const endpoint =
+  /^https:\/\/mcp\.executor\.sh\/mcp\?connection=[A-Za-z0-9][A-Za-z0-9_-]{15,63}(?:&tool_mode=per-app)?$/;
 
-import { validatePage } from "./inbox.ts";
-type Cursor = { source: string; after: number };
-const record = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-const exact = (v: unknown, ...keys: string[]): v is Record<string, unknown> =>
-  record(v) &&
-  Object.keys(v).length === keys.length &&
-  keys.every((k) => Object.hasOwn(v, k));
-const position = (n: unknown): n is number =>
-  typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-const stream = (s: unknown, bot: string): s is string =>
-  typeof s === "string" &&
-  s.length === bot.length + 33 &&
-  s.startsWith(`${bot}_`) &&
-  /^[0-9a-f]{32}$/.test(s.slice(bot.length + 1));
-// Executor's per-app router wraps a single CallOutcome in an execution.
-// Neither paused calls nor provider errors authorize a retry or a resume.
+function only<T>(values: readonly T[]): T;
+function only(values: unknown): unknown;
+function only(values: unknown) {
+  check(Array.isArray(values) && values.length === 1);
+  return values[0];
+}
+function readCursor(request: unknown, bot: string): Cursor | undefined {
+  if (request === undefined || exact(request)) return;
+  check(exact(request, "source", "after"));
+  const { source, after } = request;
+  check(validSource(source, bot));
+  check(typeof after === "number" && Number.isSafeInteger(after) && after >= 0);
+  return { source, after };
+}
+
+// A completed execution must confirm exactly the requested operation twice:
+// in the tool log and in the per-app router's CallOutcome.
 function page(value: unknown, bot: string, cursor?: Cursor) {
-  if (
-    !record(value) ||
-    value.status !== "completed" ||
-    !Array.isArray(value.unavailableApps) ||
-    value.unavailableApps.length
-  )
-    throw Error();
-  const run = value.execution,
-    path = `tools["bot-inbox"].${bot}.changes`;
-  if (
-    !record(run) ||
-    run.ok !== true ||
-    !Array.isArray(run.toolCalls) ||
-    run.toolCalls.length !== 1 ||
-    run.toolCalls[0]?.name !== path ||
-    run.toolCalls[0]?.outcome !== "success"
-  )
-    throw Error();
-  const outcome = run.value;
-  if (
-    !exact(outcome, "path", "ok", "value") ||
-    outcome.path !== path ||
-    outcome.ok !== true
-  )
-    throw Error();
+  check(record(value) && value.status === "completed");
+  const { unavailableApps, execution } = value;
+  check(Array.isArray(unavailableApps) && !unavailableApps.length);
+  check(record(execution) && execution.ok === true);
+  const path = `tools["bot-inbox"].${bot}.changes`;
+  const call = only(execution.toolCalls);
+  check(record(call) && call.name === path && call.outcome === "success");
+  const outcome = execution.value;
+  check(exact(outcome, "path", "ok", "value"));
+  check(outcome.path === path && outcome.ok === true);
   const { source, head, ids } = validatePage(outcome.value, bot, cursor);
   return cursor ? { source, head, after: cursor.after, ids } : { source, head };
 }
 
 function result(raw: unknown, bot: string, cursor?: Cursor) {
-  if (!record(raw) || (raw.isError !== undefined && raw.isError !== false))
-    throw Error();
-  const { structuredContent, content } = raw;
-  const data =
-    structuredContent === undefined
-      ? undefined
-      : page(structuredContent, bot, cursor);
-  if (content === undefined || (Array.isArray(content) && !content.length)) {
-    if (!data) throw Error();
-    return data;
+  check(record(raw) && (raw.isError === undefined || raw.isError === false));
+  const { structuredContent, content = [] } = raw;
+  check(Array.isArray(content));
+  if (!content.length) return page(structuredContent, bot, cursor);
+  const block = only(content);
+  check(exact(block, "type", "text") && block.type === "text");
+  check(typeof block.text === "string" && block.text.length <= 4096);
+  const parsed = page(JSON.parse(block.text), bot, cursor);
+  if (structuredContent !== undefined) {
+    const data = page(structuredContent, bot, cursor);
+    check(JSON.stringify(data) === JSON.stringify(parsed));
   }
-  if (
-    !Array.isArray(content) ||
-    content.length !== 1 ||
-    !exact(content[0], "type", "text") ||
-    content[0].type !== "text" ||
-    typeof content[0].text !== "string" ||
-    content[0].text.length > 4096
-  )
-    throw Error();
-  const parsed = page(JSON.parse(content[0].text), bot, cursor);
-  if (data && JSON.stringify(data) !== JSON.stringify(parsed)) throw Error();
   return parsed;
 }
 
-function localServer(rows: readonly ThingListRow[]) {
-  const matches = rows.filter(
-    (r) => r.from === null && r.name.startsWith("inbox_"),
+function checkSchema(schema: unknown, operation: string) {
+  check(record(schema) && schema.type === "object");
+  const { properties, required = [] } = schema;
+  check(exact(properties, "operation", "input"));
+  check(
+    Array.isArray(required) &&
+      required.every((k) => k === "operation" || k === "input"),
   );
-  const r = matches[0];
-  if (
-    matches.length !== 1 ||
-    r.kind !== McpServerKind.name ||
-    r.kept !== null ||
-    r.blocked !== null ||
-    r.hidden !== false ||
-    r.available !== true ||
-    r.letIn !== true ||
-    !/^inbox_[a-z][a-z0-9_]{0,23}$/.test(r.name)
-  )
-    throw Error();
-  return r;
+  const op = properties.operation;
+  check(record(op));
+  if (op.enum === undefined) return check(op.const === operation);
+  check(only(op.enum) === operation);
+  check(op.const === undefined || op.const === operation);
 }
 
-function scoped(schema: unknown, operation: string) {
-  if (
-    !record(schema) ||
-    schema.type !== "object" ||
-    !exact(schema.properties, "operation", "input") ||
-    (schema.required !== undefined &&
-      (!Array.isArray(schema.required) ||
-        !schema.required.every((k) => k === "operation" || k === "input")))
-  )
-    return false;
-  const op = schema.properties.operation;
-  if (!record(op)) return false;
-  if (op.enum === undefined) return op.const === operation;
-  return (
-    (op.const === undefined || op.const === operation) &&
-    Array.isArray(op.enum) &&
-    op.enum.length === 1 &&
-    op.enum[0] === operation
-  );
-}
-
-// A hold on an MCP thing itself can connect, even to a program. Inspect only
-// placement and policy in previews. Require name and explicit alias to match.
+// Holding an MCP thing can connect, even to a program. Previews inspect only
+// placement, sharing and policy; keep those live through the entire read.
 export async function inboxSource(
   session: SessionId,
   ctx: Ctx<PiRoamPrincipal>,
@@ -135,9 +96,8 @@ export async function inboxSource(
   ready?: () => Promise<boolean>,
 ): Promise<{ key: string; bot: string; page?: unknown }> {
   try {
-    if (ctx.principal?.kind !== "server" || !ctx.abortSignal || !session)
-      throw Error();
     const { abortSignal } = ctx;
+    check(ctx.principal?.kind === "server" && abortSignal && session);
     abortSignal.throwIfAborted();
     const kind = McpServerKind.name;
     const list = await ctx.get(ThingsList, {
@@ -146,126 +106,85 @@ export async function inboxSource(
       from: "here",
     });
     const watch = await list.list.watch(ctx);
+    let shareWatch;
     try {
-      const { thing, name } = localServer(list.list.value.rows);
-      const bot = name.slice(6);
+      const local = () => {
+        const matches = list.list.value.rows.filter(
+          (r) => r.from === null && r.name.startsWith("inbox_"),
+        );
+        const r = only(matches);
+        check(r.kind === kind && r.kept === null && r.blocked === null);
+        check(r.hidden === false && r.available === true && r.letIn === true);
+        check(/^inbox_[a-z][a-z0-9_]{0,23}$/.test(r.name));
+        return r;
+      };
+      const { thing, name } = local();
+      const bot = name.slice("inbox_".length);
       const operation = `${bot}.changes`;
+      const target = { workspace: session, thing };
       const policy = await ctx.get(ThingBlocks, { thing, kind });
-      // A dedicated sign-in is for the owner, not the agent's ordinary tool set.
-      const shares = await ctx.get(ShareList, { workspace: session, thing });
-      async function ownerOnly() {
-        const { rows: held } = await until(shares.list, () => true, ctx);
-        if (
-          held.length !== 1 ||
-          !held[0]?.owner ||
-          held[0].party.kind !== "person"
-        )
-          throw Error();
-      }
-      await ownerOnly();
+      const shares = await ctx.get(ShareList, target);
+      shareWatch = await shares.list.watch(ctx);
       const destination = () => {
         abortSignal.throwIfAborted();
-        const row = localServer(list.list.value.rows);
+        if (shares.state) check(shares.state.value.kind === "live");
+        const share = only(shares.list.value.rows);
+        check(share.owner === true && share.party.kind === "person");
+        const row = local();
+        check(list.state.value.kind === "live");
+        check(row.thing === thing && row.name === name);
         const { block, runs } = policy.judged.value;
-        if (
-          list.state.value.kind !== "live" ||
-          row.thing !== thing ||
-          row.name !== name ||
-          policy.state.value.kind !== "live" ||
-          block !== null ||
-          runs?.kind !== "url" ||
-          !/^https:\/\/mcp\.executor\.sh\/mcp\?connection=[A-Za-z0-9][A-Za-z0-9_-]{15,63}(?:&tool_mode=per-app)?$/.test(
-            runs.url,
-          )
-        )
-          throw Error();
+        check(policy.state.value.kind === "live" && block === null);
+        check(runs?.kind === "url" && endpoint.test(runs.url));
         return runs.url;
       };
       const url = destination();
-      const key = createHash("sha256")
-        .update(JSON.stringify([session, thing, url, name, operation]))
-        .digest("hex");
-      if (expectedKey !== undefined && expectedKey !== key) throw Error();
+      const key = fingerprint(session, thing, url, name, operation);
       if (request === undefined && expectedKey === undefined)
         return { key, bot };
-      if (key !== expectedKey) throw Error();
-      let cursor: Cursor | undefined;
-      if (request !== undefined && !exact(request)) {
-        if (
-          !exact(request, "source", "after") ||
-          !stream(request.source, bot) ||
-          !position(request.after)
-        )
-          throw Error();
-        cursor = { source: request.source, after: request.after };
-      }
-      const ref = await ctx.get(McpServerKind.contract, {
-        workspace: session,
-        thing,
-      });
-      const server = withTicks(ref, "read", "edit", "use");
-      if (!server) throw Error();
+      check(key === expectedKey);
+      const cursor = readCursor(request, bot);
+      if (ready) check((await ready()) && destination() === url);
+      const ref = await ctx.get(McpServerKind.contract, target);
       const identity = () => {
-        const t = server.transport.value;
-        if (
-          destination() !== url ||
-          ref.state.value.kind !== "live" ||
-          !withTicks(ref, "read", "edit", "use") ||
-          server.name.value !== name ||
-          server.alias.value !== name ||
-          t?.kind !== "http" ||
-          t.url !== url ||
-          server.source.value !== null ||
-          server.signedIn.value !== true
-        )
-          throw Error();
+        check(destination() === url && ref.state.value.kind === "live");
+        const server = withTicks(ref, "read", "edit", "use");
+        check(server);
+        check(server.name.value === name && server.alias.value === name);
+        const transport = server.transport.value;
+        check(transport?.kind === "http" && transport.url === url);
+        check(server.source.value === null && server.signedIn.value === true);
+        return server;
       };
-      identity();
-      if (request === undefined) return { key, bot }; // Signed-in check before dispatch, never another tools/call.
-      if (server.status.value.kind === "connecting")
+      const { status } = identity();
+      if (request === undefined) return { key, bot }; // Sign-in check only.
+      if (status.value.kind === "connecting")
         await until(
-          server.status,
+          status,
           (s) => s.kind !== "connecting" || s.problem !== null,
           ctx,
         );
       const wrapper = () => {
-        identity();
-        const tools = server.tools.value;
-        // Executor always advertises native discovery and execution tools as
-        // well. Only a singleton operation on the Bot Inbox router is callable.
-        const builtins = [
-          "skills",
-          "search",
-          "describe",
-          "call",
-          "execute",
-          "resume",
-        ];
-        const apps = tools.filter((t) => !builtins.includes(t.name));
-        const tool = apps[0]?.name;
+        const server = identity();
+        check(server.status.value.kind === "connected");
+        const names = server.tools.value.map((t) => t.name);
+        check(new Set(names).size === names.length);
+        check(only(names.filter((n) => !builtins.includes(n))) === tool);
         const schemas = server.inputSchemas.value;
-        if (
-          server.status.value.kind !== "connected" ||
-          apps.length !== 1 ||
-          tool !== "bot_inbox" ||
-          !exact(schemas, ...tools.map((t) => t.name)) ||
-          !scoped(schemas[tool], operation)
-        )
-          throw Error();
-        return tool;
+        check(exact(schemas, ...names));
+        checkSchema(schemas[tool], operation);
+        return server;
       };
-      await ownerOnly();
-      if (ready && !(await ready())) throw Error();
-      const tool = wrapper();
-      const raw = await server.call(
-        { tool, arguments: { operation, input: cursor ? { ...cursor } : {} } },
+      if (ready) check(await ready());
+      const raw = await wrapper().call(
+        { tool, arguments: { operation, input: { ...cursor } } },
         ctx,
       );
-      await ownerOnly();
-      if (wrapper() !== tool) throw Error();
+      if (ready) check(await ready());
+      wrapper();
       return { key, bot, page: result(raw, bot, cursor) };
     } finally {
-      await watch.stop();
+      await Promise.all([watch.stop(), shareWatch?.stop()]);
     }
   } catch {
     throw Error("Bot Inbox source unavailable");

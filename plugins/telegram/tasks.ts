@@ -1,10 +1,9 @@
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, hash } from "node:crypto";
 import type { Pi, Request } from "./bridge.ts";
 import type { bindInbox } from "./inbox.ts";
 
 const trackingMinutes = 30;
-const digest = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
+export const digest = (text: string) => hash("sha256", text);
 
 function validEvidence(rows: unknown) {
   return (
@@ -23,6 +22,11 @@ function validEvidence(rows: unknown) {
   );
 }
 
+function task(conversation: string, label: string, started: number): Request {
+  const id = randomUUID();
+  return { conversation, id, tag: `${label} ${id}`, started, task: true };
+}
+
 // One scheduled turn per binding. Observe it on the existing reminder tick;
 // never block polling for the whole run and never resend an ambiguous claim.
 export function taskTick(
@@ -33,14 +37,14 @@ export function taskTick(
   verified = () => true,
   inbox?: ReturnType<typeof bindInbox>,
 ) {
-  let running:
-    | { request: Request; ticket: number; id: number }
-    | {
-        request: Request;
-        send: (text: string) => Promise<void>;
-        current: () => Promise<boolean>;
-      }
-    | undefined;
+  const live = () => !signal.aborted && verified();
+  type Cron = { request: Request; ticket: number; id: number };
+  type Summary = {
+    request: Request;
+    send: typeof notify;
+    current: () => Promise<boolean>;
+  };
+  let running: Cron | Summary | undefined;
   // A concurrent poll must never inspect a request before launch returns its lane.
   let polling = false;
   return async (now = Date.now()) => {
@@ -56,7 +60,7 @@ export function taskTick(
     const job = running!;
     running = undefined;
     if ("send" in job) {
-      if (message && !signal.aborted && verified())
+      if (message && live())
         await job.send(
           status === "answered"
             ? message
@@ -100,27 +104,42 @@ export function taskTick(
     if (!request.lane || request.lane === request.conversation) throw Error();
   }
   async function tick(now: number) {
-    if (signal.aborted || !verified() || !pi.taskState) return;
-    if (
-      !running &&
-      !ask({
-        op: "due",
-        task: true,
-        predicate: pi.launch ? "delivery-v1" : undefined,
-      })
-    ) {
+    if (!live() || !pi.taskState) return;
+    if (running) {
+      const { request } = running;
+      const current =
+        "current" in running
+          ? await running.current().catch(() => false)
+          : (await pi.taskState()).main === request.conversation;
+      if (!live()) return;
+      if (!current) return finish("session changed");
+      if (now - request.started >= trackingMinutes * 60_000)
+        return finish(
+          "unconfirmed",
+          `No confirmed answer after ${trackingMinutes} minutes. Check Pi Roam.`,
+        );
+      const result = await pi.inspect(request);
+      if (!live()) return;
+      // Busy checks keep the minute cadence without claiming another turn.
+      if (result.kind === "wait") return inbox?.(true);
+      if (result.kind !== "reply" || !result.text.trim())
+        return finish("unconfirmed", "No matching answer. Check Pi Roam.");
+      // Only the matched final answer can suppress a scheduled result.
+      if ("ticket" in running && result.text.trim() === "NOTHING")
+        return finish("silent");
+      return finish("answered", result.text);
+    }
+    const due = ask({
+      op: "due",
+      task: true,
+      predicate: pi.launch ? "delivery-v1" : undefined,
+    });
+    if (!due) {
       // Only spare ticks. Inbox claims never acquire a cron ticket or report reference.
       if (!inbox) return;
       const hit = await inbox();
-      if (!hit || signal.aborted || !verified()) return;
-      const id = randomUUID();
-      const request: Request = {
-        conversation: hit.main,
-        id,
-        tag: `Bot Inbox ${id}`,
-        started: now,
-        task: true,
-      };
+      if (!hit || !live()) return;
+      const request = task(hit.main, "Bot Inbox", now);
       running = { request, send: hit.send, current: hit.current };
       try {
         await launch(request, hit.text);
@@ -129,36 +148,8 @@ export function taskTick(
       }
       return;
     }
-    if (running) {
-      const { request } = running;
-      const current =
-        "current" in running
-          ? await running.current().catch(() => false)
-          : (await pi.taskState()).main === request.conversation;
-      if (signal.aborted || !verified()) return;
-      if (!current) return finish("session changed");
-      if (now - request.started >= trackingMinutes * 60_000)
-        return finish(
-          "unconfirmed",
-          `No confirmed answer after ${trackingMinutes} minutes. Check Pi Roam.`,
-        );
-      const result = await pi.inspect(request);
-      if (signal.aborted || !verified()) return;
-      if (result.kind === "wait") {
-        // Keep the minute check, not a second scheduled turn. Unclaimed
-        // activity stays in the stream until the next free check.
-        await inbox?.(true);
-        return;
-      }
-      if (result.kind !== "reply" || !result.text.trim())
-        return finish("unconfirmed", "No matching answer. Check Pi Roam.");
-      // Only the matched final answer can suppress a scheduled result.
-      if ("ticket" in running && result.text.trim() === "NOTHING")
-        return finish("silent");
-      return finish("answered", result.text);
-    }
     const state = await pi.taskState();
-    if (signal.aborted || !verified()) return;
+    if (!live()) return;
     if (
       !state.idle &&
       (!pi.launch || ask({ op: "due", features: true }) !== "isolated-v1")
@@ -171,10 +162,7 @@ export function taskTick(
       isolation: !!pi.launch,
       predicate: pi.launch ? "delivery-v1" : undefined,
     });
-    if (!item) {
-      await inbox?.(true);
-      return;
-    }
+    if (!item) return inbox?.(true);
     if (item.skip) {
       await notify(
         `AI task #${item.id} · Skipped. Check the schedule or session.`,
@@ -188,17 +176,9 @@ export function taskTick(
         : item.predicate !== undefined || typeof item.prompt !== "string"
     )
       return;
-    const id = randomUUID();
-    const request: Request = {
-      conversation: state.main,
-      id,
-      tag: diagnostic
-        ? `Delivery diagnostic #${item.id} ${id}`
-        : `Scheduled task #${item.id} ${id}`,
-      diagnostic,
-      started: now,
-      task: true,
-    };
+    const label = diagnostic ? "Delivery diagnostic" : "Scheduled task";
+    const request = task(state.main, `${label} #${item.id}`, now);
+    request.diagnostic = diagnostic;
     running = { request, ticket: item.ticket, id: item.id };
     try {
       const text = diagnostic

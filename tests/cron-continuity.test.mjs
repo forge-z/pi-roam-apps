@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { roam, mockTools } from "./fixtures/roam.mjs";
+import { schedule } from "./fixtures/cron.mjs";
 import {
   constant,
   BACKGROUND_CONTEXT as ctx,
 } from "@earendil-works/pi-roam/v1";
-import {
-  owner,
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-} from "@earendil-works/pi-roam/v1/testing";
 import {
   fauxAssistantMessage as reply,
   fauxToolCall,
@@ -21,30 +16,10 @@ import { taskTick, readReports } from "../plugins/telegram/tasks.ts";
 import { reminders } from "../plugins/telegram/agenda.ts";
 import { offerPairing } from "../plugins/telegram/service.ts";
 import { transport } from "../plugins/telegram/transport.ts";
-function schedule(db, scope, now, main = "root") {
-  const run = (q, at = now) => db.handle({ ...q, scope }, at);
-  const receipt = {};
-  run({
-    op: "manage",
-    input: { action: "propose", when: "1m", text: "Check" },
-    receipt,
-  });
-  const row = run({ op: "rows" }).find((x) => x.id === receipt.id);
-  assert.ok(
-    run({
-      op: "enableTask",
-      id: row.id,
-      snapshot: JSON.stringify(row),
-      target: main,
-      isolated: true,
-    }),
-  );
-  return row.id;
-}
+
 function fixture(db, scope, now, main = "root") {
   const answers = new Map(),
     messages = [];
-  let sent = 0;
   const pi = {
     main: async () => main,
     taskState: async () => ({ main, idle: false }),
@@ -58,17 +33,15 @@ function fixture(db, scope, now, main = "root") {
       return { kind: "reply", text: "Synthetic " + r.tag.split(" ")[2] };
     },
   };
-  const run = (q) => db.handle({ ...q, scope }, now);
+  const run = (q, at = now) => db.handle({ ...q, scope }, at);
+  const queue = () => schedule((q) => run(q, now - 61000), { target: main });
   const tick = taskTick(
     pi,
     run,
-    async (s) => {
-      sent++;
-      messages.push(s);
-    },
+    async (s) => messages.push(s),
     new AbortController().signal,
   );
-  return { pi, run, tick, messages, answers };
+  return { pi, run, tick, messages, answers, queue };
 }
 test("busy main, independent occurrences, latest three, retry, next input, wrong main and clear", async (t) => {
   const db = openAgenda(":memory:");
@@ -76,7 +49,7 @@ test("busy main, independent occurrences, latest three, retry, next input, wrong
   const now = Date.now();
   const f = fixture(db, "a", now);
   for (let i = 0; i < 4; i++) {
-    schedule(db, "a", now - 61000);
+    f.queue();
     assert.equal(f.run({ op: "claimTask", target: "root" }), null);
     await f.tick(now);
     await f.tick(now + 1);
@@ -104,7 +77,7 @@ test("busy main, independent occurrences, latest three, retry, next input, wrong
   f.pi.inspect = inspect;
   f.run({ op: "clearReports" });
   assert.equal(await read(), "");
-  schedule(db, "a", now - 61000);
+  f.queue();
   await f.tick(now);
   await f.tick(now + 1);
   assert.equal(
@@ -117,7 +90,7 @@ test("unconfirmed second Telegram chunk is not remembered or retried", async (t)
   t.after(() => db.close());
   const now = Date.now();
   const f = fixture(db, "a", now);
-  schedule(db, "a", now - 61000);
+  f.queue();
   f.pi.inspect = async () => ({ kind: "reply", text: "text".repeat(1500) });
   let n = 0;
   const stop = new AbortController();
@@ -142,25 +115,10 @@ test(
   "native Memory hook: authorized main gets a confirmed report once, no notebook copy",
   { timeout: 40000 },
   async (t) => {
-    const root = fileURLToPath(new URL("../plugins/memory/", import.meta.url));
-    const server = await testServer(
-      { plugins: [root, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
+    const { chat, admin: who, cleanup } = await roam(t, ["memory"]);
     const db = openAgenda(":memory:");
-    const stop = new AbortController();
-    let loop, release;
-    t.after(async () => {
-      stop.abort();
-      await loop;
-      release?.();
-      db.close();
-      await h?.close(ctx);
-      await server.close(ctx);
-    });
-    h = await testHarness(server, { plugins: [root] }, ctx);
-    const who = await owner(server, ctx);
+    cleanup.defer(() => db.close());
+    const h = await chat();
     const cfg = {
       person: who.person,
       session: h.session,
@@ -168,7 +126,7 @@ test(
       token: "123456:fixture",
       memory: true,
     };
-    release = offerPairing(cfg, () => true);
+    cleanup.defer(offerPairing(cfg, () => true));
     const code = `const {book}=await tools.forge__memory__book__make({name:'Testing'});await tools.forge__memory__book__remember({book,key:'memory.auto',text:'on:${who.person}',source:'test',expected:''});return {book}`;
     h.respond([
       reply([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
@@ -191,10 +149,15 @@ test(
     ]);
     const now = Date.now();
     const f = fixture(db, scope, now, main);
-    schedule(db, scope, now - 61000, main);
+    f.queue();
     await f.tick(now);
     await f.tick(now + 1);
-    loop = reminders(cfg, f.pi, {}, async () => ({}), stop.signal);
+    const stop = new AbortController();
+    const loop = reminders(cfg, f.pi, {}, async () => ({}), stop.signal);
+    cleanup.defer(async () => {
+      stop.abort();
+      await loop;
+    });
     await sleep(20);
     let seen;
     const prompt = async () => {
@@ -212,7 +175,7 @@ test(
     assert.doesNotMatch(held.ref.data.value, /Synthetic/);
     const later = Date.now();
     const more = fixture(db, scope, later, main);
-    schedule(db, scope, later - 61000, main);
+    more.queue();
     await more.tick(later);
     await more.tick(later + 1);
     h.respond([reply("OK")]);
@@ -227,22 +190,11 @@ test(
   "native isolated request: clean transcript, concurrent main and mock MCP-shaped tool",
   { timeout: 30000 },
   async (t) => {
-    const dirs = ["../plugins/telegram/", "./fixtures/mock-tools/"].map(
-      (path) => fileURLToPath(new URL(path, import.meta.url)),
-    );
-    const server = await testServer(
-      { plugins: [...dirs, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
+    const { chat, cleanup } = await roam(t, ["telegram", mockTools]);
+    const h = await chat();
     const start = Promise.withResolvers(),
       release = Promise.withResolvers();
-    t.after(async () => {
-      release.resolve();
-      await h?.close(ctx);
-      await server.close(ctx);
-    });
-    h = await testHarness(server, { plugins: dirs }, ctx);
+    cleanup.defer(() => release.resolve());
     h.respond([reply("private-main-only")]);
     await h.ask("initial message", ctx);
     let first, second, interactive;
@@ -329,30 +281,11 @@ test("all AI schedules accept silent checks without sending or retaining reports
     ]) {
       const scope = crypto.randomUUID();
       const run = (q, at = now) => db.handle({ ...q, scope }, at);
-      run(
-        {
-          op: "manage",
-          input: {
-            action: "propose",
-            when: "1m",
-            text: "Check a queue. If empty, say no changes.",
-          },
-        },
-        now - 61000,
-      );
-      const [r] = run({ op: "rows" });
-      assert.ok(
-        run(
-          {
-            op: "enableTask",
-            id: r.id,
-            target: "root",
-            snapshot: JSON.stringify(r),
-            isolated,
-          },
-          now - 61000,
-        ),
-      );
+      schedule(run, {
+        at: now - 61000,
+        isolated,
+        text: "Check a queue. If empty, say no changes.",
+      });
       const sent = [];
       let prompt = "";
       const pi = {

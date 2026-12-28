@@ -56,10 +56,13 @@ export type Reaction = {
   old_reaction: { type: string; emoji?: string }[];
   new_reaction: { type: string; emoji?: string }[];
 };
+export function isMessageId(id: number | undefined): id is number {
+  return id !== undefined && Number.isSafeInteger(id) && id > 0;
+}
 export class Targets {
   private recent = new Map<number, { conversation: string; snippet: string }>();
   add(id: number, conversation: string, text: string) {
-    if (!Number.isSafeInteger(id) || id < 1) return;
+    if (!isMessageId(id)) return;
     this.recent.set(id, {
       conversation,
       snippet: Array.from(text.trim()).slice(0, 160).join(""),

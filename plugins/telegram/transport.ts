@@ -2,7 +2,8 @@ import { commands } from "./options.ts";
 import { select, download, storeMedia } from "./media.ts";
 import { format } from "./format.ts";
 import type { BridgeConfig, Transport, Update } from "./bridge.ts";
-import { Targets } from "./feedback.ts";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isMessageId, Targets } from "./feedback.ts";
 export class ApiError extends Error {
   readonly code: number;
   readonly delay: number;
@@ -83,6 +84,26 @@ export function transport(
       );
     return result.result;
   }
+  async function sendMessage(body: object, timeout?: number) {
+    const sent = await call<{ message_id: number }>(
+      "sendMessage",
+      body,
+      timeout,
+    );
+    if (!isMessageId(sent?.message_id)) throw new ApiError(0);
+    return sent.message_id;
+  }
+  const updates = (offset: number, peek: boolean) =>
+    call<Update[]>(
+      "getUpdates",
+      {
+        offset,
+        limit: peek ? 100 : 4,
+        timeout: peek ? 0 : 25,
+        allowed_updates: ["message", "message_reaction", "callback_query"],
+      },
+      peek ? 3500 : 40000,
+    );
   return {
     async verify() {
       const me = await call<{ id: number; is_bot: boolean }>("getMe", {});
@@ -103,26 +124,12 @@ export function transport(
     },
     async peek(offset) {
       // Never move the offset to look for a button or start a second listener.
-      return call<Update[]>(
-        "getUpdates",
-        {
-          offset,
-          limit: 100,
-          timeout: 0,
-          allowed_updates: ["message", "message_reaction", "callback_query"],
-        },
-        3500,
-      );
+      return updates(offset, true);
     },
     async next(offset) {
-      const updates = await call<Update[]>("getUpdates", {
-        offset,
-        limit: 4,
-        timeout: 25,
-        allowed_updates: ["message", "message_reaction", "callback_query"],
-      });
-      return updates.length
-        ? { ...updates[0], following: updates.slice(1) }
+      const batch = await updates(offset, false);
+      return batch.length
+        ? { ...batch[0], following: batch.slice(1) }
         : undefined;
     },
     targets,
@@ -132,7 +139,7 @@ export function transport(
     async progress(text, id) {
       const payload = { chat_id: c.user, text };
       if (id !== undefined) {
-        if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError(0);
+        if (!isMessageId(id)) throw new ApiError(0);
         // A missing or unchanged message must never cause another send.
         const edited = await call<{ message_id: number }>(
           "editMessageText",
@@ -142,17 +149,13 @@ export function transport(
         if (edited?.message_id !== id) throw new ApiError(0);
         return id;
       }
-      const sent = await call<{ message_id: number }>(
-        "sendMessage",
+      return sendMessage(
         { ...payload, message_thread_id: c.topic, disable_notification: true },
         3000,
       );
-      if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
-        throw new ApiError(0);
-      return sent.message_id;
     },
     async clearProgress(id) {
-      if (Number.isSafeInteger(id) && id > 0)
+      if (isMessageId(id))
         await call("deleteMessage", { chat_id: c.user, message_id: id }, 2000);
     },
     async controls(text, rows, messageId) {
@@ -231,15 +234,13 @@ export function transport(
     },
     async completion(text, silent) {
       signal.throwIfAborted();
-      const sent = await call<{ message_id: number }>("sendMessage", {
+      await sendMessage({
         chat_id: c.user,
         message_thread_id: c.topic,
         disable_notification: silent,
         text,
         link_preview_options: { is_disabled: true },
       });
-      if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
-        throw new ApiError(0);
     },
     async send(text, silent = false, conversation) {
       if (conversation) recent = undefined;
@@ -253,22 +254,16 @@ export function transport(
         let retries = 0;
         for (;;) {
           try {
-            const sent = await call<{ message_id: number }>("sendMessage", {
+            const text = rich ? formatted.text : part;
+            const id = await sendMessage({
               chat_id: c.user,
               disable_notification: silent,
               message_thread_id: c.topic,
-              text: rich ? formatted.text : part,
+              text,
               entities: rich ? formatted.entities : undefined,
               link_preview_options: { is_disabled: true },
             });
-            if (!Number.isSafeInteger(sent?.message_id) || sent.message_id <= 0)
-              throw new ApiError(0);
-            if (conversation)
-              targets.add(
-                sent.message_id,
-                conversation,
-                rich ? formatted.text : part,
-              );
+            if (conversation) targets.add(id, conversation, text);
             break;
           } catch (error) {
             if (rich && error instanceof ApiError && error.code === 400) {
@@ -281,20 +276,10 @@ export function transport(
               retries++ >= 2
             )
               throw error;
-            await new Promise<void>((resolve, reject) => {
-              const abort = () => {
-                clearTimeout(timer);
-                reject(new ApiError(0));
-              };
-              const timer = setTimeout(
-                () => {
-                  signal.removeEventListener("abort", abort);
-                  resolve();
-                },
-                1000 * Math.max(1, error.delay),
-              );
-              signal.addEventListener("abort", abort, { once: true });
-              if (signal.aborted) abort();
+            await sleep(1000 * Math.max(1, error.delay), undefined, {
+              signal,
+            }).catch(() => {
+              throw new ApiError(0);
             });
           }
         }

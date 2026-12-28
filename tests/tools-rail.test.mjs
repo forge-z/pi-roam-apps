@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
-import { transformSync } from "esbuild";
+import { facet } from "./fixtures/web.mjs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -30,47 +29,28 @@ const fixture =
  export function usePageView(){ count.views++;return {kind:'app',path:[{kind}]} }
  export const ChevronRightIcon=()=>null,ExpandMoreIcon=()=>null;`);
 const { setKind, count } = await import(fixture);
-const hooks = registerHooks({
-  resolve(s, ctx, next) {
-    if (
-      s === "@earendil-works/pi-roam/v1/sessions" ||
-      s === "@earendil-works/pi-roam/v1/web"
-    )
-      return { url: fixture, shortCircuit: true };
-    return next(s, ctx);
-  },
-  load(url, ctx, next) {
-    if (!url.endsWith("/tools.tsx")) return next(url, ctx);
-    return {
-      shortCircuit: true,
-      format: "module",
-      source: transformSync(readFileSync(new URL(url), "utf8"), {
-        loader: "tsx",
-        jsx: "automatic",
-      }).code,
-    };
-  },
-});
 const entries = [];
-try {
-  for (const [i, name] of names.entries()) {
-    const root = new URL("../plugins/" + name + "/", import.meta.url);
-    const tools = new URL("tools.tsx", root);
-    assert.equal(
-      readFileSync(tools, "utf8"),
-      readFileSync(new URL("../browser/tools.tsx", root), "utf8"),
-    );
-    const { tool } = await import(tools);
-    assert.match(
-      readFileSync(new URL("web.tsx", root), "utf8"),
-      new RegExp(`tool\\(\\w+\\.id\\("shortcut"\\), ${3 + i}, `),
-    );
-    entries.push(
-      tool("forge." + name + ".shortcut", i + 3, () => h("a", {}, name)),
-    );
-  }
-} finally {
-  hooks.deregister();
+for (const [i, name] of names.entries()) {
+  const root = new URL("../plugins/" + name + "/", import.meta.url);
+  const tools = new URL("tools.tsx", root);
+  assert.equal(
+    readFileSync(tools, "utf8"),
+    readFileSync(new URL("../browser/tools.tsx", root), "utf8"),
+  );
+  const { tool } = await facet(
+    tools,
+    fixture,
+    (id) =>
+      id === "@earendil-works/pi-roam/v1/sessions" ||
+      id === "@earendil-works/pi-roam/v1/web",
+  );
+  assert.match(
+    readFileSync(new URL("web.tsx", root), "utf8"),
+    new RegExp(`tool\\(\\w+\\.id\\("shortcut"\\), ${3 + i}, `),
+  );
+  entries.push(
+    tool("forge." + name + ".shortcut", i + 3, () => h("a", {}, name)),
+  );
 }
 const search = { part: "search", slot: "header", component: () => "Search" };
 function render(members) {

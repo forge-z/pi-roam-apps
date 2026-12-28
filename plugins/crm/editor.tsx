@@ -130,6 +130,13 @@ export function Editor({
   const companies = entries.filter((e) => e.kind === "Company");
   const kind =
     tab === "Companies" ? "Company" : tab === "Contacts" ? "Contact" : "Deal";
+  const adding = companies.length ? kind : "Company";
+  function add() {
+    const draft = blank(adding);
+    if (adding !== "Company" && companies.length === 1)
+      draft.company = companies[0]!.id;
+    open(draft);
+  }
   const visible = filtered.filter((e) => e.kind === kind);
   const due = visible
     .filter((e) => e.next && !closed(e))
@@ -229,25 +236,7 @@ export function Editor({
                       value={search}
                       onChange={(e) => find(e.target.value)}
                     />
-                    {companies.length === 0 ? (
-                      <button onClick={() => open(blank("Company"))}>
-                        + Company
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() =>
-                          open({
-                            ...blank(kind),
-                            company:
-                              kind !== "Company" && companies.length === 1
-                                ? companies[0]!.id
-                                : "",
-                          })
-                        }
-                      >
-                        + {kind}
-                      </button>
-                    )}
+                    <button onClick={add}>+ {adding}</button>
                   </div>
                   {!companies.length ? (
                     <p>
@@ -310,12 +299,39 @@ function Form({
   const [d, set] = useState(draft),
     [note, write] = useState(""),
     [remove, confirm] = useState(false);
-  const contacts = entries.filter(
-    (e) => e.kind === "Contact" && e.company === d.company,
-  );
   const linked = old
     ? entries.filter((e) => e.company === old.id || e.contact === old.id)
     : [];
+  function relation(key: "company" | "contact") {
+    const company = key === "company";
+    const options = entries.filter((e) =>
+      company
+        ? e.kind === "Company"
+        : e.kind === "Contact" && e.company === d.company,
+    );
+    return (
+      <label>
+        {company ? "Company" : "Contact"}
+        <select
+          required={company}
+          value={d[key]}
+          onChange={({ target }) => {
+            if (company) set({ ...d, company: target.value, contact: "" });
+            else set({ ...d, contact: target.value });
+          }}
+        >
+          <option value="" disabled={company}>
+            {company ? "Choose a company" : "None"}
+          </option>
+          {options.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   function field(
     key: "name" | "email" | "phone" | "amount" | "due" | "next",
     label: string,
@@ -347,29 +363,7 @@ function Form({
         {old ? "Edit" : "New"} {d.kind.toLowerCase()}
       </strong>
       {field("name", "Name", 120)}
-      {d.kind !== "Company" && (
-        <label>
-          Company
-          <select
-            required
-            value={d.company}
-            onChange={(e) =>
-              set({ ...d, company: e.target.value, contact: "" })
-            }
-          >
-            <option value="" disabled>
-              Choose a company
-            </option>
-            {entries
-              .filter((e) => e.kind === "Company")
-              .map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
+      {d.kind !== "Company" && relation("company")}
       {d.kind === "Contact" && (
         <>
           {field("email", "Email", 160, "email")}
@@ -378,20 +372,7 @@ function Form({
       )}
       {d.kind === "Deal" && (
         <>
-          <label>
-            Contact
-            <select
-              value={d.contact}
-              onChange={(e) => set({ ...d, contact: e.target.value })}
-            >
-              <option value="">None</option>
-              {contacts.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {relation("contact")}
           {field("amount", "Amount · one currency per board", 14)}
           <label>
             Stage

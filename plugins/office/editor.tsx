@@ -22,73 +22,69 @@ function Preview({
   pick?: (p: Position) => void;
   busy: boolean;
 }) {
+  const lines = text.split("\n");
   return (
     <div className={css.preview}>
-      {text
-        .split("\n")
-        .slice(0, 220)
-        .map((line, i) => {
-          const slide = format === "pptx" && slideAt(line);
-          if (pick && slide)
-            return (
-              <h4 key={i}>
-                <button disabled={busy} onClick={() => pick(slide)}>
-                  Slide {slide.first} · Read shape 1
-                </button>
-              </h4>
-            );
-          if (line.startsWith("==="))
-            return <h4 key={i}>{line.replace(/===/g, "").trim()}</h4>;
-          const clean = line.replace(/^\[\/[^\n]*?\]\]\s?/, "");
-          if (format === "xlsx")
-            return (
-              <div className={css.row} key={i}>
-                {clean.split("\t").map((part, j) => {
-                  const at = part.indexOf("=");
-                  const pos = cellAt(line, part);
-                  if (pick && pos)
-                    return (
-                      <div key={j}>
-                        <button
-                          disabled={busy}
-                          aria-label={"Read " + pos.first + " " + pos.second}
-                          onClick={() => pick(pos)}
-                        >
-                          <small>{pos.second}</small>
-                          {part.slice(at + 1)}
-                        </button>
-                      </div>
-                    );
+      {lines.slice(0, 220).map((line, i) => {
+        const slide = format === "pptx" && slideAt(line);
+        if (pick && slide)
+          return (
+            <h4 key={i}>
+              <button disabled={busy} onClick={() => pick(slide)}>
+                Slide {slide.first} · Read shape 1
+              </button>
+            </h4>
+          );
+        if (line.startsWith("==="))
+          return <h4 key={i}>{line.replace(/===/g, "").trim()}</h4>;
+        const clean = line.replace(/^\[\/[^\n]*?\]\]\s?/, "");
+        if (format === "xlsx")
+          return (
+            <div className={css.row} key={i}>
+              {clean.split("\t").map((part, j) => {
+                const at = part.indexOf("=");
+                const pos = cellAt(line, part);
+                if (pick && pos)
                   return (
                     <div key={j}>
-                      {at > 0 ? (
-                        <>
-                          <small>{part.slice(0, at)}</small>
-                          {part.slice(at + 1)}
-                        </>
-                      ) : (
-                        part
-                      )}
+                      <button
+                        disabled={busy}
+                        aria-label={"Read " + pos.first + " " + pos.second}
+                        onClick={() => pick(pos)}
+                      >
+                        <small>{pos.second}</small>
+                        {part.slice(at + 1)}
+                      </button>
                     </div>
                   );
-                })}
-              </div>
-            );
-          const para = format === "docx" && paragraphAt(line);
-          if (pick && para)
-            return (
-              <p key={i}>
-                <button disabled={busy} onClick={() => pick(para)}>
-                  Read paragraph {para.first} · run 1
-                </button>{" "}
-                {clean}
-              </p>
-            );
-          return <p key={i}>{clean}</p>;
-        })}
-      {text.split("\n").length > 220 && (
-        <small>Preview limited to 220 lines</small>
-      )}
+                return (
+                  <div key={j}>
+                    {at > 0 ? (
+                      <>
+                        <small>{part.slice(0, at)}</small>
+                        {part.slice(at + 1)}
+                      </>
+                    ) : (
+                      part
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        const para = format === "docx" && paragraphAt(line);
+        if (pick && para)
+          return (
+            <p key={i}>
+              <button disabled={busy} onClick={() => pick(para)}>
+                Read paragraph {para.first} · run 1
+              </button>{" "}
+              {clean}
+            </p>
+          );
+        return <p key={i}>{clean}</p>;
+      })}
+      {lines.length > 220 && <small>Preview limited to 220 lines</small>}
     </div>
   );
 }
@@ -269,12 +265,15 @@ export function Editor({
   }, [busy, loaded]);
   const active = state?.active ?? "",
     taken = !!state?.taken;
+  function fieldPath(x: string, y: string) {
+    if (format === "xlsx") return `/${x}/${y}`;
+    if (format === "docx") return `/body/p[${x}]/r[${y}]`;
+    return `/slide[${x}]/shape[${y}]`;
+  }
   const target =
     format === "xlsx"
-      ? `/${creating ? "Sheet1" : sheet}/${cell}`
-      : format === "docx"
-        ? `/body/p[${first}]/r[${second}]`
-        : `/slide[${first}]/shape[${second}]`;
+      ? fieldPath(creating ? "Sheet1" : sheet, cell)
+      : fieldPath(first, second);
   const act = (action: PanelInput["action"], extra: Partial<PanelInput> = {}) =>
     void call({ action, revision: state?.revision, ...extra });
   function pick(pos: Position) {
@@ -288,19 +287,32 @@ export function Editor({
       a(x);
       b(y);
     }
-    act("field", {
-      target:
-        format === "xlsx"
-          ? "/" + x + "/" + y
-          : format === "docx"
-            ? "/body/p[" + x + "]/r[" + y + "]"
-            : "/slide[" + x + "]/shape[" + y + "]",
-    });
+    act("field", { target: fieldPath(x, y) });
   }
-  function position(update: (v: string) => void, v: string) {
-    if (!discard()) return;
-    clearField();
-    update(v);
+  function position(
+    label: string,
+    value: string,
+    update: (value: string) => void,
+    maxLength?: number,
+  ) {
+    const constraints = maxLength
+      ? { maxLength }
+      : { type: "number", min: "1" };
+    return (
+      <label>
+        {label}
+        <input
+          {...constraints}
+          value={value}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (!discard()) return;
+            clearField();
+            update(next);
+          }}
+        />
+      </label>
+    );
   }
   function save() {
     if (!format) return;
@@ -428,48 +440,14 @@ export function Editor({
           </legend>
           {format === "xlsx" ? (
             <div className={css.fields}>
-              {!creating && (
-                <label>
-                  Sheet
-                  <input
-                    maxLength={31}
-                    value={sheet}
-                    onChange={(e) => position(tab, e.target.value)}
-                  />
-                </label>
-              )}
-              <label>
-                Cell
-                <input
-                  maxLength={10}
-                  value={cell}
-                  onChange={(e) =>
-                    position(address, e.target.value.toUpperCase())
-                  }
-                />
-              </label>
+              {!creating && position("Sheet", sheet, tab, 31)}
+              {position("Cell", cell, (v) => address(v.toUpperCase()), 10)}
             </div>
           ) : (
             !creating && (
               <div className={css.fields}>
-                <label>
-                  {format === "docx" ? "Paragraph" : "Slide"}
-                  <input
-                    type="number"
-                    min="1"
-                    value={first}
-                    onChange={(e) => position(a, e.target.value)}
-                  />
-                </label>
-                <label>
-                  {format === "docx" ? "Text run" : "Shape"}
-                  <input
-                    type="number"
-                    min="1"
-                    value={second}
-                    onChange={(e) => position(b, e.target.value)}
-                  />
-                </label>
+                {position(format === "docx" ? "Paragraph" : "Slide", first, a)}
+                {position(format === "docx" ? "Text run" : "Shape", second, b)}
               </div>
             )
           )}

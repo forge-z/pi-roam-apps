@@ -13,23 +13,26 @@ export type Options = {
   quiet?: { start: number; end: number; zone: string };
   memory?: boolean;
 };
+// Only listed preferences inherit. Keep capability flags local to each bot.
+const preferences = ["menu", "progress", "quiet", "receipts", "usage"] as const;
+const botFlags = [
+  "disabled",
+  "media",
+  "zip",
+  "followups",
+  "followupRounds",
+  "commentary",
+  "memory",
+] as const;
+const flags = [...botFlags, "progress", "receipts", "usage"] as const;
 export function checkOptions(c: Options) {
   if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
     throw Error("Invalid menu");
-  for (const flag of [
-    c.disabled,
-    c.media,
-    c.zip,
-    c.followups,
-    c.followupRounds,
-    c.progress,
-    c.commentary,
-    c.memory,
-    c.receipts,
-    c.usage,
-  ])
+  for (const key of flags) {
+    const flag = c[key];
     if (flag !== undefined && typeof flag !== "boolean")
       throw Error("Invalid option");
+  }
   if (c.followupRounds && !c.followups)
     throw Error("Rounds require follow-ups");
   if (c.quiet !== undefined) {
@@ -68,7 +71,7 @@ export function validAccount(c: Pick<BridgeConfig, "person" | "user">) {
   );
 }
 
-const preferences = ["menu", "progress", "quiet", "receipts", "usage"] as const;
+const defaultKeys = ["person", "user", ...preferences];
 function onlyKeys(value: unknown, keys: readonly string[]) {
   if (
     !value ||
@@ -93,7 +96,7 @@ function configuredBots(raw: string) {
     throw Error("Invalid defaults");
   const defaults = new Map<string, Options>();
   for (const row of file.defaults) {
-    onlyKeys(row, ["person", "user", ...preferences]);
+    onlyKeys(row, defaultKeys);
     if (!validAccount(row)) throw Error("Invalid defaults account");
     const account = `${row.person}:${row.user}`;
     if (defaults.has(account)) throw Error("Duplicate defaults");
@@ -103,20 +106,12 @@ function configuredBots(raw: string) {
   }
   for (const bot of bots) {
     onlyKeys(bot, [
-      "person",
-      "user",
+      ...defaultKeys,
+      ...botFlags,
       "session",
       "topic",
       "token",
       "secret",
-      "disabled",
-      ...preferences,
-      "media",
-      "zip",
-      "followups",
-      "followupRounds",
-      "commentary",
-      "memory",
     ]);
     if (!validAccount(bot)) throw Error("Invalid Telegram account");
     const row = defaults.get(`${bot.person}:${bot.user}`);

@@ -4,8 +4,21 @@ import { panelDraft, prepare, run } from "./core.ts";
 import { operations, template } from "./catalog.ts";
 const key = "synthetic-only-key";
 test("all catalog templates resolve only to documented paths; account changes require confirmation", () => {
+  assert.equal(operations.length, 64);
   assert.equal(new Set(operations.map((o) => o.name)).size, 64);
+  const reads = [
+    "search",
+    "getContents",
+    "answer",
+    "findSimilar",
+    "websets-preview",
+  ];
   for (const op of operations) {
+    assert.equal(
+      op.confirm,
+      op.method !== "GET" && !reads.includes(op.name),
+      op.name,
+    );
     const v = template(op.name);
     for (const k in v.path) v.path[k] = "r_1";
     const request = { operation: op.name, json: JSON.stringify(v) };
@@ -14,6 +27,7 @@ test("all catalog templates resolve only to documented paths; account changes re
     assert.equal(r.url.origin, "https://api.exa.ai");
     assert.equal(r.url.pathname, op.path.replace(/\{\w+\}/g, "r_1"));
     assert.equal(r.method, op.method);
+    assert.equal(r.body, JSON.stringify(v.body));
     if (op.path.startsWith("/batches"))
       assert.equal(r.beta, "batches-2026-06-06");
   }

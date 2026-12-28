@@ -103,12 +103,14 @@ test("vault connection stays scoped and is removable", async (t) => {
       assert.equal((await call("feed")).status, "ok");
       assert.equal(items.size, 2);
       assert.ok(!created.json.includes("synthetic-signature-material"));
-      globalThis.fetch = async () =>
-        Response.json({ costDollars: { total: 0.01 } });
-      assert.equal(
-        (await call("search", { body: { query: "public" } })).status,
-        "ok",
-      );
+      for (const total of [0.01, 0, -1, "0.50", null]) {
+        globalThis.fetch = async () =>
+          Response.json({ costDollars: { total } });
+        assert.equal(
+          (await call("search", { body: { query: "public" } })).status,
+          "ok",
+        );
+      }
     } finally {
       globalThis.fetch = original;
     }
@@ -156,6 +158,7 @@ test("vault connection stays scoped and is removable", async (t) => {
     assert.equal(history.monitors[0].runs.length, 1);
     assert.equal(history.monitors[0].runs[0].items[0].title, "News");
     assert.equal(history.usage.usd, 0.01);
+    assert.equal(history.usage.calls, 2);
     assert.ok(!JSON.stringify(history).includes(signing));
     assert.equal(
       (await ref.call({ operation: "invalid" }, ctx)).status,

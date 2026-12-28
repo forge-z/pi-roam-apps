@@ -36,34 +36,100 @@ function answer(id, text, conversationId = 1) {
     ],
   };
 }
-function fixture() {
-  const spawn = {
-    name: "pi__subagents__tools__spawn",
-    status: "ok",
-    subject: { conversation: "10" },
+const sub = (value) => ({ type: "submission", value });
+function scenario(firstAnswer) {
+  const original = {
+    type: "input",
+    id: 5,
+    status: "done",
+    conversationId: 1,
+    entry: 4,
+    answer: firstAnswer,
   };
-  const report = {
-    kind: "subagent",
-    name: "helper",
-    conversation: "10",
-    outcome: "answered",
-  };
+  const calls = [];
   const main = [
     input(4, { kind: "plugin", plugin: "forge.telegram", name: tag }),
     {
       kind: ToolResultEntry.kind,
       conversationId: 1,
-      id: 13,
+      id: firstAnswer - 1,
       model: [
         {
           role: "toolResult",
           toolName: "codemode",
           isError: false,
-          details: { calls: [spawn] },
+          details: { calls },
         },
       ],
     },
-    answer(14, "Started"),
+    answer(firstAnswer, "Started"),
+  ];
+  const settings = { main: "1", conversations: new Map() };
+  const commits = [[sub(original)]];
+  function child(id, name, submission, end, text) {
+    const conversation = String(id);
+    settings.conversations.set(conversation, { name });
+    calls.push({
+      name: "pi__subagents__tools__spawn",
+      status: "ok",
+      subject: { conversation },
+    });
+    const edge = { id, owner: { conversationId: 1, taskId: id - 1 } };
+    const task = {
+      id: id + 1,
+      owner: id - 1,
+      conversationId: 1,
+      state: { status: "terminal", outcome: { status: "completed" } },
+    };
+    const assignment = {
+      ...original,
+      id: submission,
+      entry: id + 2,
+      answer: end,
+      conversationId: id,
+      notify: { taskId: task.id },
+    };
+    const entries = [
+      input(
+        assignment.entry,
+        { kind: "conversation", main: true, conversation: "1", name: "main" },
+        id,
+      ),
+      answer(end, text, id),
+    ];
+    commits.push([{ type: "conversation", value: edge }], [sub(assignment)]);
+    const author = {
+      kind: "subagent",
+      name,
+      conversation,
+      outcome: "answered",
+    };
+    return { edge, task, assignment, entries, author };
+  }
+  const inbox = { items: [] };
+  const tx = {
+    submissionByRequest: () => original,
+    entry: (id) => main.find((e) => e.id === id),
+    doc: (t) => (t === LiveDoc ? {} : inbox),
+  };
+  const check = () => {
+    const { chain, advance } = receipts(1);
+    for (const changes of commits) advance({ changes });
+    return completion(tx, settings, 1, tag, chain);
+  };
+  return { original, calls, main, settings, commits, child, inbox, tx, check };
+}
+function fixture() {
+  const f = scenario(14);
+  const { main, original, commits, tx } = f;
+  const {
+    edge,
+    task,
+    assignment,
+    entries: child,
+    author: report,
+  } = f.child(10, "helper", 15, 18, "child output");
+  main.push(
     input(19, report),
     {
       kind: CompactionEntry.kind,
@@ -72,79 +138,24 @@ function fixture() {
       model: [{ role: "user" }],
     },
     answer(21, "Main answer"),
-  ];
-  const child = [
-    input(
-      12,
-      { kind: "conversation", main: true, conversation: "1", name: "main" },
-      10,
-    ),
-    answer(18, "child output", 10),
-  ];
-  const owner = { conversationId: 1, taskId: 9 };
-  const edge = { id: 10, owner };
-  const task = {
-    id: 11,
-    owner: 9,
-    conversationId: 1,
-    state: { status: "terminal", outcome: { status: "completed" } },
-  };
-  const original = {
-    type: "input",
-    id: 5,
-    status: "done",
-    conversationId: 1,
-    entry: 4,
-    answer: 14,
-  };
-  const assignment = {
-    ...original,
-    id: 15,
-    entry: 12,
-    answer: 18,
-    conversationId: 10,
-    notify: { taskId: 11 },
-  };
+  );
   const follow = { ...original, id: 22, entry: 19, answer: 21 };
-  const sub = (value) => ({ type: "submission", value });
-  const commits = [
-    [sub(original)],
-    [{ type: "conversation", value: edge }],
-    [sub(assignment)],
-    [sub(follow), { type: "task", value: task }],
-  ];
-  const inbox = { items: [] };
-  const settings = {
-    main: "1",
-    conversations: new Map([["10", { name: "helper" }]]),
-  };
-  const tx = {
-    submissionByRequest: () => original,
-    entry: (id) => main.find((e) => e.id === id),
+  commits.push([sub(follow), { type: "task", value: task }]);
+  Object.assign(tx, {
     conversation: () => edge,
     task: () => task,
-    doc: (t) => (t === LiveDoc ? {} : inbox),
     submission: (id) => [assignment, follow].find((s) => s.id === id),
     scanEntries: (q) => ({ items: q.conversationId === 1 ? main : child }),
-  };
+  });
   return {
-    main,
+    ...f,
     child,
-    spawn,
+    spawn: f.calls[0],
     report,
     edge,
     task,
     assignment,
     follow,
-    commits,
-    settings,
-    inbox,
-    tx,
-    check: () => {
-      const { chain, advance } = receipts(1);
-      for (const changes of commits) advance({ changes });
-      return completion(tx, settings, 1, tag, chain);
-    },
   };
 }
 test("only the settled main answer qualifies, including across a native compaction", async () => {
@@ -226,76 +237,11 @@ test("resets, steers and mixed authors in either conversation never qualify", as
 // One script, deliberately different spawn and report orders. Several reports
 // settle to one answer; the others get their own intermediate main turns.
 function fanout(count = 7) {
-  const original = {
-    type: "input",
-    id: 5,
-    entry: 4,
-    answer: 110,
-    conversationId: 1,
-    status: "done",
-  };
-  const sub = (value) => ({ type: "submission", value });
-  const commits = [[sub(original)]];
-  const settings = { main: "1", conversations: new Map() };
-  const calls = [];
-  const main = [
-    input(4, { kind: "plugin", plugin: "forge.telegram", name: tag }),
-    {
-      kind: ToolResultEntry.kind,
-      conversationId: 1,
-      id: 109,
-      model: [
-        {
-          role: "toolResult",
-          toolName: "codemode",
-          isError: false,
-          details: { calls },
-        },
-      ],
-    },
-    answer(110, "Started"),
-  ];
+  const f = scenario(110);
+  const { original, commits, main, tx } = f;
   const group = Array.from({ length: count }, (_, i) => {
-    const id = 10 + i * 10,
-      name = "worker-" + i,
-      conversation = String(id);
-    settings.conversations.set(conversation, { name });
-    calls.push({
-      name: "pi__subagents__tools__spawn",
-      status: "ok",
-      subject: { conversation },
-    });
-    const edge = { id, owner: { conversationId: 1, taskId: id - 1 } };
-    const task = {
-      id: id + 1,
-      owner: id - 1,
-      conversationId: 1,
-      state: { status: "terminal", outcome: { status: "completed" } },
-    };
-    const assignment = {
-      ...original,
-      id: id + 3,
-      entry: id + 2,
-      answer: 120 + i,
-      conversationId: id,
-      notify: { taskId: task.id },
-    };
-    const entries = [
-      input(
-        assignment.entry,
-        { kind: "conversation", main: true, conversation: "1", name: "main" },
-        id,
-      ),
-      answer(assignment.answer, "raw " + i, id),
-    ];
-    commits.push([{ type: "conversation", value: edge }], [sub(assignment)]);
-    const author = {
-      kind: "subagent",
-      name,
-      conversation,
-      outcome: "answered",
-    };
-    return { edge, task, assignment, entries, author };
+    const id = 10 + i * 10;
+    return f.child(id, "worker-" + i, id + 3, 120 + i, "raw " + i);
   });
   const order = count === 7 ? [6, 1, 4, 0, 3, 5, 2] : group.map((_, i) => i);
   for (const [index, i] of order.entries()) {
@@ -316,10 +262,7 @@ function fanout(count = 7) {
     if (!shared)
       main.push(answer(report.answer, last ? "Synthesis" : "Partial"));
   }
-  const tx = {
-    submissionByRequest: () => original,
-    entry: (id) => main.find((e) => e.id === id),
-    doc: (t) => (t === LiveDoc ? {} : { items: [] }),
+  Object.assign(tx, {
     task: (id) => group.find((g) => g.task.id === id)?.task,
     conversation: (id) => group.find((g) => g.edge.id === id)?.edge,
     submission: (id) =>
@@ -330,13 +273,8 @@ function fanout(count = 7) {
           ? main
           : group.find((g) => g.edge.id === q.conversationId)?.entries,
     }),
-  };
-  const check = async () => {
-    const { chain, advance } = receipts(1);
-    for (const changes of commits) advance({ changes });
-    return completion(tx, settings, 1, tag, chain);
-  };
-  return { check, commits, main, group, calls, settings };
+  });
+  return { ...f, group };
 }
 test("seven fresh children: six reported is not enough; only the final main synthesis qualifies", async () => {
   const f = fanout();

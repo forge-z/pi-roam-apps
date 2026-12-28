@@ -1,19 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import {
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-} from "@earendil-works/pi-roam/v1/testing";
+import { roam, mockTools } from "./fixtures/roam.mjs";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { fauxAssistantMessage as reply } from "@earendil-works/pi-roam/v1/worker";
 import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { openAgenda } from "../plugins/scheduler/core.ts";
 import { launch } from "../plugins/telegram/worker.ts";
 import { panel } from "../plugins/telegram/menu.ts";
-import { step } from "../plugins/telegram/bridge.ts";
+import { press, schedule } from "./fixtures/cron.mjs";
 import { taskTick } from "../plugins/telegram/tasks.ts";
 
 function fixture(t) {
@@ -51,9 +46,8 @@ function fixture(t) {
     const { ticket } = run({ op: "claim" }, at);
     run({ op: "finish", ticket, ok: false }, at);
   };
-  let card, update;
+  let card;
   const api = {
-    next: async () => update,
     send: async () => {},
     controls: async (text, rows) => {
       card = { text, rows };
@@ -71,21 +65,7 @@ function fixture(t) {
   const click = async (label, from = 42, token) => {
     const data =
       token ?? card.rows.flat().find((b) => b.text === label).callback_data;
-    update = {
-      update_id: 1,
-      callback_query: {
-        id: "test",
-        data,
-        from: { id: from, is_bot: false },
-        message: {
-          message_id: 7,
-          chat: { id: 42, type: "private" },
-          message_thread_id: 3,
-          date: 1,
-        },
-      },
-    };
-    await step(c, { since: 0, offset: 0 }, async () => {}, api, pi);
+    await press(c, pi, api, { data, from, message: 7, id: "test" });
     return data;
   };
   return {
@@ -126,16 +106,8 @@ test(
   "owner approval → empty check → failed delivery → native fresh tool-free turn, no source payload, replay or report context",
   { timeout: 30000 },
   async (t) => {
-    const dirs = ["../plugins/telegram/", "./fixtures/mock-tools/"].map((p) =>
-      fileURLToPath(new URL(p, import.meta.url)),
-    );
-    const server = await testServer(
-      { plugins: [...dirs, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    t.after(() => server.close(ctx));
-    const h = await testHarness(server, { plugins: dirs }, ctx);
-    t.after(() => h.close(ctx));
+    const { chat } = await roam(t, ["telegram", mockTools]);
+    const h = await chat();
     const f = fixture(t);
     await f.open();
     await f.click("Enable delivery watch");
@@ -242,20 +214,7 @@ test("ordinary AI delivery uncertainty wakes once; diagnostic delivery uncertain
   await f.click("Enable delivery watch");
   let at = f.when - 90000;
   const run = (q) => f.run(q, at);
-  run({
-    op: "manage",
-    input: { action: "propose", when: "1m", text: "untrusted-task-fixture" },
-  });
-  const source = run({ op: "rows" }).find((r) => r.mode === "em");
-  assert.ok(
-    run({
-      op: "enableTask",
-      id: source.id,
-      target: "1",
-      snapshot: JSON.stringify(source),
-      isolated: true,
-    }),
-  );
+  schedule(run, { target: "1", text: "untrusted-task-fixture" });
   const launches = [];
   f.pi.launch = async (r) => {
     launches.push(r);

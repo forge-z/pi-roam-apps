@@ -123,6 +123,13 @@ export function Editor({
     setDue("");
     setCriterion("");
   }, [state?.revision]);
+  function button(action: Command["action"], label: string, disabled = false) {
+    return (
+      <button disabled={pending || disabled} onClick={() => void act(action)}>
+        {label}
+      </button>
+    );
+  }
   const active = state?.status === "Active" || state?.status === "Paused";
   return (
     <section className={css.box} aria-label="Goals">
@@ -136,21 +143,10 @@ export function Editor({
           {active && (
             <>
               <div className={css.row}>
-                {state.status === "Active" ? (
-                  <button disabled={pending} onClick={() => void act("pause")}>
-                    Pause
-                  </button>
-                ) : (
-                  <button
-                    disabled={pending || state.running}
-                    onClick={() => void act("resume")}
-                  >
-                    Resume
-                  </button>
-                )}
-                <button disabled={pending} onClick={() => void act("stop")}>
-                  Stop goal
-                </button>
+                {state.status === "Active"
+                  ? button("pause", "Pause")
+                  : button("resume", "Resume", state.running)}
+                {button("stop", "Stop goal")}
               </div>
               <small>
                 Stops future turns only. Use Pi Stop to interrupt a running
@@ -244,11 +240,7 @@ export function Editor({
                     : "Cannot confirm this result. Review the original work and checklist."}
                 </small>
               )}
-              {!active && (
-                <button disabled={pending} onClick={() => void act("clear")}>
-                  Delete review
-                </button>
-              )}
+              {!active && button("clear", "Delete review")}
             </div>
           )}
           {state.goal && (
@@ -378,9 +370,7 @@ export function Editor({
           )}
         </>
       )}
-      <button disabled={pending} onClick={() => void act()}>
-        Refresh
-      </button>
+      {button("get", "Refresh")}
     </section>
   );
 }

@@ -48,19 +48,9 @@ function Groups({ rows, title }: { rows: Group[]; title: string }) {
             </small>
             {"total" in row && (
               <>
-                <Amount name="Reported tokens" data={row.total} total={count} />
-                <Amount
-                  name="Provider USD"
-                  data={row.provider}
-                  total={count}
-                  cost
-                />
-                <Amount
-                  name="Estimated USD"
-                  data={row.estimated}
-                  total={count}
-                  cost
-                />
+                {amount("Reported tokens", row.total, count)}
+                {amount("Provider USD", row.provider, count, money)}
+                {amount("Estimated USD", row.estimated, count, money)}
               </>
             )}
           </div>
@@ -69,24 +59,17 @@ function Groups({ rows, title }: { rows: Group[]; title: string }) {
     </section>
   );
 }
-function Amount({
-  name,
-  data,
-  total,
-  cost = false,
-}: {
-  name: string;
-  data: Snapshot["input"];
-  total: number;
-  cost?: boolean;
-}) {
+function amount(
+  name: string,
+  data: Snapshot["input"],
+  total: number,
+  format = count,
+) {
   return (
-    <div className={s.line}>
+    <div className={s.line} key={name}>
       <span>{name}</span>
       <span>
-        <strong>
-          {!data.count ? "—" : cost ? money(data.value) : count(data.value)}
-        </strong>{" "}
+        <strong>{!data.count ? "—" : format(data.value)}</strong>{" "}
         <small>
           ({data.count}/{total})
         </small>
@@ -175,24 +158,12 @@ function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
               Coverage: requests with a value / requests in period. Zero may be
               a placeholder. — means unavailable.
             </small>
-            {tokens.map(([name, data]) => (
-              <Amount key={name} name={name} data={data} total={d.requests} />
-            ))}
+            {tokens.map(([name, data]) => amount(name, data, d.requests))}
           </section>
           <section>
             <h3>Model costs · USD</h3>
-            <Amount
-              name="Provider-reported"
-              data={d.provider}
-              total={d.requests}
-              cost
-            />
-            <Amount
-              name="Catalog estimate"
-              data={d.estimated}
-              total={d.requests}
-              cost
-            />
+            {amount("Provider-reported", d.provider, d.requests, money)}
+            {amount("Catalog estimate", d.estimated, d.requests, money)}
             <small>
               Separate request sets. No invoice or quota data. Zero estimates
               are treated as unknown.
@@ -260,6 +231,21 @@ export function Dashboard({
       if (pending.current === request) pending.current = undefined;
     }
   }
+  function choice(value: Period | Limit) {
+    const byPeriod = typeof value === "string";
+    return (
+      <button
+        key={value}
+        disabled={busy}
+        aria-pressed={value === (byPeriod ? period : limit)}
+        onClick={() =>
+          void (byPeriod ? load(value, limit) : load(period, value))
+        }
+      >
+        {byPeriod ? periods[value] : count(value)}
+      </button>
+    );
+  }
   return (
     <div className={s.box}>
       <header className={s.line}>
@@ -274,16 +260,7 @@ export function Dashboard({
       </header>
       <p>No subagents or separate jobs. Snapshots stay in this pane.</p>
       <div className={s.periods} role="group" aria-label="Read by period">
-        {(Object.keys(periods) as Period[]).map((p) => (
-          <button
-            key={p}
-            disabled={busy}
-            aria-pressed={period === p}
-            onClick={() => void load(p, limit)}
-          >
-            {periods[p]}
-          </button>
-        ))}
+        {(Object.keys(periods) as Period[]).map(choice)}
       </div>
       <div>
         <p>Entry limit · newest first</p>
@@ -292,16 +269,7 @@ export function Dashboard({
           role="group"
           aria-label="Read by entry limit"
         >
-          {limits.map((depth) => (
-            <button
-              key={depth}
-              disabled={busy}
-              aria-pressed={limit === depth}
-              onClick={() => void load(period, depth)}
-            >
-              {count(depth)}
-            </button>
-          ))}
+          {limits.map(choice)}
         </div>
       </div>
       {status === "failed" ? (

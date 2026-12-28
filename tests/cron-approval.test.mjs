@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import { reminders, ask } from "../plugins/telegram/agenda.ts";
-import { step } from "../plugins/telegram/bridge.ts";
+import { press } from "./fixtures/cron.mjs";
 import { openAgenda } from "../plugins/scheduler/core.ts";
 test("paired Telegram inline approvals use real SQLite, one-shot buttons and exact private callbacks", async (t) => {
   const db = openAgenda(":memory:");
@@ -16,8 +16,7 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   const cards = [],
     edits = [],
     stop = new AbortController();
-  let update,
-    main = "primary",
+  let main = "primary",
     live = true,
     fail = false;
   const pi = {
@@ -25,7 +24,6 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
     taskState: async () => ({ main, idle: false }),
   };
   const api = {
-    next: async () => update,
     send: async () => {},
     controls: async (text, rows, id) => {
       if (fail) throw Error();
@@ -69,28 +67,8 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
     at = Date.now(),
     source = id,
   ) => {
-    update = {
-      update_id: 1,
-      callback_query: {
-        id: "cb",
-        data: cards[source - 1].rows[0][key].callback_data,
-        from: { id: from, is_bot: false },
-        message: {
-          message_id: id,
-          chat: { id: 42, type: "private" },
-          date: 1,
-          message_thread_id: topic,
-        },
-      },
-    };
-    await step(
-      c,
-      { offset: 0, since: 0 },
-      async () => {},
-      api,
-      pi,
-      () => at,
-    );
+    const data = cards[source - 1].rows[0][key].callback_data;
+    await press(c, pi, api, { data, from, message: id, topic }, () => at);
   };
   const rows = () => ask(c, { op: "rows" });
   const item = (id) => rows().find((r) => r.id === id);

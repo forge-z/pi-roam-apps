@@ -1,22 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Availability as BridgeAccess } from "../plugins/telegram/plugin.ts";
 import {
-  ThingsList,
-  until,
-  BACKGROUND_CONTEXT as ctx,
-} from "@earendil-works/pi-roam/v1";
-import {
-  within,
-  testServer,
   testModelProvider,
   ids,
-  TEST_MODEL_PROVIDER,
   callAnswer,
-  owner,
 } from "@earendil-works/pi-roam/v1/testing";
+import { roam, seed } from "./fixtures/roam.mjs";
 import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
 import {
   SessionWorkspace,
@@ -25,27 +17,17 @@ import {
 import { adapter } from "../plugins/telegram/pi.ts";
 import { step } from "../plugins/telegram/bridge.ts";
 import { transport } from "../plugins/telegram/transport.ts";
-const ROOT = fileURLToPath(new URL("../plugins/telegram/", import.meta.url));
 test(
   "native Telegram input → private Ask card → one tool result and one final reply",
   { timeout: 45000 },
   async (t) => {
-    const server = await testServer(
-      {
-        plugins: [
-          ROOT,
-          fileURLToPath(new URL("../plugins/ask/", import.meta.url)),
-          TEST_MODEL_PROVIDER,
-        ],
-      },
-      ctx,
-    );
-    t.after(() => server.close(ctx));
-    const principal = await owner(server, ctx);
-    const workspace = await server.host.root(
-      async (root) => (await root.get(Things, {})).pi({}, root),
-      ctx,
-    );
+    const {
+      server,
+      admin: principal,
+      by,
+      store,
+    } = await roam(t, ["telegram", "ask"]);
+    const workspace = store.pi;
     const provider = await testModelProvider(
       server,
       {
@@ -71,7 +53,7 @@ test(
             input: {
               model: { provider, model: ids.model("faux-1"), thinking: "off" },
             },
-            by: { kind: "person", person: principal.person },
+            by,
           },
           root,
         ),
@@ -85,15 +67,11 @@ test(
     };
     // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
     await server.host.root(async (root) => {
-      const list = await root.get(ThingsList, {
-        workspace: c.session,
-        kind: BridgeAccess.name,
-        from: "",
-      });
-      await until(
-        list.list,
-        (v) => v.rows.some((r) => r.available && r.letIn),
-        within("Telegram seed", root),
+      await seed(
+        root,
+        c.session,
+        BridgeAccess.name,
+        (r) => r.available && r.letIn,
       );
     }, ctx);
     const pi = adapter(server.host, c, ctx);

@@ -23,6 +23,12 @@ const weekdays: Record<string, string> = {
   sat: "Sábado",
   sun: "Domingo",
 };
+export function modeLabel(mode: string, pt = false) {
+  if (mode === "em") return pt ? "Uma vez" : "Once";
+  if (mode === "diario") return pt ? "Todos os dias" : "Daily";
+  if (mode === "uteis") return pt ? "Segunda a sexta" : "Weekdays";
+  return pt ? weekdays[mode] : mode.toUpperCase();
+}
 export async function offerReview(
   api: Transport,
   ask: Ask,
@@ -36,39 +42,16 @@ export async function offerReview(
   if (!r?.remaining || !r.paused || r.target || !api.controls || !live())
     return false;
   const window = r.mode === "window";
-  const once = r.mode === "em";
-  const mode = once
-    ? pt
-      ? "Uma vez"
-      : "Once"
-    : r.mode === "diario"
-      ? pt
-        ? "Todos os dias"
-        : "Daily"
-      : r.mode === "uteis"
-        ? pt
-          ? "Segunda a sexta"
-          : "Weekdays"
-        : pt
-          ? weekdays[r.mode]
-          : r.mode.toUpperCase();
   const start = new Date(r.due).toLocaleString(pt ? "pt-BR" : "en-GB", {
     timeZone: r.zone,
     dateStyle: "short",
     timeStyle: "short",
   });
-  const schedule = window
-    ? windowLabel(r.clock, pt) +
-      " · " +
-      r.zone +
-      "\n" +
-      (pt ? "Início" : "Start") +
-      ": " +
-      start +
-      " · " +
-      r.remaining +
-      (pt ? " execuções no total" : " total runs")
-    : `${mode}${once ? "" : ` · ${r.clock}`} · ${r.zone}\n${pt ? "Início" : "Start"}: ${start} · ${r.remaining}×`;
+  const when = window
+    ? windowLabel(r.clock, pt)
+    : modeLabel(r.mode, pt) + (r.mode === "em" ? "" : ` · ${r.clock}`);
+  const runs = window ? (pt ? " execuções no total" : " total runs") : "×";
+  const schedule = `${when} · ${r.zone}\n${pt ? "Início" : "Start"}: ${start} · ${r.remaining}${runs}`;
   const question = pt
     ? "Posso ativar esta tarefa de IA?"
     : "Activate this AI task?";

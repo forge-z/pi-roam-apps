@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
-import { transformSync } from "esbuild";
+import { facet } from "./fixtures/web.mjs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
@@ -24,29 +23,8 @@ const fixture =
 `);
 const { env } = await import(fixture);
 env.plugin = plugin;
-const hooks = registerHooks({
-  resolve(id, ctx, next) {
-    if (
-      ctx.parentURL === file.href &&
-      id.startsWith("@earendil-works/pi-roam/v1/web")
-    )
-      return { url: fixture, shortCircuit: true };
-    return next(id, ctx);
-  },
-  load(url, ctx, next) {
-    if (url !== file.href) return next(url, ctx);
-    return {
-      shortCircuit: true,
-      format: "module",
-      source: transformSync(readFileSync(file, "utf8"), {
-        loader: "tsx",
-        jsx: "automatic",
-      }).code,
-    };
-  },
-});
-const { Microphone, pane } = await import(file.href).finally(() =>
-  hooks.deregister(),
+const { Microphone, pane } = await facet(file, fixture, (id) =>
+  id.startsWith("@earendil-works/pi-roam/v1/web"),
 );
 const session = "session",
   person = "owner",

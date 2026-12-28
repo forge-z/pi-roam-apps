@@ -1,3 +1,4 @@
+import { tempDir, privateMessage } from "./fixtures.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { followups } from "./follow.ts";
@@ -14,13 +15,7 @@ function fixture() {
     token: "123456:synthetic",
     followups: true,
   };
-  const message = {
-    chat: { type: "private", id: 42 },
-    from: { id: 42, is_bot: false },
-    text: "fixture",
-    date: 5,
-    message_thread_id: 5,
-  };
+  const message = privateMessage(5, "fixture", { message_thread_id: 5 });
   const ctl = new AbortController(),
     sent = [],
     history = [];
@@ -218,12 +213,10 @@ test(
   "listener rechecks bot and private file before dispatch with the reserved offset",
   { timeout: 8000 },
   async (t) => {
-    const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+    const { writeFile } = await import("node:fs/promises");
     const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
     const { run, journal } = await import("./service.ts");
-    const dir = await mkdtemp(join(tmpdir(), "follow-test-"));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = await tempDir(t);
     for (const drift of [false, true]) {
       const { cfg, message, ctl, pi } = fixture();
       cfg.token = (drift ? "123455" : "123456") + ":" + "x".repeat(35);

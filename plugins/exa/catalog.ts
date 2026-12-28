@@ -1,272 +1,160 @@
-// Exa public OpenAPI paths, v2.0.0. Operation, verb, fixed path, query keys, body hints.
-const rows: [string, string, string, string, string][] = [
-  [
+// Exa public OpenAPI paths, v2.0.0. Keep the operation order used by the panel.
+function get(name: string, path: string, params = "") {
+  return { name, method: "GET", path, params, fields: "", confirm: false };
+}
+function post(name: string, path: string, fields = "", params = "") {
+  const confirm = ![
     "search",
-    "POST",
-    "/search",
-    "",
-    "includeDomains excludeDomains startPublishedDate endPublishedDate numResults moderation contents query additionalQueries type category userLocation compliance outputSchema objective userIdentifier systemPrompt decisions stream startCrawlDate endCrawlDate includeText excludeText context",
-  ],
-  [
-    "getContents",
-    "POST",
-    "/contents",
-    "",
-    "urls ids text highlights summary livecrawl maxAgeHours snapshotAsOf",
-  ],
-  [
     "answer",
-    "POST",
-    "/answer",
-    "",
-    "query stream text model systemPrompt userLocation outputSchema userIdentifier",
-  ],
-  [
+    "getContents",
     "findSimilar",
-    "POST",
-    "/findSimilar",
-    "",
-    "includeDomains excludeDomains startPublishedDate endPublishedDate numResults contents url category excludeSourceDomain startCrawlDate endCrawlDate includeText excludeText",
-  ],
-  [
-    "createMonitor",
-    "POST",
-    "/monitors",
-    "",
-    "type url name search trigger outputSchema metadata webhook urls instructions",
-  ],
-  [
-    "listMonitors",
-    "GET",
-    "/monitors",
-    "type status cursor limit name metadata",
-    "",
-  ],
-  [
-    "batchMonitors",
-    "POST",
-    "/monitors/batch",
-    "",
-    "action filter dry_run limit",
-  ],
-  ["getMonitor", "GET", "/monitors/{id}", "", ""],
-  [
-    "updateMonitor",
-    "PATCH",
-    "/monitors/{id}",
-    "",
-    "type url name status search trigger outputSchema metadata webhook urls instructions",
-  ],
-  ["deleteMonitor", "DELETE", "/monitors/{id}", "", ""],
-  ["triggerMonitor", "POST", "/monitors/{id}/trigger", "", ""],
-  ["listRuns", "GET", "/monitors/{id}/runs", "cursor limit", ""],
-  [
-    "getRun",
-    "GET",
-    "/monitors/{id}/runs/{runId}",
-    "limit cursor hasChange",
-    "",
-  ],
-  [
-    "createAgentRun",
-    "POST",
-    "/agent/runs",
-    "",
-    "query systemPrompt effort input outputSchema previousRunId metadata dataSources budget userIdentifier browse",
-  ],
-  ["listAgentRuns", "GET", "/agent/runs", "limit cursor", ""],
-  ["getAgentRun", "GET", "/agent/runs/{id}", "", ""],
-  ["deleteAgentRun", "DELETE", "/agent/runs/{id}", "", ""],
-  ["cancelAgentRun", "POST", "/agent/runs/{id}/cancel", "", ""],
-  ["stopAgentRun", "POST", "/agent/runs/{id}/stop", "", ""],
-  ["listAgentRunEvents", "GET", "/agent/runs/{id}/events", "limit cursor", ""],
-  ["createBatch", "POST", "/batches", "", "requests metadata"],
-  ["listBatches", "GET", "/batches", "cursor limit status", ""],
-  ["getBatch", "GET", "/batches/{id}", "", ""],
-  ["deleteBatch", "DELETE", "/batches/{id}", "", ""],
-  ["cancelBatch", "POST", "/batches/{id}/cancel", "", ""],
-  ["teams-me-get", "GET", "/websets/v0/teams/me", "", ""],
-  [
-    "websets-create",
-    "POST",
-    "/websets/v0/websets",
-    "",
-    "title search import enrichments exclude externalId metadata",
-  ],
-  ["websets-list", "GET", "/websets/v0/websets", "cursor limit search", ""],
-  ["websets-get", "GET", "/websets/v0/websets/{id}", "expand", ""],
-  ["websets-update", "POST", "/websets/v0/websets/{id}", "", "metadata title"],
-  ["websets-delete", "DELETE", "/websets/v0/websets/{id}", "", ""],
-  ["websets-cancel", "POST", "/websets/v0/websets/{id}/cancel", "", ""],
-  [
-    "websets-searches-create",
-    "POST",
-    "/websets/v0/websets/{webset}/searches",
-    "",
-    "count query entity criteria maxPeoplePerCompany exclude scope recall behavior metadata",
-  ],
-  [
-    "websets-searches-get",
-    "GET",
-    "/websets/v0/websets/{webset}/searches/{id}",
-    "",
-    "",
-  ],
-  [
-    "websets-searches-cancel",
-    "POST",
-    "/websets/v0/websets/{webset}/searches/{id}/cancel",
-    "",
-    "",
-  ],
-  [
-    "websets-enrichments-create",
-    "POST",
-    "/websets/v0/websets/{webset}/enrichments",
-    "",
-    "description format options metadata",
-  ],
-  [
-    "websets-enrichments-update",
-    "PATCH",
-    "/websets/v0/websets/{webset}/enrichments/{id}",
-    "",
-    "description format options metadata",
-  ],
-  [
-    "websets-enrichments-get",
-    "GET",
-    "/websets/v0/websets/{webset}/enrichments/{id}",
-    "",
-    "",
-  ],
-  [
-    "websets-enrichments-delete",
-    "DELETE",
-    "/websets/v0/websets/{webset}/enrichments/{id}",
-    "",
-    "",
-  ],
-  [
-    "websets-enrichments-cancel",
-    "POST",
-    "/websets/v0/websets/{webset}/enrichments/{id}/cancel",
-    "",
-    "",
-  ],
-  [
-    "websets-items-get",
-    "GET",
-    "/websets/v0/websets/{webset}/items/{id}",
-    "",
-    "",
-  ],
-  [
-    "websets-items-delete",
-    "DELETE",
-    "/websets/v0/websets/{webset}/items/{id}",
-    "",
-    "",
-  ],
-  [
-    "websets-items-list",
-    "GET",
-    "/websets/v0/websets/{webset}/items",
-    "cursor limit sourceId",
-    "",
-  ],
-  [
     "websets-preview",
-    "POST",
-    "/websets/v0/websets/preview",
+  ].includes(name);
+  return { name, method: "POST", path, params, fields, confirm };
+}
+function patch(name: string, path: string, fields: string) {
+  return { name, method: "PATCH", path, params: "", fields, confirm: true };
+}
+function remove(name: string, path: string) {
+  return {
+    name,
+    method: "DELETE",
+    path,
+    params: "",
+    fields: "",
+    confirm: true,
+  };
+}
+
+const monitor = "/monitors/{id}";
+const agentRun = "/agent/runs/{id}";
+const batch = "/batches/{id}";
+const websets = "/websets/v0/websets";
+const webset = websets + "/{id}";
+const nested = websets + "/{webset}";
+const searches = nested + "/searches";
+const enrichments = nested + "/enrichments";
+const enrichmentFields = "description format options metadata";
+const items = nested + "/items";
+const websetMonitors = "/websets/v0/monitors";
+const imports = "/websets/v0/imports";
+const hooks = "/websets/v0/webhooks";
+const events = "/websets/v0/events";
+
+export const operations = [
+  post(
     "search",
-    "search",
-  ],
-  [
-    "monitors-create",
-    "POST",
-    "/websets/v0/monitors",
-    "",
-    "websetId cadence behavior metadata",
-  ],
-  ["monitors-list", "GET", "/websets/v0/monitors", "cursor limit websetId", ""],
-  ["monitors-get", "GET", "/websets/v0/monitors/{id}", "", ""],
-  [
+    "/search",
+    "includeDomains excludeDomains startPublishedDate endPublishedDate numResults moderation contents query additionalQueries type category userLocation compliance outputSchema objective userIdentifier systemPrompt decisions stream startCrawlDate endCrawlDate includeText excludeText context",
+  ),
+  post(
+    "getContents",
+    "/contents",
+    "urls ids text highlights summary livecrawl maxAgeHours snapshotAsOf",
+  ),
+  post(
+    "answer",
+    "/answer",
+    "query stream text model systemPrompt userLocation outputSchema userIdentifier",
+  ),
+  post(
+    "findSimilar",
+    "/findSimilar",
+    "includeDomains excludeDomains startPublishedDate endPublishedDate numResults contents url category excludeSourceDomain startCrawlDate endCrawlDate includeText excludeText",
+  ),
+  post(
+    "createMonitor",
+    "/monitors",
+    "type url name search trigger outputSchema metadata webhook urls instructions",
+  ),
+  get("listMonitors", "/monitors", "type status cursor limit name metadata"),
+  post("batchMonitors", "/monitors/batch", "action filter dry_run limit"),
+  get("getMonitor", monitor),
+  patch(
+    "updateMonitor",
+    monitor,
+    "type url name status search trigger outputSchema metadata webhook urls instructions",
+  ),
+  remove("deleteMonitor", monitor),
+  post("triggerMonitor", monitor + "/trigger"),
+  get("listRuns", monitor + "/runs", "cursor limit"),
+  get("getRun", monitor + "/runs/{runId}", "limit cursor hasChange"),
+  post(
+    "createAgentRun",
+    "/agent/runs",
+    "query systemPrompt effort input outputSchema previousRunId metadata dataSources budget userIdentifier browse",
+  ),
+  get("listAgentRuns", "/agent/runs", "limit cursor"),
+  get("getAgentRun", agentRun),
+  remove("deleteAgentRun", agentRun),
+  post("cancelAgentRun", agentRun + "/cancel"),
+  post("stopAgentRun", agentRun + "/stop"),
+  get("listAgentRunEvents", agentRun + "/events", "limit cursor"),
+  post("createBatch", "/batches", "requests metadata"),
+  get("listBatches", "/batches", "cursor limit status"),
+  get("getBatch", batch),
+  remove("deleteBatch", batch),
+  post("cancelBatch", batch + "/cancel"),
+  get("teams-me-get", "/websets/v0/teams/me"),
+  post(
+    "websets-create",
+    websets,
+    "title search import enrichments exclude externalId metadata",
+  ),
+  get("websets-list", websets, "cursor limit search"),
+  get("websets-get", webset, "expand"),
+  post("websets-update", webset, "metadata title"),
+  remove("websets-delete", webset),
+  post("websets-cancel", webset + "/cancel"),
+  post(
+    "websets-searches-create",
+    searches,
+    "count query entity criteria maxPeoplePerCompany exclude scope recall behavior metadata",
+  ),
+  get("websets-searches-get", searches + "/{id}"),
+  post("websets-searches-cancel", searches + "/{id}/cancel"),
+  post("websets-enrichments-create", enrichments, enrichmentFields),
+  patch("websets-enrichments-update", enrichments + "/{id}", enrichmentFields),
+  get("websets-enrichments-get", enrichments + "/{id}"),
+  remove("websets-enrichments-delete", enrichments + "/{id}"),
+  post("websets-enrichments-cancel", enrichments + "/{id}/cancel"),
+  get("websets-items-get", items + "/{id}"),
+  remove("websets-items-delete", items + "/{id}"),
+  get("websets-items-list", items, "cursor limit sourceId"),
+  post("websets-preview", websets + "/preview", "search", "search"),
+  post("monitors-create", websetMonitors, "websetId cadence behavior metadata"),
+  get("monitors-list", websetMonitors, "cursor limit websetId"),
+  get("monitors-get", websetMonitors + "/{id}"),
+  patch(
     "monitors-update",
-    "PATCH",
-    "/websets/v0/monitors/{id}",
-    "",
+    websetMonitors + "/{id}",
     "metadata status cadence behavior",
-  ],
-  ["monitors-delete", "DELETE", "/websets/v0/monitors/{id}", "", ""],
-  ["monitors-runs-list", "GET", "/websets/v0/monitors/{monitor}/runs", "", ""],
-  [
-    "monitors-runs-get",
-    "GET",
-    "/websets/v0/monitors/{monitor}/runs/{id}",
-    "",
-    "",
-  ],
-  [
+  ),
+  remove("monitors-delete", websetMonitors + "/{id}"),
+  get("monitors-runs-list", websetMonitors + "/{monitor}/runs"),
+  get("monitors-runs-get", websetMonitors + "/{monitor}/runs/{id}"),
+  post(
     "imports-create",
-    "POST",
-    "/websets/v0/imports",
-    "",
+    imports,
     "size count title format metadata entity csv",
-  ],
-  ["imports-list", "GET", "/websets/v0/imports", "cursor limit", ""],
-  ["imports-get", "GET", "/websets/v0/imports/{id}", "", ""],
-  ["imports-update", "PATCH", "/websets/v0/imports/{id}", "", "metadata title"],
-  ["imports-delete", "DELETE", "/websets/v0/imports/{id}", "", ""],
-  [
-    "webhooks-create",
-    "POST",
-    "/websets/v0/webhooks",
-    "",
-    "events url metadata",
-  ],
-  ["webhooks-list", "GET", "/websets/v0/webhooks", "cursor limit", ""],
-  ["webhooks-get", "GET", "/websets/v0/webhooks/{id}", "", ""],
-  [
-    "webhooks-update",
-    "PATCH",
-    "/websets/v0/webhooks/{id}",
-    "",
-    "events url metadata",
-  ],
-  ["webhooks-delete", "DELETE", "/websets/v0/webhooks/{id}", "", ""],
-  [
+  ),
+  get("imports-list", imports, "cursor limit"),
+  get("imports-get", imports + "/{id}"),
+  patch("imports-update", imports + "/{id}", "metadata title"),
+  remove("imports-delete", imports + "/{id}"),
+  post("webhooks-create", hooks, "events url metadata"),
+  get("webhooks-list", hooks, "cursor limit"),
+  get("webhooks-get", hooks + "/{id}"),
+  patch("webhooks-update", hooks + "/{id}", "events url metadata"),
+  remove("webhooks-delete", hooks + "/{id}"),
+  get(
     "webhooks-attempts-list",
-    "GET",
-    "/websets/v0/webhooks/{id}/attempts",
+    hooks + "/{id}/attempts",
     "cursor limit eventType successful",
-    "",
-  ],
-  [
-    "events-list",
-    "GET",
-    "/websets/v0/events",
-    "cursor limit types createdBefore createdAfter",
-    "",
-  ],
-  ["events-get", "GET", "/websets/v0/events/{id}", "", ""],
+  ),
+  get("events-list", events, "cursor limit types createdBefore createdAfter"),
+  get("events-get", events + "/{id}"),
 ];
-export const operations = rows.map(([name, method, path, params, fields]) => ({
-  name,
-  method,
-  path,
-  params,
-  fields,
-  confirm:
-    method !== "GET" &&
-    ![
-      "search",
-      "answer",
-      "getContents",
-      "findSimilar",
-      "websets-preview",
-    ].includes(name),
-}));
 export function template(name: string) {
   const op = operations.find((o) => o.name === name)!;
   const path = Object.fromEntries(

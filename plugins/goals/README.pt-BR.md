@@ -1,6 +1,6 @@
 # Pi Goals
 
-[English](README.md) · [Instalação](SKILL.md) · 0.4.3 · Pi Roam 1.12.0 + Pi Tasks 0.1.6+
+[English](README.md) · [Instalação](SKILL.md) · 0.4.4 · Pi Roam 1.12.0 + Pi Tasks 0.1.6+
 
 O agente principal pode trabalhar em uma lista revisada, uma etapa por vez. Vem desligado. Em sessão privada exclusiva do dono, crie uma única tarefa local ativa no Pi Tasks. Por exemplo, peça um plano de três etapas para revisar um texto fictício, sem iniciar o trabalho. Abra **Goals** na barra ou **Open Goals**, revise cada etapa, defina os limites e confirme **Review & start**. Nenhuma ferramenta do agente, mensagem no Telegram, tarefa agendada ou outra pessoa pode ativar a continuação. Fechar o painel não pausa a execução.
 

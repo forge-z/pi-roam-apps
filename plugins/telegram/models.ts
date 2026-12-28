@@ -34,6 +34,8 @@ export async function modelPage(
     return result || "Model settings unavailable.";
   }
   const { current, version, levels, providers } = result;
+  const select = (provider: string, model: string, effort?: string) =>
+    "select|" + JSON.stringify({ expected: version, provider, model, effort });
   const summary = `Model: ${current?.model ?? "Not set"}\nThinking: ${current?.thinking ?? "—"}`;
   if (pick) {
     row(["Model", "model"], ["Thinking", "thinking"]);
@@ -45,13 +47,7 @@ export async function modelPage(
       for (const effort of levels)
         row([
           (effort === current.thinking ? "✓ " : "") + effort,
-          "select|" +
-            JSON.stringify({
-              expected: version,
-              provider: current.provider,
-              model: current.model,
-              effort,
-            }),
+          select(current.provider, current.model, effort),
         ]);
     else row(["Choose model", "model"]);
     row(["← Menu", "menu"]);
@@ -72,12 +68,7 @@ export async function modelPage(
         (current?.provider === source.id && current.model === m.id
           ? "✓ "
           : "") + m.name,
-        "select|" +
-          JSON.stringify({
-            expected: version,
-            provider: source.id,
-            model: m.id,
-          }),
+        select(source.id, m.id),
       ])
     : providers.map((p) => [
         (p.id === current?.provider ? "✓ " : "") + p.name,

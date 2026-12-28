@@ -7,32 +7,24 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { channel } from "node:diagnostics_channel";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-  testServer,
-  owner,
   person,
   thingsStore,
   TEST_PLACES,
   Place,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Review } from "./contract.ts";
+import { native, review, setting, subscribe } from "./fixtures.mjs";
 
 test(
   "native web-only chat: nested project defaults, moves, cut inheritance, private checks and background observation",
   { timeout: 35000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [fileURLToPath(new URL("./", import.meta.url)), TEST_PLACES] },
-      ctx,
-    );
-    t.after(() => server.close(ctx));
-    const store = await thingsStore(server.host, ctx),
-      admin = await owner(server, ctx);
+    const { server, admin } = await native(t, TEST_PLACES);
+    const store = await thingsStore(server.host, ctx);
     const make = (kind, workspace, name, input) =>
       store.makeWorkspace(
         {
@@ -60,61 +52,35 @@ test(
       c = await chat(store.pi),
       never = await chat(team);
     const client = await server.client(admin, ctx);
-    const call = (session, action = "get", s, extra = {}) =>
-      client.root(
-        async (root) =>
-          (await root.get(Review, { session })).change(
-            {
-              action,
-              ...(s
-                ? { revision: s.revision, expected: s.settings.version }
-                : action === "enable"
-                  ? { revision: 0 }
-                  : {}),
-              ...extra,
-            },
-            root,
-          ),
-        ctx,
-      );
-    const change = (id, s, source, mode, index) =>
-      call(id, index === undefined ? "chat" : "place", s, {
-        source,
-        mode,
-        ...(index === undefined ? {} : { index }),
-      });
+    const call = (session) => review(client, session, { action: "get" });
+    const enable = (session) =>
+      review(client, session, { action: "enable", revision: 0 });
+    const change = (id, state, source, mode, index) => {
+      const action = index === undefined ? "chat" : "place";
+      return review(client, id, setting(state, action, source, mode, index));
+    };
     let seen = [],
       pairing = 0,
       goals = 0;
     const { promise, resolve } = Promise.withResolvers();
-    for (const [name, offer] of [
-      ["forge.proactive.telegram.v1", () => pairing++],
-      [
-        "forge.goals.attention.v1",
-        (q) =>
-          q.offers.push(async () => {
-            goals++;
-            return null;
-          }),
-      ],
-      [
-        "forge.tasks.attention.v1",
-        (q) =>
-          q.offers.push(async (id) => {
-            seen.push(id);
-            if (id === c) resolve();
-            return null;
-          }),
-      ],
-    ]) {
-      const bus = channel(name);
-      bus.subscribe(offer);
-      t.after(() => bus.unsubscribe(offer));
-    }
+    subscribe(t, "forge.proactive.telegram.v1", () => pairing++);
+    subscribe(t, "forge.goals.attention.v1", (q) =>
+      q.offers.push(async () => {
+        goals++;
+        return null;
+      }),
+    );
+    subscribe(t, "forge.tasks.attention.v1", (q) =>
+      q.offers.push(async (id) => {
+        seen.push(id);
+        if (id === c) resolve();
+        return null;
+      }),
+    );
     await assert.rejects(call(project));
-    let x = await call(a, "enable"),
-      y = await call(b, "enable");
-    await call(c, "enable");
+    let x = await enable(a),
+      y = await enable(b);
+    await enable(c);
     assert.deepEqual(
       x.settings.rows[0].levels.map((l) => l.label),
       ["Global", "Project · Demo", "Workspace · Nested", "This chat"],

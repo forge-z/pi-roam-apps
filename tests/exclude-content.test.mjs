@@ -1,85 +1,37 @@
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
-  ThingsList,
   until,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import {
-  owner,
-  testHarness,
-  testServer,
-  TEST_MODEL_PROVIDER,
-  thingsStore,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
+import { within } from "@earendil-works/pi-roam/v1/testing";
 import {
   fauxAssistantMessage,
   fauxText,
-  fauxToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
+import { roam, runTool, seed } from "./fixtures/roam.mjs";
 import { Availability as Memory, Book } from "../plugins/memory/contract.ts";
 import { BotControls } from "../plugins/memory/bots.ts";
 import { Availability as Tasks, Board } from "../plugins/tasks/contract.ts";
-
-const plugins = ["tasks", "memory"].map((name) =>
-  fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url)),
-);
 
 test(
   "chat and project exclusions withdraw tools, hooks and live content without erasing it",
   { timeout: 60000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    h = await testHarness(server, { plugins, settings: "agent thing" }, ctx);
-    const principal = await owner(server, ctx);
-    const store = await thingsStore(server.host, ctx);
-    const project = await store.makeWorkspace(
-      {
-        workspace: store.pi,
-        kind: Project.name,
-        name: "Sample",
-        input: { folder: server.home },
-        by: { kind: "person", person: principal.person },
-      },
-      ctx,
-    );
-    await store.moveWorkspace(
-      { parent: store.pi, workspace: h.workspace, to: project },
-      ctx,
-    );
+    const app = await roam(t, ["tasks", "memory"]);
+    const { server, admin: principal } = app;
+    const h = await app.chat({ settings: "agent thing" });
+    const project = await app.project();
+    await app.move(h.workspace, project);
     await server.host.root(
       async (root) => {
         const workspace = h.workspace;
         const chat = await root.get(Workspace, { workspace });
         const parent = await root.get(Workspace, { workspace: project });
         const marker = async (kind) => {
-          const list = await root.get(ThingsList, {
-            workspace,
-            kind: kind.name,
-            from: "",
-          });
-          const { rows } = await until(
-            list.list,
-            (v) => v?.rows.length === 1,
-            within(kind.name, ctx),
-          );
-          const id = rows[0].thing;
+          const id = await seed(root, workspace, kind.name);
           await h.held(
             id,
             (item) => item.granted.has("read"),
@@ -147,19 +99,11 @@ test(
             within("notes visibility", ctx),
           );
           const code = `return {tasks:'forge__tasks__board__plan' in tools,memory:'forge__memory__book__make' in tools}`;
-          h.respond([
-            fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-              stopReason: "toolUse",
-            }),
-            fauxAssistantMessage([fauxText("Done")]),
-          ]);
-          await h.ask("Check tools", ctx);
-          const result = h.results().at(-1);
-          assert.equal(result.isError, false, result.text);
-          assert.deepEqual(
-            JSON.parse(result.text.slice(result.text.indexOf("{"))),
-            { tasks: hasTasks, memory: hasMemory },
-          );
+          const text = await runTool(h, code, "Check tools");
+          assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"))), {
+            tasks: hasTasks,
+            memory: hasMemory,
+          });
           assert.equal(h.sections().has("task-checkpoint"), hasTasks);
         };
         await check(true, true);

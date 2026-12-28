@@ -9,7 +9,9 @@ export function panelDraft(operation: string, id: string) {
 export type Request = { operation: string; json?: string; confirm?: boolean };
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
-const error = (status: string) => ({ status, json: "" });
+export const error = (status: string) => ({ status, json: "" });
+export const privateResponse = (name: string) =>
+  ["createMonitor", "webhooks-create", "imports-create"].includes(name);
 export function prepare(input: Request) {
   const op = operations.find((o) => o.name === input.operation);
   if (!op) throw Error("Unknown operation");
@@ -95,12 +97,7 @@ export async function run(
   } catch (e) {
     return error((e as Error).message);
   }
-  if (
-    ["createMonitor", "webhooks-create", "imports-create"].includes(
-      input.operation,
-    ) &&
-    !person
-  )
+  if (privateResponse(input.operation) && !person)
     return error("Use the panel for one-time credentials");
   const { url, method, body, beta } = request;
   try {

@@ -4,23 +4,16 @@ import { tmpdir } from "node:os";
 import { channel } from "node:diagnostics_channel";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Availability } from "../plugins/usage/plugin.ts";
 import { Availability as Speed } from "../plugins/token-speed/plugin.ts";
+import { person } from "@earendil-works/pi-roam/v1/testing";
 import {
-  until,
-  ThingsList,
-  Workspace,
-  BACKGROUND_CONTEXT as ctx,
-} from "@earendil-works/pi-roam/v1";
-import {
-  within,
-  thingsStore,
-  testServer,
-  owner,
-  person,
-} from "@earendil-works/pi-roam/v1/testing";
+  roam,
+  gateSwitches,
+  lookup,
+  shown as isShown,
+} from "./fixtures/roam.mjs";
 import { Quotas } from "../plugins/usage/contract.ts";
 import { panel } from "../plugins/telegram/menu.ts";
 test("native quota remote rejects guests and registers a Status source", async (t) => {
@@ -32,43 +25,11 @@ test("native quota remote rejects guests and registers a Status source", async (
     else process.env.HOME = original;
     await rm(temp, { recursive: true, force: true });
   });
-  const server = await testServer(
-    {
-      plugins: ["usage", "token-speed"].map((name) =>
-        fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url)),
-      ),
-    },
-    ctx,
-  );
-  t.after(() => server.close(ctx));
-  const admin = await owner(server, ctx),
-    guest = await person(server, { name: "Guest" }, ctx);
-  const store = await thingsStore(server.host, ctx);
-  const session = await store.makeWorkspace(
-    {
-      workspace: store.pi,
-      kind: SessionWorkspace.name,
-      name: "Example",
-      input: { model: null, location: null, shared: false },
-      by: { kind: "person", person: admin.person },
-    },
-    ctx,
-  );
-  await server.host.root(async (root) => {
-    for (const gate of [Availability, Speed]) {
-      const list = await root.get(ThingsList, {
-        workspace: session,
-        kind: gate.name,
-        from: "",
-      });
-      await until(
-        list.list,
-        (v) =>
-          v.rows.some((r) => r.available && r.letIn && !r.hidden && !r.blocked),
-        within(gate.name, root),
-      );
-    }
-  }, ctx);
+  const app = await roam(t, ["usage", "token-speed"], { model: false });
+  const { server, admin } = app;
+  const guest = await person(server, { name: "Guest" }, ctx);
+  const session = await app.session();
+  const toggle = await gateSwitches(app, session, [Availability, Speed]);
   const read = async (by) =>
     (await server.client(by, ctx)).root(
       async (root) => (await root.get(Quotas, { session })).read({}, root),
@@ -101,29 +62,11 @@ test("native quota remote rejects guests and registers a Status source", async (
     return offers[0](session);
   };
   assert.match(await status(), /Claude/);
-  const seeds = await store.placesIn(store.pi, ctx);
-  await (
-    await server.client(admin, ctx)
-  ).root(async (root) => {
-    const place = await root.get(Workspace, { workspace: session });
-    const set = (kind, shown) =>
-      place.hideThing(
-        { thing: seeds.find((row) => row.kind === kind.name).thing, shown },
-        root,
-      );
-    const speed = await root.get(ThingsList, {
-      workspace: session,
-      kind: Speed.name,
-      from: "",
-    });
-    const shown = async () => {
-      const w = await speed.list.watch(root);
-      const rows = w.value.rows;
-      await w.stop();
-      return rows.some(
-        (r) => r.available && r.letIn && !r.hidden && !r.blocked,
-      );
-    };
+  const client = await server.client(admin, ctx);
+  await client.root(async (root) => {
+    const set = (kind, on) => toggle(root, session, kind, on);
+    const speed = await lookup(root, session, Speed.name);
+    const shown = () => isShown(root, speed);
     assert.equal(await shown(), true);
     await set(Speed, false);
     assert.equal(await shown(), false);

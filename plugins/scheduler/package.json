@@ -1,6 +1,6 @@
 {
   "name": "forge-scheduler",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "private": true,
   "description": "Telegram reminders, approved AI schedules, delivery checks and optional 60-second Bot Inbox checks with an existing or dedicated Executor login.",

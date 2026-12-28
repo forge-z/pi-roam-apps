@@ -230,6 +230,7 @@ export async function inboxSource(
         const who = fixed ?? {
           bot: box.bot,
           key: pin(approvedAlias, ...box.names),
+          canReply: box.names.includes(box.bot + ".reply"),
           shared,
         };
         if (expectedKey !== undefined) check(expectedKey === who.key);

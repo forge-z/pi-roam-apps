@@ -340,3 +340,53 @@ test("a late result cannot start after the closing minute or lose the unread ite
   f.during = undefined;
   assert.deepEqual((await f.check(1441)).ids, [reply(1)]);
 });
+
+test("direct replies require separate live approval on an existing agent watch", async (t) => {
+  const f = fixture(t);
+  const open = (canReply) =>
+    inboxWatch(
+      f.db,
+      async (link, q) => {
+        const page = { source, head: f.events.length };
+        if (q?.after !== undefined)
+          Object.assign(page, { after: q.after, ids: f.events.slice(q.after) });
+        return {
+          key: f.key,
+          bot: f.bot,
+          shared: "d".repeat(64),
+          canReply,
+          page,
+        };
+      },
+      () => f.at,
+    );
+  f.watch = open(false);
+  await f.enable("agent");
+  const unavailable = await f.review();
+  assert.equal(unavailable.toggle, undefined);
+  assert.match(await f.change(unavailable.token, "reply"), /unavailable/);
+  f.watch = open(true);
+  const card = await f.review();
+  assert.equal(card.toggle, "reply");
+  const before = f.row();
+  assert.match(await f.change(card.token, "reply"), /enabled/);
+  assert.match(await f.change(card.token, "reply"), /unavailable/);
+  assert.deepEqual(f.row(), before);
+  f.watch = open(true);
+  f.events.push("t_" + thread.replace("1234", "2234"));
+  const hit = await f.check(1);
+  assert.equal(hit.replies, true);
+  assert.equal(await hit.current(true), true);
+  const stop = await f.review();
+  assert.equal(stop.toggle, "summary");
+  await f.change(stop.token, "summary");
+  assert.equal(await hit.current(true), false);
+  f.events.push(reply(2));
+  assert.equal((await f.check(2)).replies, false);
+  await f.change((await f.review()).token, "reply");
+  await f.change((await f.review()).token, "off");
+  assert.equal(
+    f.db.prepare("SELECT COUNT(*) AS n FROM inbox_replies").get().n,
+    0,
+  );
+});

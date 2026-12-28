@@ -261,18 +261,33 @@ export type Hit = {
   main: string;
   bot: string;
   ids: string[];
+  replies?: boolean;
   current: (dispatch?: boolean) => Promise<boolean>;
 };
 type Mode = "notice" | "agent";
 export type Cursor = { source: string; after: number };
-type Review = { text: string; active: boolean; token?: string };
+type Review = {
+  text: string;
+  active: boolean;
+  token?: string;
+  toggle?: "reply" | "summary";
+};
 export type Inbox = {
   review(link: Link): Promise<Review>;
-  change(link: Link, token: string, mode: "off" | Mode): Promise<string>;
+  change(
+    link: Link,
+    token: string,
+    mode: "off" | Mode | "reply" | "summary",
+  ): Promise<string>;
   due(link: Link): boolean;
   check(link: Link, busy?: boolean): Promise<Hit | undefined>;
 };
-export type InboxIdentity = { key: string; bot: string; shared?: string };
+export type InboxIdentity = {
+  key: string;
+  bot: string;
+  shared?: string;
+  canReply?: boolean;
+};
 export type Probe = (
   link: Link,
   request: undefined | {} | Cursor,
@@ -292,6 +307,7 @@ type Watch = WindowState & {
 type Approval = Pick<Watch, "scope" | "pin" | "due" | "expires"> & {
   main: string;
   stop?: string;
+  toggle?: Review["toggle"];
   until: number;
 };
 const zone = "America/Sao_Paulo";
@@ -366,11 +382,15 @@ export function inboxWatch(
       mode TEXT NOT NULL CHECK(mode IN ('notice','agent')),
       due INTEGER NOT NULL, expires INTEGER NOT NULL, budget INTEGER NOT NULL DEFAULT 930,
       failed INTEGER NOT NULL DEFAULT 0, generation TEXT, head INTEGER, cursor INTEGER) STRICT;
+    CREATE TABLE IF NOT EXISTS inbox_replies(
+      grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_seen(
       grant TEXT REFERENCES inbox_watch(grant) ON DELETE CASCADE,
       hash TEXT NOT NULL, PRIMARY KEY(grant,hash)) STRICT`);
   const sql = db.createTagStore();
   sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
+  const replies = (grant: string) =>
+    !!sql.get`SELECT 1 FROM inbox_replies WHERE grant=${grant}`;
   const pending = new Map<string, Approval>();
   function revoke(grant: string) {
     idle(db);
@@ -412,7 +432,7 @@ export function inboxWatch(
         (!r || !id || r.pin.endsWith(suffix(id))) &&
         (await link.main()) === main &&
         valid();
-      const { key, bot, shared } =
+      const { key, bot, shared, canReply } =
         hint ??
         (await bounded((signal) =>
           probe(link, undefined, signal, expected, ready),
@@ -423,7 +443,7 @@ export function inboxWatch(
       );
       requireValid(await bounded(() => ready(shared)));
       const pin = fingerprint(main, key, bot) + suffix(shared);
-      if (!r || r.pin === pin) return { main, key, bot, pin, shared };
+      if (!r || r.pin === pin) return { main, key, bot, pin, shared, canReply };
     } catch {
       /* No provider diagnostics in Telegram. */
     }
@@ -508,7 +528,13 @@ export function inboxWatch(
     const token = randomBytes(16).toString("base64url");
     const { main, key, bot, pin } = who;
     const stop = r?.grant;
-    pending.set(token, { scope, main, pin, stop, due, until, expires });
+    const toggle: Review["toggle"] =
+      r?.mode === "agent" && r.generation && who.shared && who.canReply
+        ? replies(r.grant)
+          ? "summary"
+          : "reply"
+        : undefined;
+    pending.set(token, { scope, main, pin, stop, due, until, expires, toggle });
     const source = who.shared
       ? "existing Executor (login may allow writes; code polls only the operation above)"
       : "dedicated read-only connection";
@@ -523,17 +549,50 @@ export function inboxWatch(
           `Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools (${bot}.thread) to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.`,
           `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
-    return { text, active: !!r, token };
+    const extra =
+      toggle === "reply"
+        ? `\nSummaries only. Enable replies: from the next batch (including queued items), ask the agent to send one short answer per new direct post via ${bot}.reply in the same thread. No replies to replies, broadcasts or channels. No other actions. Prompt rules, not a sandbox. Existing session tools, history and charges apply. Limits unchanged. Confirm before ${stamp(until)}.`
+        : toggle
+          ? "\nDirect replies enabled. Summaries only stops future replies, not work already launched."
+          : "";
+    return { text: text + extra, active: !!r, token, toggle };
   }
 
   // Reserve the approval before any baseline I/O. A crash before seeding
   // leaves an inert reservation expiring at the original confirmation deadline.
-  async function change(link: Link, token: string, mode: "off" | Mode) {
+  async function change(
+    link: Link,
+    token: string,
+    mode: "off" | Mode | "reply" | "summary",
+  ) {
     idle(db);
     const a = pending.get(token);
     pending.delete(token);
     if (!a || a.scope !== scopeOf(link) || now() >= a.until) return stale;
     if (a.stop) {
+      if (mode === "reply" || mode === "summary") {
+        if (mode !== a.toggle) return stale;
+        const r =
+          sql.get`SELECT * FROM inbox_watch WHERE grant=${a.stop} AND mode='agent' AND failed=0 AND budget>0` as
+            Watch | undefined;
+        if (!r || r.pin !== a.pin) return stale;
+        const who = await identify(link, r, { reserved: false });
+        if (
+          !who?.shared ||
+          !who.canReply ||
+          !live(link, r, false) ||
+          now() >= a.until
+        )
+          return stale;
+        const result =
+          mode === "reply"
+            ? sql.run`INSERT OR IGNORE INTO inbox_replies VALUES(${a.stop})`
+            : sql.run`DELETE FROM inbox_replies WHERE grant=${a.stop}`;
+        if (!result.changes) return stale;
+        return mode === "reply"
+          ? "Direct replies enabled for future batches."
+          : "Summaries only. Already started work may finish.";
+      }
       if (mode !== "off") return stale;
       // Stopping needs the owner, never a working remote connection.
       const main = await bounded(() => link.main()).catch(() => undefined);
@@ -617,7 +676,8 @@ export function inboxWatch(
     if (!who || !live(link, r) || !sameMinute(at)) return;
     const page = await read(link, r, who, at);
     if (page === undefined || !sameMinute(at) || !live(link, r)) return;
-    const hit = (ids: string[]): Hit => ({
+    const hit = (ids: string[], respond = false): Hit => ({
+      replies: respond,
       kind: r.failed ? "failure" : r.mode,
       ids,
       main: who.main,
@@ -626,7 +686,11 @@ export function inboxWatch(
         try {
           const expected = dispatch && !r.failed ? who.key : undefined;
           const same = await identify(link, r, { reserved: false, expected });
-          return !!same && live(link, r, false);
+          return (
+            !!same &&
+            live(link, r, false) &&
+            (!respond || (same.canReply === true && replies(r.grant)))
+          );
         } catch {
           return false; // e.g. shutdown while waiting for delivery
         }
@@ -636,7 +700,13 @@ export function inboxWatch(
       if (busy && r.mode === "agent") return;
       const { ids, head } = page;
       try {
-        return ids.length && commit(r, ids, head) ? hit(ids) : undefined;
+        if (!ids.length) return;
+        const respond =
+          r.mode === "agent" &&
+          !!who.shared &&
+          !!who.canReply &&
+          replies(r.grant);
+        return commit(r, ids, head) ? hit(ids, respond) : undefined;
       } catch {
         // A repeated event also invalidates the stream.
       }

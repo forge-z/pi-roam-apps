@@ -187,8 +187,13 @@ export async function panel(
             ) {
               snapshot = token;
               reviewedMain = allowed;
-              if (active) row(["Stop inbox watch", "inbox:off"]);
-              else
+              if (active) {
+                if (review.toggle === "reply")
+                  row(["Enable replies", "inbox:reply"]);
+                if (review.toggle === "summary")
+                  row(["Summaries only", "inbox:summary"]);
+                row(["Stop inbox watch", "inbox:off"]);
+              } else
                 row(
                   ["Alerts only", "inbox:notice"],
                   ["Enable + agent", "inbox:agent"],
@@ -200,7 +205,11 @@ export async function panel(
           previous.snapshot &&
           previous.main === allowed &&
           route === "inbox:" + value &&
-          (value === "off" || value === "notice" || value === "agent")
+          (value === "off" ||
+            value === "notice" ||
+            value === "agent" ||
+            value === "reply" ||
+            value === "summary")
         ) {
           text = await bot.inbox.change(bot.link, previous.snapshot, value);
         }

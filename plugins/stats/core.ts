@@ -38,16 +38,11 @@ function groups<T extends object>(create: () => T) {
       return row.extra;
     },
     list() {
-      return Array.from(
-        rows.values(),
-        ({ name, count, errors, times, extra }) => ({
-          ...extra,
-          name,
-          count,
-          errors,
-          time: timing(times),
-        }),
-      ).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      return Array.from(rows.values(), ({ times, extra, ...row }) => ({
+        ...extra,
+        ...row,
+        time: timing(times),
+      })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     },
   };
 }
@@ -104,15 +99,17 @@ export function aggregate(period: Period, at: number) {
     image: amount(),
     longWrite: amount(),
   };
-  let requests = 0,
-    errors = 0,
-    aborted = 0,
-    limited = 0,
-    deferred = 0,
-    results = 0,
-    toolErrors = 0,
-    pluginInputs = 0,
-    scanned = 0,
+  const counts = {
+    requests: 0,
+    errors: 0,
+    aborted: 0,
+    limited: 0,
+    deferred: 0,
+    results: 0,
+    toolErrors: 0,
+    pluginInputs: 0,
+  };
+  let scanned = 0,
     excluded = 0;
   let earliest: number | undefined, latest: number | undefined;
 
@@ -133,19 +130,19 @@ export function aggregate(period: Period, at: number) {
     earliest = Math.min(earliest ?? m.timestamp, m.timestamp);
     latest = Math.max(latest ?? m.timestamp, m.timestamp);
     if (plugin) {
-      pluginInputs++;
+      counts.pluginInputs++;
       return;
     }
     if (tool) {
-      results++;
-      if (m.isError) toolErrors++;
+      counts.results++;
+      if (m.isError) counts.toolErrors++;
       tools.add(label(m.toolName), m.isError, m.durationMs);
     } else if (assistant) {
-      requests++;
-      if (m.stopReason === "error") errors++;
-      if (m.stopReason === "aborted") aborted++;
-      if (m.stopReason === "length") limited++;
-      if (m.stopReason === "deferred") deferred++;
+      counts.requests++;
+      if (m.stopReason === "error") counts.errors++;
+      if (m.stopReason === "aborted") counts.aborted++;
+      if (m.stopReason === "length") counts.limited++;
+      if (m.stopReason === "deferred") counts.deferred++;
       const model = models.add(
         `${label(m.provider)} / ${label(m.model)}`,
         m.stopReason === "error",
@@ -181,14 +178,7 @@ export function aggregate(period: Period, at: number) {
       latest,
       more,
       excluded,
-      requests,
-      errors,
-      aborted,
-      limited,
-      deferred,
-      results,
-      toolErrors,
-      pluginInputs,
+      ...counts,
       time: timing(times),
       models: models.list(),
       tools: tools.list(),

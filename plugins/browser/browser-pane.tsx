@@ -33,7 +33,7 @@ import styles from "./browser-pane.module.css";
 import { messages } from "./messages.ts";
 import { usePageInput } from "./page-input.ts";
 import { useView, type View } from "./use-view.ts";
-import type { BrowserState } from "./wire.ts";
+import type { Box, BrowserState, Move, PageOptions } from "./wire.ts";
 
 export function BrowserPaneView({ session }: SidePartProps<undefined>) {
 	return useBrowser(session) ? <SessionPane key={session} session={session} /> : null;
@@ -47,7 +47,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 	const address = useRef<HTMLInputElement>(null);
 	const [picking, setPicking] = useState(false);
 	const view = useView(session, canvas, box, () => {});
-	const { state, acts, send, added } = view;
+	const { state, current, acts, send, added } = view;
 	const stage = useRef<HTMLDivElement>(null);
 	const [zoom, magnify] = useState(1);
 	const [pan, move] = useState(false);
@@ -55,7 +55,6 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 	const previous = useRef({ width: 0, height: 0 });
 	const narrow = useNarrowViewport();
 	const live = state?.active != null;
-	const current = state?.tabs.find((t) => t.id === state.active);
 	useLayoutEffect(() => {
 		magnify(1);
 		move(false);
@@ -92,7 +91,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 		move(false);
 		sink.current?.focus();
 	};
-	const navTool = (to: "back" | "forward" | "stop" | "reload", icon: ReactNode) => (
+	const navTool = (to: Move, icon: ReactNode) => (
 		<Tool disabled={!live} label={t(to)} onClick={() => send({ type: "move", to })}>
 			{icon}
 		</Tool>
@@ -132,7 +131,7 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 					origin?.startsWith("https://") ? (
 						<LoginView session={session} tab={current.id} origin={origin} key={current.id + current.url} />
 					) : null}
-					<Problem view={view} />
+					<ErrorLine text={view.why ?? (state.problem === null ? undefined : t(state.problem))} />
 				</>
 			)}
 			{shown && acts && state && !view.refused && !view.options && (narrow || zoom > 1) ? (
@@ -154,7 +153,13 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 				</div>
 			) : null}
 			<div className={styles.stage} data-pan={pan ? "" : undefined} ref={stage}>
-				{live || state === undefined ? null : <Empty acts={acts} session={session} />}
+				{live || state === undefined ? null : (
+					<div className={styles.empty} data-browser-empty="">
+						<PublicIcon aria-hidden />
+						<Text>{t(acts ? "empty" : "emptyWatching")}</Text>
+						{acts ? <SetupView session={session} /> : null}
+					</div>
+				)}
 				<div className={styles.page} data-picking={picking ? "" : undefined} hidden={!shown} style={fitted}>
 					<canvas
 						aria-label={t("page")}
@@ -252,9 +257,8 @@ type AddressProps = {
 /** The address: what the page's is, until the person writes another. */
 function Address({ view, address }: AddressProps) {
 	const { t } = useMessages(messages);
-	const { state, send } = view;
-	const tab = state?.tabs.find(({ id }) => id === state.active);
-	const at = tab === undefined || tab.url === "about:blank" ? "" : tab.url;
+	const { current, send } = view;
+	const at = current === undefined || current.url === "about:blank" ? "" : current.url;
 	const [typed, setTyped] = useState<string>();
 	const [bad, setBad] = useState(false);
 	return (
@@ -266,7 +270,7 @@ function Address({ view, address }: AddressProps) {
 				setBad(url === undefined);
 				if (url === undefined) return;
 				view.forget("why");
-				send(tab === undefined ? { type: "open", url } : { type: "go", url });
+				send(current === undefined ? { type: "open", url } : { type: "go", url });
 				setTyped(undefined);
 				address.current?.blur();
 			}}
@@ -357,30 +361,8 @@ function MoreMenu({ view }: { readonly view: View }) {
 	);
 }
 
-function Problem({ view }: { readonly view: View }) {
-	const { t } = useMessages(messages);
-	const problem = view.state?.problem ?? null;
-	return (
-		<>
-			<ErrorLine text={view.why} />
-			<ErrorLine text={problem === null || view.why !== undefined ? undefined : t(problem)} />
-		</>
-	);
-}
-
-function Empty({ acts, session }: { readonly acts: boolean; session: SessionId }) {
-	const { t } = useMessages(messages);
-	return (
-		<div className={styles.empty} data-browser-empty="">
-			<PublicIcon aria-hidden />
-			<Text>{t(acts ? "empty" : "emptyWatching")}</Text>
-			{acts ? <SetupView session={session} /> : null}
-		</div>
-	);
-}
-
 /** Where the picker points, over the page. */
-function Outline({ box, state }: { readonly box: NonNullable<View["probed"]>; readonly state: BrowserState }) {
+function Outline({ box, state }: { readonly box: Box; readonly state: BrowserState }) {
 	const share = (value: number, of: number) => `${(value / of) * 100}%`;
 	return (
 		<div
@@ -397,7 +379,7 @@ function Outline({ box, state }: { readonly box: NonNullable<View["probed"]>; re
 }
 
 /** A page's drop-down, whose own list the picture can't show. */
-function Options({ options, view }: { readonly options: NonNullable<View["options"]>; readonly view: View }) {
+function Options({ options, view }: { readonly options: PageOptions; readonly view: View }) {
 	const { t } = useMessages(messages);
 	const close = () => view.forget("options");
 	return (

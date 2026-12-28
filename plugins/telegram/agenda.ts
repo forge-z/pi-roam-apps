@@ -184,15 +184,8 @@ export async function reminders(
     verified,
   );
   alerts.subscribe(offer);
-  const stopGoals = offerGoals(c, target, pi, api, read, signal, verified);
-  const stopProactive = offerProactive(
-    c,
-    target,
-    pi,
-    api,
-    read,
-    signal,
-    verified,
+  const listeners = [offerGoals, offerProactive].map((offer) =>
+    offer(c, target, pi, api, read, signal, verified),
   );
   bindings.subscribe(bind);
   try {
@@ -209,8 +202,7 @@ export async function reminders(
     accounts.unsubscribe(account);
     reports.unsubscribe(reader);
     alerts.unsubscribe(offer);
-    stopGoals();
-    stopProactive();
+    for (const stop of listeners) stop();
     bindings.unsubscribe(bind);
   }
 }

@@ -32,23 +32,20 @@ const Keys = voice.table("keys", {
   columns: { ...scope, revision: str(), handle: str(), models: str() },
   key: ["person", "provider"],
 });
-const Staged = voice.table("staged", {
+const journal = {
   version: 1,
   columns: { person: str(), handle: str() },
   key: ["person", "handle"],
-});
-const Pending = voice.table("cleanup", {
-  version: 1,
-  columns: { person: str(), handle: str() },
-  key: ["person", "handle"],
-});
+} as const;
+const Staged = voice.table("staged", journal);
+const Pending = voice.table("cleanup", journal);
 export const Index = voice.local("index", {
   version: 2,
   params: {},
   members: {
-    stage: method(obj({ person: str(), handle: str() }), str()),
+    stage: method(obj(journal.columns), str()),
     pending: method(obj({ person: str() }), arr(str())),
-    forget: method(obj({ person: str(), handle: str() }), str()),
+    forget: method(obj(journal.columns), str()),
     read: method(obj(scope), obj(fields)),
     write: method(obj({ ...scope, ...fields, expected: str() }), str()),
   },
@@ -115,17 +112,12 @@ export default defineFacet((host, facet) => {
             const safe: string[] = [];
             for (const handle of candidates) {
               if (writing.has(handle)) continue;
-              if (
-                (
-                  await tx.page(
-                    table,
-                    query(Keys).where((r) => eq(r.handle, handle)),
-                    1,
-                  )
-                ).items.length
-              )
-                continue;
-              safe.push(handle);
+              const linked = await tx.page(
+                table,
+                query(Keys).where((r) => eq(r.handle, handle)),
+                1,
+              );
+              if (!linked.items.length) safe.push(handle);
             }
             return safe;
           }, ctx),
@@ -305,20 +297,11 @@ export default defineFacet((host, facet) => {
                 await stage(handle);
               }
               const revision = handle ? randomUUID() : "";
-              if (
-                (await index.write(
-                  {
-                    ...scope,
-                    expected: old.revision,
-                    revision,
-                    handle,
-                    models,
-                  },
-                  ctx,
-                )) !== "ok"
-              ) {
-                throw Error();
-              }
+              const result = await index.write(
+                { ...scope, expected: old.revision, revision, handle, models },
+                ctx,
+              );
+              if (result !== "ok") throw Error();
               if (
                 current?.provider === provider &&
                 current.revision === old.revision

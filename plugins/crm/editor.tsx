@@ -24,8 +24,8 @@ const tabs = [
   "CSV",
 ] as const;
 type Tab = (typeof tabs)[number];
-const amount = (n: number) =>
-  n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const amount = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+  .format;
 function localDate() {
   const d = new Date();
   return [
@@ -113,21 +113,18 @@ export function Editor({
   const entries = board?.entries ?? [],
     today = localDate(),
     stats = metrics(entries, today);
-  const names = new Map(entries.map((e) => [e.id, e.name]));
-  const filtered = entries.filter((e) =>
-    [
-      e.name,
-      names.get(e.company),
-      names.get(e.contact),
-      e.email,
-      e.phone,
-      e.next,
-    ]
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase().trim()),
-  );
-  const companies = entries.filter((e) => e.kind === "Company");
+  const names = new Map<string, string>();
+  const linked = new Map<string, number>();
+  const companies: Entry[] = [];
+  for (const e of entries) {
+    names.set(e.id, e.name);
+    if (e.kind === "Company") companies.push(e);
+    if (tab === "Companies")
+      linked.set(e.company, (linked.get(e.company) ?? 0) + 1);
+  }
+  function details(e: Entry) {
+    return [names.get(e.company), names.get(e.contact), e.email, e.phone];
+  }
   const kind =
     tab === "Companies" ? "Company" : tab === "Contacts" ? "Contact" : "Deal";
   const adding = companies.length ? kind : "Company";
@@ -137,10 +134,18 @@ export function Editor({
       draft.company = companies[0]!.id;
     open(draft);
   }
-  const visible = filtered.filter((e) => e.kind === kind);
-  const due = visible
-    .filter((e) => e.next && !closed(e))
-    .sort((a, b) => (a.due || "z").localeCompare(b.due || "z"));
+  const query = search.toLowerCase().trim();
+  const visible = entries.filter((e) => {
+    if (e.kind !== kind) return false;
+    if (tab === "Follow-ups" && (!e.next || closed(e))) return false;
+    if (!query) return true;
+    return [e.name, ...details(e), e.next]
+      .join(" ")
+      .toLowerCase()
+      .includes(query);
+  });
+  if (tab === "Follow-ups")
+    visible.sort((a, b) => (a.due || "z").localeCompare(b.due || "z"));
   function card(e: Entry) {
     return (
       <button
@@ -150,15 +155,9 @@ export function Editor({
       >
         <strong>{e.name}</strong>
         {e.kind === "Company" ? (
-          <small>
-            {entries.filter((r) => r.company === e.id).length} linked records
-          </small>
+          <small>{linked.get(e.id) ?? 0} linked records</small>
         ) : (
-          <small>
-            {[names.get(e.company), names.get(e.contact), e.email, e.phone]
-              .filter(Boolean)
-              .join(" · ")}
-          </small>
+          <small>{details(e).filter(Boolean).join(" · ")}</small>
         )}
         {e.amount && <span>{amount(Number(e.amount))}</span>}
         {e.next && (
@@ -258,19 +257,14 @@ export function Editor({
                         );
                       })}
                     </div>
-                  ) : tab === "Follow-ups" ? (
-                    due.length ? (
-                      due.map(card)
-                    ) : (
-                      <p>
-                        No matching follow-ups. Set a next action on an open
-                        deal.
-                      </p>
-                    )
                   ) : visible.length ? (
                     visible.map(card)
                   ) : (
-                    <p>No matching records.</p>
+                    <p>
+                      {tab === "Follow-ups"
+                        ? "No matching follow-ups. Set a next action on an open deal."
+                        : "No matching records."}
+                    </p>
                   )}
                 </>
               )}

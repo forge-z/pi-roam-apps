@@ -125,6 +125,22 @@ export function PanelView({
   age: number;
   request: (action: Request) => void;
 }) {
+  function observation(
+    source: string,
+    state: string,
+    note: string,
+    key: string | number = source,
+  ) {
+    return (
+      <article key={key}>
+        <div className={css.row}>
+          <strong>{source}</strong>
+          <span>{state}</span>
+        </div>
+        <small>{note}</small>
+      </article>
+    );
+  }
   const data = view?.data;
   const panel = view?.state === "panel";
   const now = (view?.now ?? 0) + age;
@@ -228,18 +244,12 @@ export function PanelView({
               {sources.map((source) => {
                 const signal = data.signals[source];
                 const state = stale ? "unknown" : status(signal, now);
-                return (
-                  <article key={source}>
-                    <div className={css.row}>
-                      <strong>{source}</strong>
-                      <span>{labels[state]}</span>
-                    </div>
-                    <small>
-                      {signal
-                        ? `Last result ${time(signal.at)}`
-                        : "No result observed"}
-                    </small>
-                  </article>
+                return observation(
+                  source,
+                  labels[state],
+                  signal
+                    ? `Last result ${time(signal.at)}`
+                    : "No result observed",
                 );
               })}
               <p>
@@ -253,17 +263,16 @@ export function PanelView({
               </p>
               <h3>Recent transitions</h3>
               {!data.history.length && <p>No incidents observed.</p>}
-              {data.history.slice(0, rows).map(({ source, state, at }, i) => (
-                <article key={i}>
-                  <div className={css.row}>
-                    <strong>{source}</strong>
-                    <span>
-                      {state === "incident" ? "Incident" : "Recovery"}
-                    </span>
-                  </div>
-                  <small>{time(at)}</small>
-                </article>
-              ))}
+              {data.history
+                .slice(0, rows)
+                .map(({ source, state, at }, i) =>
+                  observation(
+                    source,
+                    state === "incident" ? "Incident" : "Recovery",
+                    time(at),
+                    i,
+                  ),
+                )}
               <p>
                 <small>
                   Last {rows} transitions{" "}

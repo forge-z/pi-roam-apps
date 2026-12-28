@@ -3,7 +3,7 @@ import { ButtonLink } from "@earendil-works/elanor-react";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { exa, Availability, visible, labels } from "./plugin.ts";
 import type { Feed } from "./monitor.ts";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import {
   ThingsList,
   defineFacet,
@@ -300,7 +300,7 @@ function useSimpleForm(
   const results = () => numberField("Results", count, setCount, 1, 50);
   let placeholder = "What do you want to find?";
   let controls: ReactNode, filters: ReactNode;
-  let params;
+  let body: (text: string) => Record<string, unknown>;
   switch (name) {
     case "search": {
       const dated = !["company", "people"].includes(category);
@@ -352,18 +352,16 @@ function useSimpleForm(
           </div>
         </details>
       );
-      params = (query: string) => ({
-        body: {
-          query,
-          type: mode,
-          numResults: count,
-          category: category || undefined,
-          contents: { highlights: { maxCharacters: 1200 } },
-          includeDomains: domains.trim()
-            ? domains.trim().split(/[,\s]+/)
-            : undefined,
-          startPublishedDate: since && dated ? since + "T00:00:00Z" : undefined,
-        },
+      body = (query) => ({
+        query,
+        type: mode,
+        numResults: count,
+        category: category || undefined,
+        contents: { highlights: { maxCharacters: 1200 } },
+        includeDomains: domains.trim()
+          ? domains.trim().split(/[,\s]+/)
+          : undefined,
+        startPublishedDate: since && dated ? since + "T00:00:00Z" : undefined,
       });
       break;
     }
@@ -390,34 +388,34 @@ function useSimpleForm(
           {checkbox("Fresh crawl", fresh, setFresh)}
         </>
       );
-      params = (text: string) => ({
-        body: {
-          urls: text.split(/\s+/),
-          text:
-            extractMode === "text" ? { maxCharacters: characters } : undefined,
-          highlights:
-            extractMode === "highlights"
-              ? { maxCharacters: characters, query: focus || undefined }
-              : undefined,
-          summary:
-            extractMode === "summary"
-              ? focus
-                ? { query: focus }
-                : true
-              : undefined,
-          maxAgeHours: fresh ? 0 : undefined,
-        },
+      body = (text) => ({
+        urls: text.split(/\s+/),
+        text:
+          extractMode === "text" ? { maxCharacters: characters } : undefined,
+        highlights:
+          extractMode === "highlights"
+            ? { maxCharacters: characters, query: focus || undefined }
+            : undefined,
+        summary:
+          extractMode === "summary"
+            ? focus
+              ? { query: focus }
+              : true
+            : undefined,
+        maxAgeHours: fresh ? 0 : undefined,
       });
       break;
     case "findSimilar":
       placeholder = "Enter a public URL";
       controls = results();
-      params = (url: string) => ({
-        body: { url, numResults: count, contents: { highlights: true } },
+      body = (url) => ({
+        url,
+        numResults: count,
+        contents: { highlights: true },
       });
       break;
     case "answer":
-      params = (query: string) => ({ body: { query } });
+      body = (query) => ({ query });
       break;
     case "createAgentRun":
       placeholder = "Describe your research goal and desired output…";
@@ -435,16 +433,13 @@ function useSimpleForm(
           ])}
         </label>
       );
-      params = (query: string) => ({ body: { query, effort } });
+      body = (query) => ({ query, effort });
       break;
     case "websets-create":
     case "websets-preview":
       placeholder = "Which companies, people or sources should Exa find?";
       controls = results();
-      params = (query: string) => ({
-        ...(name === "websets-preview" ? { query: { search: true } } : {}),
-        body: { search: { query, count } },
-      });
+      body = (query) => ({ search: { query, count } });
       break;
     case "createMonitor": {
       const external = delivery === "external";
@@ -471,19 +466,17 @@ function useSimpleForm(
           {select("Interval", period, setPeriod, ["1h", "6h", "1d", "7d"])}
         </>
       );
-      params = (query: string) => ({
-        body: {
-          search: { query },
-          trigger: { type: "interval", period },
-          webhook: external ? { url: webhook } : undefined,
-          outputSchema: summary
-            ? {
-                type: "text",
-                description:
-                  "Summarize new developments concisely in the query language.",
-              }
-            : undefined,
-        },
+      body = (query) => ({
+        search: { query },
+        trigger: { type: "interval", period },
+        webhook: external ? { url: webhook } : undefined,
+        outputSchema: summary
+          ? {
+              type: "text",
+              description:
+                "Summarize new developments concisely in the query language.",
+            }
+          : undefined,
       });
       break;
     }
@@ -491,7 +484,10 @@ function useSimpleForm(
       return;
   }
   return {
-    params: () => params(q.trim()),
+    params: () => ({
+      ...(name === "websets-preview" ? { query: { search: true } } : {}),
+      body: body(q.trim()),
+    }),
     fields: (
       <>
         <textarea
@@ -513,8 +509,9 @@ function Workbench({ held }: Props) {
   const use = held.can.use,
     configure = held.can.configure,
     connected = held.data.connected;
-  const action = useAction(use),
-    settings = useAction(configure),
+  const action = useAction(held),
+    settings = useAction(held),
+    busy = action.pending || settings.pending,
     secret = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("search"),
     [id, setId] = useState(""),
@@ -522,13 +519,12 @@ function Workbench({ held }: Props) {
     [draft, edit] = useState(""),
     [out, show] = useState<any>(null),
     [status, report] = useState(""),
-    [busy, lock] = useState(false),
     [config, toggle] = useState(false);
   const group = Object.keys(groups).find((g) => groups[g].includes(name))!;
   const op = operations.find((o) => o.name === name)!;
   const [inbox, setInbox] = useState<Inbox>(),
     [selected, selectMonitor] = useState(""),
-    [rev, refresh] = useState(0),
+    [rev, refresh] = useReducer((n: number) => n + 1, 0),
     [delivery, setDelivery] = useState<Delivery>("local");
   const simple = useSimpleForm(
     name,
@@ -577,14 +573,9 @@ function Workbench({ held }: Props) {
       )
     )
       return;
-    lock(true);
-    try {
-      const r = await call("alerts", { id: m.id, enabled: !m.telegram }, true);
-      if (r.kind === "done" && r.value.status === "ok") refresh((n) => n + 1);
-      else report("Alert change failed");
-    } finally {
-      lock(false);
-    }
+    const r = await call("alerts", { id: m.id, enabled: !m.telegram }, true);
+    if (r.kind === "done" && r.value.status === "ok") refresh();
+    else report("Alert change failed");
   }
   const advancedOnly =
     (!!op.fields && !simple) || /\{(?:webset|monitor|runId)\}/.test(op.path);
@@ -617,29 +608,17 @@ function Workbench({ held }: Props) {
     )
       return;
     if (secret.current) secret.current.value = "";
-    lock(true);
     report("");
     show(null);
-    try {
-      const r = await settings.run((ctx) =>
-        configure.connect({ key: drop ? "" : key }, ctx),
-      );
-      const s = r.kind === "done" ? r.value : "Connection failed";
-      report(
-        s === "ok"
-          ? drop
-            ? "Disconnected"
-            : "Key saved · Run a search to verify."
-          : s,
-      );
-      if (s === "ok") {
-        toggle(false);
-        openMonitor("");
-        refresh((n) => n + 1);
-      }
-    } finally {
-      lock(false);
-    }
+    const r = await settings.run((ctx) =>
+      configure.connect({ key: drop ? "" : key }, ctx),
+    );
+    if (r.kind !== "done") return report("Connection failed");
+    if (r.value !== "ok") return report(r.value);
+    report(drop ? "Disconnected" : "Key saved · Run a search to verify.");
+    toggle(false);
+    openMonitor("");
+    refresh();
   }
   async function run() {
     if (!call || !connected || busy) return;
@@ -660,31 +639,24 @@ function Workbench({ held }: Props) {
       )
     )
       return;
-    lock(true);
     report("");
     show(null);
     try {
       const r = await call(local ? "subscribe" : name, payload, op.confirm);
-      if (r.kind !== "done") {
-        report("Request interrupted. Check remote status before retrying.");
-        return;
+      if (r.kind !== "done")
+        return report(
+          "Request interrupted. Check remote status before retrying.",
+        );
+      if (r.value.status !== "ok") return report(r.value.status);
+      const data = JSON.parse(r.value.json);
+      show(data);
+      if (local) {
+        selectMonitor(data.id);
+        setDelivery((current) => (current === "telegram" ? "local" : current));
       }
-      if (r.value.status !== "ok") report(r.value.status);
-      else {
-        const data = JSON.parse(r.value.json);
-        show(data);
-        if (local) {
-          selectMonitor(data.id);
-          setDelivery((current) =>
-            current === "telegram" ? "local" : current,
-          );
-        }
-        refresh((n) => n + 1);
-      }
+      refresh();
     } catch {
       report("No response. Check Exa before retrying.");
-    } finally {
-      lock(false);
     }
   }
   function monitorCard(m: LocalMonitor) {
@@ -753,7 +725,7 @@ function Workbench({ held }: Props) {
       out?.batches,
       out?.monitors,
       out?.websets,
-      Array.isArray(out) ? out : null,
+      out,
     ].find(Array.isArray) ?? (out?.id ? [out] : []);
   const answer =
     out?.answer ?? out?.output?.text ?? out?.output?.content ?? out?.output;
@@ -833,7 +805,7 @@ function Workbench({ held }: Props) {
                 <b>Pi inbox</b>
                 <div>
                   {selected && button("All monitors", () => openMonitor(""))}{" "}
-                  {button("Refresh", () => refresh((n) => n + 1))}
+                  {button("Refresh", refresh)}
                 </div>
               </div>
               {inbox && (

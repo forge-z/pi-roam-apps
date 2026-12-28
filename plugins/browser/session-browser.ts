@@ -17,8 +17,8 @@ import {
 	PICKS_MAX,
 } from "./limits.ts";
 import type { CdpEvent } from "./pipe.ts";
-import { type Box, pause, Refused, type Send, type Size, Tab } from "./tab.ts";
-import type { BrowserState, Viewport } from "./wire.ts";
+import { pause, Refused, type Send, Tab } from "./tab.ts";
+import type { Box, BrowserState, Size, Viewport } from "./wire.ts";
 
 export const SIZES: Readonly<Record<Viewport, Size>> = {
 	desktop: { width: 1280, height: 800 },

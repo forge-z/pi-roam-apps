@@ -1,46 +1,34 @@
 // The transcript's cards of the browser tools: a line each, and on the one that opened a page the way to the pane.
 
 import { CodeSnippet, FileCard } from "@earendil-works/elanor-react";
-import { agentTool, type FacetSelf, type JsonObject } from "@earendil-works/pi-roam/v1";
+import { agentTool, type FacetSelf } from "@earendil-works/pi-roam/v1";
 import { PublicIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import {
-	type CardCall,
-	type Label,
-	type NestedCall,
-	type ToolCall,
-	toolCard,
-	useSessionSide,
-} from "@earendil-works/pi-roam/v1/web/transcript";
+import { type CardCall, type ItemCall, toolCard, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { BROWSER_SWITCHES, BrowserToolsKind } from "./contract.ts";
 import { BrowserPane, useBrowser } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 export function browserToolCards(self: FacetSelf): void {
 	for (const verb of BROWSER_SWITCHES) {
-		const label = (call: CardCall): Label => {
-			const object = lineOf(verb, call.args.kind === "object" ? call.args.value : {});
-			return { kind: "command", verb: messages.message("card", object), object };
-		};
 		toolCard(self, agentTool(BrowserToolsKind.name, verb), {
-			describe: (call) => label(call),
-			running: label,
+			describe({ args }) {
+				// Never show what was typed: it may be private.
+				const value = args.kind === "object" && verb !== "type" ? args.value : {};
+				const about = value.url ?? value.go ?? value.ref ?? value.key ?? value.text;
+				const object = typeof about === "string" ? `${verb} ${about.slice(0, 100)}` : verb;
+				return { kind: "command", verb: messages.message("card", object), object };
+			},
 			summary: (count, place) => ({ message: messages.message("cards", count, place), count }),
 			detail: Output,
 			callDetail: Output,
-			...(verb === "open" ? { hasResult: () => true, result: OpenPane, standalone: true, item: OpenPane } : {}),
+			...(verb === "open" ? { result: OpenPane, standalone: true, item: OpenPane } : {}),
 		});
 	}
 }
 
-/** What a call did, from the model's arguments; never what it typed, which may be private. */
-function lineOf(verb: string, args: JsonObject): string {
-	const about = args.url ?? args.go ?? args.ref ?? args.key ?? args.text;
-	return verb === "type" || typeof about !== "string" ? verb : `${verb} ${about.slice(0, 100)}`;
-}
-
-function Output({ call }: { readonly call: ToolCall | NestedCall }) {
-	const text = call.output || ("error" in call ? call.error : undefined);
-	return text === undefined || text === "" ? null : <CodeSnippet>{text}</CodeSnippet>;
+function Output({ call }: { readonly call: ItemCall }) {
+	const text = call.output || call.error;
+	return text ? <CodeSnippet>{text}</CodeSnippet> : null;
 }
 
 function OpenPane({ call }: { call: CardCall }) {

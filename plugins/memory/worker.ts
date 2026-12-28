@@ -1,4 +1,4 @@
-import { capacity, history, recall, stamp } from "./core.ts";
+import { capacity, history, recall, stamp, stored } from "./core.ts";
 import { audit, stale } from "./curate.ts";
 import { capture } from "./capture.ts";
 import {
@@ -154,7 +154,7 @@ export default defineFacet((_, self) => {
         replay: "safe",
         execute: ({ book, offset = 0 }, _, context) =>
           read(book, context, (ref) => {
-            const data = ref.data.value,
+            const data = stored(ref.data.value),
               dream = ref.dream.value;
             const pairs = audit(data, !!dream),
               aged = stale(data);

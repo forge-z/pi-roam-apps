@@ -11,14 +11,15 @@ export type Report = {
   aged: number;
 };
 export function summarize(data: string, now: number): Report {
-  const pairs = audit(data, true);
+  const notes = parse(data);
+  const pairs = audit(notes, true);
   return {
     at: now,
-    notes: parse(data).filter((n) => manualKey(n.key)).length,
+    notes: notes.filter((n) => manualKey(n.key)).length,
     duplicates: pairs.filter((p) => p.reason === "duplicate").length,
     conflicts: pairs.filter((p) => p.reason === "possible conflict").length,
     similar: pairs.filter((p) => p.reason.startsWith("related")).length,
-    aged: stale(data, now).length,
+    aged: stale(notes, now).length,
   };
 }
 // Before today's cutoff there is no catch-up for yesterday. A restart after

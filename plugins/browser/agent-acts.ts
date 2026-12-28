@@ -66,11 +66,9 @@ export async function act(
 		browser.show(tab);
 		switch (ask.do) {
 			case "navigate":
-				if ((ask.url === undefined) === (ask.go === undefined)) throw new Refused("give either url or go");
-				if (ask.url !== undefined) return go(tab, webAddress(ask.url));
-				if (ask.go === "reload") await tab.reload();
-				else if (!(await tab.step(ask.go === "back" ? -1 : 1)))
-					throw new Refused(`there is no page to go ${ask.go} to`);
+				if (ask.url !== undefined && ask.go === undefined) return go(tab, webAddress(ask.url));
+				if (ask.go === undefined || ask.url !== undefined) throw new Refused("give either url or go");
+				if (!(await tab.move(ask.go))) throw new Refused(`there is no page to go ${ask.go} to`);
 				break;
 			case "click":
 				await tab.click(ask.ref, ask.double === true, free);
@@ -138,10 +136,8 @@ function tabOf(browser: SessionBrowser, name: string | undefined): Tab {
 }
 
 function tabsOf(browser: SessionBrowser): Answer["tabs"] {
-	return browser
-		.state()
-		.tabs.map((tab) => ({ ...tab, shown: tab.id === browser.active?.id }))
-		.map(({ id, ...rest }) => ({ tab: id, ...rest, url: publicUrl(rest.url) }));
+	const { active, tabs } = browser.state();
+	return tabs.map(({ id, url, title }) => ({ tab: id, url: publicUrl(url), title, shown: id === active }));
 }
 
 const PROBLEMS = {

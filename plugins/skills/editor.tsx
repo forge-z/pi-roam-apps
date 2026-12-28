@@ -26,9 +26,9 @@ function field(
   label: string,
   value: string,
   change: (value: string) => void,
-  options: FieldOptions,
+  options: FieldOptions | { type: "search"; placeholder: string },
 ) {
-  const Control = options.rows ? "textarea" : "input";
+  const Control = "rows" in options && options.rows ? "textarea" : "input";
   return (
     <label>
       {label}
@@ -118,7 +118,7 @@ export function Editor({
   send: (input: Command) => Promise<State>;
 }) {
   const [state, set] = useState<State>(),
-    [draft, edit] = useState<Draft>(),
+    [edits, edit] = useState<Draft>(),
     [query, filter] = useState(""),
     [message, say] = useState(""),
     [busy, wait] = useState(false);
@@ -137,7 +137,7 @@ export function Editor({
         return;
       }
       set(next);
-      edit(next.items.find((i) => i.id === next.selected)?.head.draft);
+      edit(undefined);
       if (input.action === "save" || input.action === "create")
         say("Draft saved.");
       if (input.action === "restore") say("Restored as a new revision.");
@@ -154,20 +154,22 @@ export function Editor({
   useEffect(() => {
     void run({ action: "list" });
   }, []);
-  const current = state?.items.find((i) => i.id === state.selected),
-    head = current?.head;
+  const items = state?.items ?? [];
+  const full = items.length >= 30;
+  const current = items.find((i) => i.id === state?.selected),
+    head = current?.head,
+    draft = edits ?? head?.draft;
   const changes = draft ? diff(head?.draft ?? blank, draft) : "";
   const problem = draft ? validate(draft) : "";
-  const others = (state?.items ?? [])
-    .filter((i) => i !== current)
-    .map((i) => i.head.draft);
-  const visible = state?.items.filter(({ head: { draft: d } }) =>
+  const others = items.filter((i) => i !== current).map((i) => i.head.draft);
+  const search = query.trim().toLowerCase();
+  const visible = items.filter(({ head: { draft: d } }) =>
     [d.name, d.description, d.triggers].some((s) =>
-      s.toLowerCase().includes(query.trim().toLowerCase()),
+      s.toLowerCase().includes(search),
     ),
   );
   if (sort === "Name")
-    visible?.sort((a, b) => a.head.draft.name.localeCompare(b.head.draft.name));
+    visible.sort((a, b) => a.head.draft.name.localeCompare(b.head.draft.name));
   const ref = current
     ? { id: current.id, revision: current.head.revision }
     : {};
@@ -211,32 +213,24 @@ export function Editor({
         {state && !draft && (
           <>
             <p>
-              <button
-                onClick={() => start(blank)}
-                disabled={state.items.length >= 30}
-              >
+              <button onClick={() => start(blank)} disabled={full}>
                 New draft
               </button>{" "}
-              {state.items.length} / 30
+              {items.length} / 30
             </p>
-            {state.items.length < 30 && <Ideas start={start} />}
-            <label>
-              Search library
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => filter(e.target.value)}
-                placeholder="Name, description or trigger"
-              />
-            </label>
-            {!visible?.length && (
+            {!full && <Ideas start={start} />}
+            {field("Search library", query, filter, {
+              type: "search",
+              placeholder: "Name, description or trigger",
+            })}
+            {!visible.length && (
               <p>
-                {state.items.length
+                {items.length
                   ? "No matches."
                   : "Start with a workflow you want to repeat."}
               </p>
             )}
-            {visible?.map(({ id, head: v }) => (
+            {visible.map(({ id, head: v }) => (
               <article key={id}>
                 <header>
                   <button onClick={() => run({ action: "open", id })}>

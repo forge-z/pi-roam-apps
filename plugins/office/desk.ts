@@ -22,12 +22,8 @@ export class DeskState {
   fingerprint = "";
   busy = false;
   snapshot(status = "Ready"): PanelState {
-    return {
-      status,
-      revision: this.revision,
-      taken: this.taken,
-      active: this.active,
-    };
+    const { revision, taken, active } = this;
+    return { status, revision, taken, active };
   }
   check(revision?: string) {
     if (revision !== this.revision) throw Error("Stale");
@@ -255,33 +251,27 @@ export async function panel(
       await verify();
       return { ...state.snapshot(), field };
     }
-    if (p.action === "visual") {
-      const report = await processDocument(
-        { action: "inspect", file, format, view: "visual", page: p.page ?? 1 },
-        input,
-        signal,
-      );
-      await verify();
-      return {
-        ...state.snapshot(report.status),
-        image: report.image!,
-        pages: report.pages!,
-        warning: report.warning!,
-      };
-    }
-    if (p.action !== "open") throw Error("Not available");
+    const visual = p.action === "visual";
+    if (!visual && p.action !== "open") throw Error("Not available");
     const report = await processDocument(
-      { action: "inspect", file, format, view: "text" },
+      {
+        action: "inspect",
+        file,
+        format,
+        ...(visual ? { view: "visual", page: p.page ?? 1 } : { view: "text" }),
+      },
       input,
       signal,
     );
     await verify();
+    const { status, content, image, pages, warning } = report;
+    if (visual) return { ...state.snapshot(status), image, pages, warning };
     if (file !== state.active || hash(input) !== state.fingerprint)
       state.select(file, input);
     return {
-      ...state.snapshot(report.status),
-      content: report.content ?? "",
-      warning: report.warning ?? "",
+      ...state.snapshot(status),
+      content: content ?? "",
+      warning: warning ?? "",
     };
   } finally {
     state.busy = false;

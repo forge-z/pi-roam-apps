@@ -49,17 +49,13 @@ export function questions(
         return;
       const { question, choices, language } = q.card;
       const pt = language === "pt-BR";
-      const labels = [...choices, pt ? "Pular" : "Skip"];
+      const numbered = choices.map((text, i) => `${i + 1}. ${text}`);
+      const labels = [...numbered, pt ? "Pular" : "Skip"];
       const keys = labels.map(() => "q:" + crypto.randomUUID());
       // Claim precedes dispatch. An ambiguous send is never repeated.
       const message = await api.controls(
-        `Pi Ask · ${pt ? "Escolha uma opção · Não autoriza ações" : "Clarification only, not approval"} · 2 min\n\n${question}\n\n${choices.map((x, i) => `${i + 1}. ${x}`).join("\n")}`,
-        labels.map((text, i) => [
-          {
-            text: i < choices.length ? `${i + 1}. ${text}` : text,
-            callback_data: keys[i]!,
-          },
-        ]),
+        `Pi Ask · ${pt ? "Escolha uma opção · Não autoriza ações" : "Clarification only, not approval"} · 2 min\n\n${question}\n\n${numbered.join("\n")}`,
+        labels.map((text, i) => [{ text, callback_data: keys[i]! }]),
       );
       if (!Number.isSafeInteger(message) || message <= 0) return;
       live = { q, message, keys };

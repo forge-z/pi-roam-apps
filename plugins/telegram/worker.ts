@@ -1,19 +1,16 @@
-import { observe } from "./observe.ts";
+import { observe, serverOnly } from "./observe.ts";
 import { final, pulse } from "./turn.ts";
 import {
-  allow,
-  constant,
   defineFacet,
-  deny,
   until,
   type Context,
   type NativeWatchable,
+  type Reference,
 } from "@earendil-works/pi-roam/v1";
 import {
   conversationId,
   conversationKey,
   inputDraft,
-  type ConversationKey,
 } from "@earendil-works/pi-roam/v1/harness";
 import { summarize } from "./progress.ts";
 import { AgentDoc, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
@@ -82,31 +79,16 @@ export default defineFacet((host) => {
         },
       };
     },
-    {
-      admit: (_, p) =>
-        constant(p.kind === "server" ? allow({}) : deny("Server only")),
-      untraced: true,
-    },
+    serverOnly,
   );
 });
 export async function launch(
   opened: OpenHarness,
   settings: NativeWatchable<SessionSettings | null | undefined>,
-  {
-    main,
-    id,
-    tag,
-    text,
-    diagnostic,
-  }: {
-    main: ConversationKey;
-    id: string;
-    tag: string;
-    text: string;
-    diagnostic?: boolean;
-  },
+  input: Parameters<Reference<typeof Lane>["launch"]>[0],
   ctx: Context,
 ) {
+  const { main, id, tag, text, diagnostic } = input;
   await opened.ready(ctx);
   const known = await until(settings, (v) => v !== undefined, ctx);
   if (!known?.known || known.ended || known.main !== main || opened.closing)

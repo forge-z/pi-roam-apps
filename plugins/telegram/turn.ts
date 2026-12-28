@@ -6,17 +6,18 @@ import {
 import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import type {
   Tx,
+  EntryRecord,
   ConversationId,
   LiveState,
 } from "@earendil-works/pi-roam/v1/worker";
 import { telegram } from "./plugin.ts";
-import { summarize, publicUpdate } from "./progress.ts";
+import { summarize, publicUpdate, telegramTag } from "./progress.ts";
 
 // Pi Roam 1.12 SessionControl.send namespaces the request by plugin.
 // Its answer() attributes a final to the nearest user-role entry, which can
 // instead be a compaction. Bind to the actual durable input and answer IDs.
 export async function bound(tx: Tx, conversation: ConversationId, tag: string) {
-  const m = /^Telegram (\d+)\/(\d+)(?: @[^ ]+)?$/.exec(tag);
+  const m = telegramTag.exec(tag);
   if (!m) return;
   const sub = await tx.submissionByRequest(
     conversation,
@@ -77,6 +78,26 @@ export async function pulse(
   }
   return result;
 }
+// Continuations require an unambiguous standalone answer, not a mixed step.
+export function finalText(
+  entry: EntryRecord | undefined,
+  mode: "interactive" | "continuation",
+) {
+  const strict = mode === "continuation";
+  if (!AssistantEntry.is(entry) || (strict && entry.model?.length !== 1))
+    return;
+  const m = entry.model?.[0];
+  if (
+    m?.role !== "assistant" ||
+    m.stopReason !== "stop" ||
+    (strict && m.content.some((p) => p.type === "toolCall"))
+  )
+    return;
+  const text = m.content
+    .flatMap((p) => (p.type === "text" ? [p.text] : []))
+    .join("");
+  return strict ? text.trim() : text;
+}
 const skip = { kind: "skip", text: "" } as const;
 export async function final(
   tx: Tx,
@@ -87,18 +108,9 @@ export async function final(
   if (!b || b.sub.status !== "done") return skip;
   const { answer } = b.sub;
   const entry = await tx.entry(answer);
-  if (
-    !entry ||
-    entry.conversationId !== conversationId ||
-    !AssistantEntry.is(entry)
-  )
-    return skip;
-  const m = entry.model?.[0];
-  if (m?.role !== "assistant" || m.stopReason !== "stop") return skip;
-  const text = m.content
-    .flatMap((p) => (p.type === "text" ? [p.text] : []))
-    .join("");
-  if (!text.trim()) return skip;
+  if (!entry || entry.conversationId !== conversationId) return skip;
+  const text = finalText(entry, "interactive");
+  if (!text?.trim()) return skip;
   // Never attribute a shared/steered answer to the original Telegram sender.
   const query = {
     conversationId,

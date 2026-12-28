@@ -11,6 +11,7 @@ import {
   parse,
   recall,
   stamp,
+  stored,
   textLimit,
   type Note,
 } from "./core.ts";
@@ -70,11 +71,11 @@ function Notebook({ held, workspace, thing }: Props) {
     Note,
     "key" | "text" | "revision"
   > | null>(null);
-  const data = held.data.data,
-    notes = parse(data),
-    visible = notes.filter((n) => !n.key.startsWith("memory.")),
-    results = recall(JSON.stringify(visible), q, page, true),
-    settings = notes.filter((n) => n.key.startsWith("memory."));
+  const data = useMemo(() => stored(held.data.data), [held.data.data]);
+  const notes = useMemo(() => parse(data), [data]);
+  const entries = notes.filter((n) => !n.key.startsWith("memory."));
+  const results = recall(entries, q, page, true);
+  const settings = notes.filter((n) => n.key.startsWith("memory."));
   const person = me?.kind === "person" ? me.person : undefined;
   const [tab, switchTab] = useState("Notes");
   const decisions = me?.kind === "person" && me.owner && write;
@@ -138,6 +139,37 @@ function Notebook({ held, workspace, thing }: Props) {
       if (draft?.key === key) edit(null);
       go(0);
     }
+  }
+  function confirmChange(label: string, question: string, apply: () => void) {
+    if (!write) return null;
+    return (
+      <button
+        onClick={() => {
+          if (confirm(question)) apply();
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+  function previous(n: Note) {
+    const versions = history(data, n.key);
+    if (!versions.length) return null;
+    return (
+      <details>
+        <summary>History</summary>
+        {versions.map((v) => (
+          <p key={v.revision}>
+            {v.date.slice(0, 10)} · {v.text}{" "}
+            {confirmChange(
+              "Restore",
+              "Restore this version?",
+              () => void save(n.key, v.text, n.revision, v.source),
+            )}
+          </p>
+        ))}
+      </details>
+    );
   }
   const pairs = useMemo(
       () => (held.data.dream ? [] : audit(data)),
@@ -283,7 +315,7 @@ function Notebook({ held, workspace, thing }: Props) {
           <h2>Memory</h2>
           <small>
             {write ? "" : "Read only · "}
-            {visible.length} {visible.length === 1 ? "note" : "notes"} · Dream{" "}
+            {entries.length} {entries.length === 1 ? "note" : "notes"} · Dream{" "}
             {last ? "on" : "off"}
           </small>
         </div>
@@ -328,36 +360,20 @@ function Notebook({ held, workspace, thing }: Props) {
                     ? "Other user"
                     : "Configured"}
                 </span>{" "}
-                {write && (
-                  <button
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Remove ${names[n.key] ?? n.key} from this notebook?`,
-                        )
-                      )
-                        void save(n.key, "", n.revision);
-                    }}
-                  >
-                    Remove
-                  </button>
+                {confirmChange(
+                  "Remove",
+                  `Remove ${names[n.key] ?? n.key} from this notebook?`,
+                  () => void save(n.key, "", n.revision),
                 )}
               </div>
             ))}
-            {write && person && !auto && (
-              <button
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Enable local capture and recall for your messages? Check existing AI and project settings first.",
-                    )
-                  )
-                    void save("memory.auto", "on:" + person, "", "web");
-                }}
-              >
-                Enable local capture
-              </button>
-            )}
+            {person &&
+              !auto &&
+              confirmChange(
+                "Enable local capture",
+                "Enable local capture and recall for your messages? Check existing AI and project settings first.",
+                () => void save("memory.auto", "on:" + person, "", "web"),
+              )}
             <details>
               <summary>Advanced settings</summary>
               {write &&
@@ -393,7 +409,9 @@ function Notebook({ held, workspace, thing }: Props) {
               <button
                 onClick={() => {
                   const url = URL.createObjectURL(
-                    new Blob([exportNotes(data)], { type: "application/json" }),
+                    new Blob([exportNotes(held.data.data)], {
+                      type: "application/json",
+                    }),
                   );
                   const link = document.createElement("a");
                   link.href = url;
@@ -434,7 +452,7 @@ function Notebook({ held, workspace, thing }: Props) {
         <div hidden={tab !== "Dream"}>
           {" "}
           <DreamPanel
-            data={data}
+            data={notes}
             last={last}
             run={person && review ? run : undefined}
             onEdit={canCurate ? startEdit : undefined}
@@ -561,41 +579,12 @@ function Notebook({ held, workspace, thing }: Props) {
                 <details>
                   <summary>Details</summary>
                   <small>Source · {n.source}</small>{" "}
-                  {write && (
-                    <button
-                      onClick={() => {
-                        if (confirm("Delete note and history permanently?"))
-                          void save(n.key, "", n.revision);
-                      }}
-                    >
-                      Delete
-                    </button>
+                  {confirmChange(
+                    "Delete",
+                    "Delete note and history permanently?",
+                    () => void save(n.key, "", n.revision),
                   )}
-                  {history(data, n.key).length > 0 && (
-                    <details>
-                      <summary>History</summary>
-                      {history(data, n.key).map((v) => (
-                        <p key={v.revision}>
-                          {v.date.slice(0, 10)} · {v.text}{" "}
-                          {write && (
-                            <button
-                              onClick={() => {
-                                if (confirm("Restore this version?"))
-                                  void save(
-                                    n.key,
-                                    v.text,
-                                    n.revision,
-                                    v.source,
-                                  );
-                              }}
-                            >
-                              Restore
-                            </button>
-                          )}
-                        </p>
-                      ))}
-                    </details>
-                  )}
+                  {previous(n)}
                 </details>{" "}
               </article>
             ))}

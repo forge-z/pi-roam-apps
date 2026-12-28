@@ -8,6 +8,7 @@ import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { telegram } from "./plugin.ts";
 import type { Pulse } from "./contract.ts";
 
+export const telegramTag = /^Telegram (\d+)\/(\d+)( @[^ ]+)?$/;
 type Entry = NonNullable<Parameters<typeof AssistantEntry.is>[0]>;
 // Default projection: only counts and fixed categories cross the worker boundary.
 function stage(line: string): Pulse["stage"] {
@@ -44,7 +45,7 @@ export function summarize(entries: readonly Entry[], tag: string): Pulse {
     event: 0,
   };
   const p: Pulse = { ...no, matched: true };
-  if (!/^Telegram \d+\/\d+(?: @[^ ]+)?$/.test(tag)) return no;
+  if (!telegramTag.test(tag)) return no;
   for (const entry of entries) {
     if (CompactionEntry.is(entry)) continue;
     const who = inputAuthor(entry);

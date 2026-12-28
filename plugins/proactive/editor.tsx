@@ -52,6 +52,13 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     action: Command["action"],
     fields: Omit<Command, "action" | "revision"> = {},
   ) {
+    if (action === "clear" || action === "alertsOn") {
+      const prompt =
+        action === "clear"
+          ? "Stop checks and delete this session’s follow-ups and settings?"
+          : "Allow count-only alerts to this session’s paired Telegram chat and apply this account’s source defaults?";
+      if (!confirm(prompt)) return;
+    }
     if (lock.current) return;
     lock.current = true;
     wait(true);
@@ -123,12 +130,19 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       </label>
     );
   }
-  function confirmAction(action: "clear" | "alertsOn") {
-    const prompt =
-      action === "clear"
-        ? "Stop checks and delete this session’s follow-ups and settings?"
-        : "Allow count-only alerts to this session’s paired Telegram chat and apply this account’s source defaults?";
-    if (confirm(prompt)) void act(action);
+  function button(
+    action: Command["action"],
+    label: string,
+    {
+      disabled,
+      ...fields
+    }: Pick<Command, "id" | "delay"> & { disabled?: boolean } = {},
+  ) {
+    return (
+      <button disabled={disabled} onClick={() => act(action, fields)}>
+        {label}
+      </button>
+    );
   }
   const outcome = s?.objective?.outcome ?? "Unknown";
   const ready = s?.items.filter((i) => i.ready) ?? [];
@@ -150,22 +164,17 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
         {(i.snoozed || (!s?.paused && !i.ready)) && (
           <small className={css.review}>Review · {time(i.review)}</small>
         )}
-        {i.overdueAlert && (
-          <button onClick={() => act("cancelExtra", { id })}>
-            Cancel overdue alert
-          </button>
-        )}
+        {i.overdueAlert &&
+          button("cancelExtra", "Cancel overdue alert", { id })}
         {i.ready && (
           <>
-            <button onClick={() => act("snooze", { id })}>Snooze 4h</button>
-            <button onClick={() => act("snooze", { id, delay: "tomorrow" })}>
-              Tomorrow 09:00
-            </button>
+            {button("snooze", "Snooze 4h", { id })}
+            {button("snooze", "Tomorrow 09:00", { id, delay: "tomorrow" })}
           </>
         )}
-        <button onClick={() => act(task ? "dismiss" : "done", { id })}>
-          {task ? "Dismiss" : "Done"}
-        </button>
+        {task
+          ? button("dismiss", "Dismiss", { id })
+          : button("done", "Done", { id })}
       </article>
     );
   }
@@ -174,7 +183,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       <fieldset disabled={busy}>
         <header>
           <strong>Proactive</strong>
-          <button onClick={() => act("get")}>Refresh</button>
+          {button("get", "Refresh")}
         </header>
         <div role="status">{message}</div>
         {s && !s.enabled && (
@@ -185,17 +194,13 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               messages. Existing Tasks and Goals defaults may apply. Alerts
               require separate approval.
             </p>
-            <button onClick={() => act("enable")}>
-              Enable for this session
-            </button>
+            {button("enable", "Enable for this session")}
           </>
         )}
         {s?.enabled && (
           <>
             <p>
-              <button onClick={() => act(s.paused ? "resume" : "pause")}>
-                {s.paused ? "Resume" : "Pause"}
-              </button>{" "}
+              {s.paused ? button("resume", "Resume") : button("pause", "Pause")}{" "}
               {s.paused ? "Checks paused" : `${ready.length} to review`} · São
               Paulo time
             </p>
@@ -339,12 +344,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                 deadline.
               </small>
               <br />
-              <button
-                disabled={!title.trim() || !due}
-                onClick={() => act("add")}
-              >
-                Track
-              </button>
+              {button("add", "Track", { disabled: !title.trim() || !due })}
             </details>
             <details>
               <summary>Sources & alerts</summary>
@@ -355,13 +355,9 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                 require Scheduler 0.3.1+.
               </small>
               <br />
-              <button
-                onClick={() =>
-                  s.alerts ? act("alertsOff") : confirmAction("alertsOn")
-                }
-              >
-                {s.alerts ? "Turn off alerts" : "Enable alerts"}
-              </button>
+              {s.alerts
+                ? button("alertsOff", "Turn off alerts")
+                : button("alertsOn", "Enable alerts")}
               {!s.settings?.rows.some((row) => row.source === "returns") &&
                 !s.suspended && (
                   <>
@@ -372,20 +368,15 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                       alerts. No replay or conversation access.
                     </small>
                     <br />
-                    <button
-                      disabled={!s.returns && (!s.alerts || s.paused)}
-                      onClick={() =>
-                        act(s.returns ? "returnsOff" : "returnsOn")
-                      }
-                    >
-                      {s.returns ? "Disconnect returns" : "Connect returns"}
-                    </button>
+                    {s.returns
+                      ? button("returnsOff", "Disconnect returns")
+                      : button("returnsOn", "Connect returns", {
+                          disabled: !s.alerts || s.paused,
+                        })}
                   </>
                 )}
               <hr />
-              <button onClick={() => confirmAction("clear")}>
-                Disable & clear
-              </button>
+              {button("clear", "Disable & clear")}
             </details>
           </>
         )}

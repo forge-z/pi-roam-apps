@@ -17,20 +17,6 @@ export function offersFor(
     return input.offers;
 }
 
-export type Options = {
-  disabled?: boolean;
-  menu?: "essential" | "complete";
-  media?: boolean;
-  zip?: boolean;
-  followups?: boolean;
-  followupRounds?: boolean;
-  progress?: boolean;
-  commentary?: boolean;
-  receipts?: boolean;
-  usage?: boolean;
-  quiet?: { start: number; end: number; zone: string };
-  memory?: boolean;
-};
 // Only listed preferences inherit. Keep capability flags local to each bot.
 const preferences = ["menu", "progress", "quiet", "receipts", "usage"] as const;
 const botFlags = [
@@ -43,6 +29,10 @@ const botFlags = [
   "memory",
 ] as const;
 const flags = [...botFlags, "progress", "receipts", "usage"] as const;
+export type Options = Partial<Record<(typeof flags)[number], boolean>> & {
+  menu?: "essential" | "complete";
+  quiet?: { start: number; end: number; zone: string };
+};
 export function checkOptions(c: Options) {
   if (c.menu !== undefined && !["essential", "complete"].includes(c.menu))
     throw Error("Invalid menu");
@@ -90,6 +80,14 @@ export function validAccount(c: Pick<BridgeConfig, "person" | "user">) {
 }
 
 const defaultKeys = ["person", "user", ...preferences];
+const botKeys = [
+  ...defaultKeys,
+  ...botFlags,
+  "session",
+  "topic",
+  "token",
+  "secret",
+];
 function onlyKeys(value: unknown, keys: readonly string[]) {
   if (
     !value ||
@@ -123,14 +121,7 @@ function configuredBots(raw: string) {
     defaults.set(account, row);
   }
   for (const bot of bots) {
-    onlyKeys(bot, [
-      ...defaultKeys,
-      ...botFlags,
-      "session",
-      "topic",
-      "token",
-      "secret",
-    ]);
+    onlyKeys(bot, botKeys);
     if (!validAccount(bot)) throw Error("Invalid Telegram account");
     const row = defaults.get(`${bot.person}:${bot.user}`);
     for (const key of preferences)

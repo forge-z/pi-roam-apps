@@ -13,14 +13,13 @@ import { keyEvents } from "./keys.ts";
 import { TEXT_MAX } from "./limits.ts";
 import type { Cdp } from "./pipe.ts";
 import { type Frame, type NodeAt, snapshot } from "./snapshot.ts";
+import type { Box, Move, PageOptions, Size } from "./wire.ts";
 
 export type Send = (method: string, params?: object, session?: string) => Promise<Cdp>;
 
 /** Something asked of the page that can't be done, in words for the agent. */
 export class Refused extends Error {}
 
-export type Size = { readonly width: number; readonly height: number };
-export type Box = Size & { readonly x: number; readonly y: number };
 export type Described = { selector: string; tag: string; text: string; box: Box };
 
 const SETTLE_MS = 10_000;
@@ -247,20 +246,17 @@ export class Tab {
 		if (answer.errorText !== undefined && answer.errorText !== "net::ERR_ABORTED") this.#set({ loading: false });
 	}
 
-	async step(by: -1 | 1): Promise<boolean> {
+	/** False when there is no history entry in that direction. */
+	async move(to: Move): Promise<boolean> {
+		if (to === "reload" || to === "stop") {
+			await this.#send(to === "reload" ? "Page.reload" : "Page.stopLoading", {}, this.session);
+			return true;
+		}
 		const { currentIndex, entries } = await this.#send("Page.getNavigationHistory", {}, this.session);
-		const entry = entries[currentIndex + by];
+		const entry = entries[currentIndex + (to === "back" ? -1 : 1)];
 		if (entry === undefined) return false;
 		await this.#send("Page.navigateToHistoryEntry", { entryId: entry.id }, this.session);
 		return true;
-	}
-
-	async reload(): Promise<void> {
-		await this.#send("Page.reload", {}, this.session);
-	}
-
-	async stop(): Promise<void> {
-		await this.#send("Page.stopLoading", {}, this.session);
 	}
 
 	/** Waits until a navigation under way, or one an action just caused, has loaded, for a while at most. */
@@ -470,7 +466,7 @@ export class Tab {
 		if (append) await this.#send("DOM.focus", { backendNodeId: at.node }, at.session);
 		else await this.#call(at, SELECT_ALL);
 		if (text === "") await this.press("Delete");
-		else await this.#send("Input.insertText", { text }, this.session);
+		else await this.text(text);
 	}
 
 	async press(name: string): Promise<void> {
@@ -520,13 +516,11 @@ export class Tab {
 	}
 
 	/** The drop-down at a point: the live view can't show its list, so the pane draws one. */
-	async optionsAt(
-		x: number,
-		y: number,
-	): Promise<{ at: NodeAt; options: { label: string; chosen: boolean; off: boolean }[] } | undefined> {
+	async optionsAt(x: number, y: number): Promise<{ at: NodeAt; options: PageOptions } | undefined> {
 		const at = await this.#under(x, y).catch(() => undefined);
-		const options = at === undefined ? null : await this.#call(at, OPTIONS).catch(() => null);
-		return options === null ? undefined : { at: at!, options };
+		if (at === undefined) return;
+		const options = await this.#call(at, OPTIONS).catch(() => null);
+		if (options !== null) return { at, options };
 	}
 
 	async chooseAt(at: NodeAt, index: number): Promise<void> {

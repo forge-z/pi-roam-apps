@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Command, State, Budget } from "./contract.ts";
 import { expires, validObjective } from "./core.ts";
 import css from "./web.module.css";
+const emptyDraft = { criterion: "", due: "", source: "", finding: "" };
 export function Editor({
   send,
   suggested,
@@ -12,10 +13,7 @@ export function Editor({
   const [state, set] = useState<State>(),
     [edited, change] = useState<Partial<Budget>>({}),
     [selected, selectReview] = useState(false),
-    [criterion, setCriterion] = useState(""),
-    [due, setDue] = useState(""),
-    [source, setSource] = useState(""),
-    [finding, setFinding] = useState(""),
+    [draft, setDraft] = useState(emptyDraft),
     [optIn, alerts] = useState(""),
     [pending, busy] = useState(false),
     [error, warn] = useState("");
@@ -23,6 +21,7 @@ export function Editor({
     lock = useRef(false),
     latest = useRef(send);
   latest.current = send;
+  const { criterion, due, source, finding } = draft;
   const limits = { ...suggested, ...edited };
   const review = state?.review;
   const notify = !selected && !!state?.telegram && optIn === state.revision;
@@ -117,12 +116,33 @@ export function Editor({
       lock.current = false;
     };
   }, []);
-  useEffect(() => {
-    setSource("");
-    setFinding("");
-    setDue("");
-    setCriterion("");
-  }, [state?.revision]);
+  useEffect(() => setDraft(emptyDraft), [state?.revision]);
+  function field(
+    key: keyof typeof draft,
+    label: string,
+    maxLength?: number,
+    placeholder?: string,
+  ) {
+    return (
+      <label>
+        {label}
+        <input
+          type={key === "due" ? "datetime-local" : "text"}
+          required
+          maxLength={maxLength}
+          placeholder={placeholder}
+          value={draft[key]}
+          onChange={({ target: { value } }) =>
+            setDraft((current) => ({ ...current, [key]: value }))
+          }
+        />
+      </label>
+    );
+  }
+  function submit(e: React.SubmitEvent, action: "start" | "verify") {
+    e.preventDefault();
+    void act(action);
+  }
   function button(action: Command["action"], label: string, disabled = false) {
     return (
       <button disabled={pending || disabled} onClick={() => void act(action)}>
@@ -195,38 +215,13 @@ export function Editor({
                   <p>{review.evidence.finding}</p>
                 </>
               ) : review.canVerify ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void act("verify");
-                  }}
-                >
+                <form onSubmit={(e) => submit(e, "verify")}>
                   <small>
                     Check the original result, not just the agent’s report. No
                     secrets. Leave unverified if unsure.
                   </small>
-                  <label>
-                    Source checked
-                    <input
-                      type="text"
-                      maxLength={120}
-                      required
-                      value={source}
-                      placeholder="Test report"
-                      onChange={(e) => setSource(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Observed result
-                    <input
-                      type="text"
-                      maxLength={240}
-                      required
-                      value={finding}
-                      placeholder="12 checks passed"
-                      onChange={(e) => setFinding(e.target.value)}
-                    />
-                  </label>
+                  {field("source", "Source checked", 120, "Test report")}
+                  {field("finding", "Observed result", 240, "12 checks passed")}
                   <button
                     disabled={pending || !source.trim() || !finding.trim()}
                   >
@@ -274,12 +269,7 @@ export function Editor({
             </>
           )}
           {state.ready && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void act("start");
-              }}
-            >
+            <form onSubmit={(e) => submit(e, "start")}>
               {(
                 [
                   ["turns", "Turns", 1, 10],
@@ -315,26 +305,13 @@ export function Editor({
               </label>
               {selected && (
                 <div className={css.stats}>
-                  <label>
-                    Success criterion
-                    <input
-                      type="text"
-                      required
-                      maxLength={240}
-                      value={criterion}
-                      placeholder="All 12 checks pass"
-                      onChange={(e) => setCriterion(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Deadline · local time
-                    <input
-                      type="datetime-local"
-                      required
-                      value={due}
-                      onChange={(e) => setDue(e.target.value)}
-                    />
-                  </label>
+                  {field(
+                    "criterion",
+                    "Success criterion",
+                    240,
+                    "All 12 checks pass",
+                  )}
+                  {field("due", "Deadline · local time")}
                   <small>
                     Within 24 hours. The earlier time limit stops new turns.
                     Private review only: not sent to the agent or Telegram. Keep

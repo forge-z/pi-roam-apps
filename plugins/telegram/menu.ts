@@ -196,7 +196,12 @@ export async function panel(
               } else
                 row(
                   ["Alerts only", "inbox:notice"],
-                  ["Enable + agent", "inbox:agent"],
+                  [
+                    review.toggle === "reply"
+                      ? "Watch & reply"
+                      : "Enable + agent",
+                    "inbox:agent",
+                  ],
                 );
             }
           }

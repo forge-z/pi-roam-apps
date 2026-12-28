@@ -403,3 +403,19 @@ test("follow-ups stay read only even after opt-in", async (t) => {
     await f.tick();
   }
 });
+
+test("one owner button starts a writable watch with the reviewed agent action", async (t) => {
+  const f = fixture(t);
+  f.menu();
+  const review = f.service.review;
+  f.service.review = async (link) => ({
+    ...(await review(link)),
+    toggle: "reply",
+  });
+  await f.open();
+  await f.press("Bot Inbox");
+  assert.equal(f.button("Enable replies"), undefined);
+  assert.equal(f.button("Enable + agent"), undefined);
+  await f.press("Watch & reply");
+  assert.deepEqual(f.changes, [[target, "hidden", "agent"]]);
+});

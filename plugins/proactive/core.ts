@@ -168,6 +168,15 @@ export function view(
   now: number,
   message = "",
 ): State {
+  const status = (
+    on: boolean,
+    unavailable: boolean,
+    connected = "Connected",
+  ) => {
+    if (!on) return "Off";
+    if (d?.paused) return "Paused";
+    return unavailable ? "Unavailable" : connected;
+  };
   return {
     enabled: !!d,
     revision: d?.revision ?? 0,
@@ -176,23 +185,13 @@ export function view(
     goals: !!d?.goals,
     alerts: !!d?.pin,
     returns: !!d?.returnsSince,
-    returnSource: !d?.returnsSince
-      ? "Off"
-      : d.paused
-        ? "Paused"
-        : d.returnsUnavailable
-          ? "Unavailable"
-          : "Connected",
+    returnSource: status(!!d?.returnsSince, !!d?.returnsUnavailable),
     message,
-    source: !d?.tasks
-      ? "Off"
-      : d.paused
-        ? "Paused"
-        : t === undefined
-          ? "Unavailable"
-          : t
-            ? "Connected"
-            : "No active task",
+    source: status(
+      !!d?.tasks,
+      t === undefined,
+      t ? "Connected" : "No active task",
+    ),
     items: !d
       ? []
       : candidates(d, t, now)
@@ -220,21 +219,17 @@ export function change(
   if (c.revision !== d.revision) return "Refresh before making another change.";
   switch (c.action) {
     case "pause":
-      d.paused = true;
-      break;
     case "resume":
-      d.paused = false;
+      d.paused = c.action === "pause";
       break;
     case "goalsOn":
     case "goalsOff":
       d.goals = c.action === "goalsOn";
       break;
     case "tasksOn":
-      d.tasks = true;
-      break;
     case "tasksOff":
-      d.tasks = false;
-      delete d.seen;
+      d.tasks = c.action === "tasksOn";
+      if (!d.tasks) delete d.seen;
       break;
     case "returnsOn":
       if (!d.pin || pin !== d.pin || d.paused || d.returnsSince)
@@ -249,8 +244,8 @@ export function change(
       if (d.pin !== pin) {
         disconnectReturns(d);
         d.pinnedAt = now;
+        for (const i of d.items) i.overdueAlert = false;
       }
-      if (d.pin !== pin) for (const i of d.items) i.overdueAlert = false;
       d.pin = pin;
       break;
     case "alertsOff":

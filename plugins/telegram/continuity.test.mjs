@@ -1,24 +1,14 @@
+import { privateMessage } from "./fixtures.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { Availability as BridgeAccess } from "./plugin.ts";
-import {
-  ThingsList,
-  until,
-  BACKGROUND_CONTEXT as ctx,
-} from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import {
   callAnswer,
-  within,
-  testServer,
   testModelProvider,
-  ids,
-  TEST_MODEL_PROVIDER,
-  owner,
 } from "@earendil-works/pi-roam/v1/testing";
-import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { session, pollUntilDone } from "./session-fixture.mjs";
 import { adapter } from "./pi.ts";
 import { step } from "./bridge.ts";
 import { followups } from "./follow.ts";
@@ -38,125 +28,63 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
           : "native spawn → first reply closes pending → verified main completion only",
     { timeout: 45000 },
     async (t) => {
-      const server = await testServer(
-        {
-          plugins: [
-            fileURLToPath(new URL("./", import.meta.url)),
-            TEST_MODEL_PROVIDER,
-          ],
-        },
-        ctx,
-      );
-      t.after(() => server.close(ctx));
-      const by = await owner(server, ctx);
-      const workspace = await server.host.root(
-        async (root) => (await root.get(Things, {})).pi({}, root),
-        ctx,
-      );
-      const model = (provider) => ({
-        provider,
-        model: ids.model("faux-1"),
-        thinking: "off",
-      });
-      const children = [];
-      for (const rounds of parallel ? [5, 15] : extra ? [32, 5] : [5]) {
-        const child = await testModelProvider(
-          server,
-          {
-            workspace,
-            by,
-            name: "Child " + rounds,
-            script: [
-              ...Array(rounds).fill(
-                callAnswer("codemode", { code: "return 1" }),
-              ),
-              "raw fixture " + rounds,
-              ...(repeat || extra ? ["new child output"] : []),
-            ],
-          },
-          ctx,
-        );
-        children.push({
-          name: "helper-" + rounds,
-          task: "fixture",
-          model: model(child),
-          tools: ["codemode"],
-        });
-      }
-      const provider = await testModelProvider(
-        server,
-        {
-          workspace,
-          by,
-          script: [
+      const { cfg, pi } = await session(
+        t,
+        "Fixture",
+        async ({ server, workspace, by, model }) => {
+          const children = [];
+          for (const rounds of parallel ? [5, 15] : extra ? [32, 5] : [5]) {
+            const child = await testModelProvider(
+              server,
+              {
+                workspace,
+                by,
+                name: "Child " + rounds,
+                script: [
+                  ...Array(rounds).fill(
+                    callAnswer("codemode", { code: "return 1" }),
+                  ),
+                  "raw fixture " + rounds,
+                  ...(repeat || extra ? ["new child output"] : []),
+                ],
+              },
+              ctx,
+            );
+            children.push({
+              name: "helper-" + rounds,
+              task: "fixture",
+              model: model(child),
+              tools: ["codemode"],
+            });
+          }
+          const review = [
+            callAnswer("codemode", {
+              code: 'return tools.pi__subagents__tools__send({to:"helper-5",message:"review once more"})',
+            }),
+            "Reviewing",
+          ];
+          return [
             callAnswer("codemode", {
               code: `return Promise.all(${JSON.stringify(extra ? children.slice(0, 1) : children)}.map(args => tools.pi__subagents__tools__spawn(args)))`,
             }),
             "Started",
             ...(parallel ? ["Partial answer"] : []),
-            ...(repeat
-              ? [
-                  callAnswer("codemode", {
-                    code: 'return tools.pi__subagents__tools__send({to:"helper-5",message:"review once more"})',
-                  }),
-                  "Reviewing",
-                ]
-              : []),
+            ...(repeat ? review : []),
             ...(extra
               ? [
                   callAnswer("codemode", {
                     code: `return tools.pi__subagents__tools__spawn(${JSON.stringify(children[1])})`,
                   }),
                   "Acknowledged",
-                  callAnswer("codemode", {
-                    code: 'return tools.pi__subagents__tools__send({to:"helper-5",message:"review once more"})',
-                  }),
-                  "Reviewing",
+                  ...review,
                   "Partial answer",
                 ]
               : []),
             "Finished by main",
-          ],
+          ];
         },
-        ctx,
+        { followups: true, followupRounds: repeat || extra },
       );
-      const made = await server.host.root(
-        async (root) =>
-          makeWorkspace(
-            await root.get(Things, {}),
-            SessionWorkspace,
-            {
-              workspace,
-              name: "Fixture",
-              input: { model: model(provider) },
-              by: { kind: "person", person: by.person },
-            },
-            root,
-          ),
-        ctx,
-      );
-      const cfg = {
-        session: made.workspace,
-        person: by.person,
-        user: "42",
-        token: "123456:synthetic",
-        followups: true,
-        followupRounds: repeat || extra,
-      };
-      // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
-      await server.host.root(async (root) => {
-        const list = await root.get(ThingsList, {
-          workspace: cfg.session,
-          kind: BridgeAccess.name,
-          from: "",
-        });
-        await until(
-          list.list,
-          (v) => v.rows.some((r) => r.available && r.letIn),
-          within("Telegram seed", root),
-        );
-      }, ctx);
-      const pi = adapter(server.host, cfg, ctx);
       let state = { since: 1, offset: 0 };
       const save = async (s) => {
         state = s;
@@ -168,12 +96,7 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
             ? undefined
             : {
                 update_id: 9,
-                message: {
-                  chat: { type: "private", id: 42 },
-                  from: { id: 42, is_bot: false },
-                  date: 10,
-                  text: "Synthetic",
-                },
+                message: privateMessage(10, "Synthetic"),
               },
         peek: async () => [],
         send: async (text) => sent.push(text),
@@ -191,11 +114,7 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
       t.after(follow.cancel);
       const turn = () =>
         step(cfg, state, save, api, pi, Date.now, () => {}, follow);
-      const pending = await turn();
-      for (let i = 0; i < 200; i++) {
-        if (await pending.poll()) break;
-        await delay(30);
-      }
+      await pollUntilDone(await turn(), 200, 30);
       assert.equal(state.pending, undefined);
       assert.deepEqual(sent, ["Started"]);
       if (extra) {
@@ -203,10 +122,7 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
         api.next = async () => ({ ...(await next(0)), update_id: 10 });
         const second = await turn();
         api.next = next;
-        for (let i = 0; i < 200; i++) {
-          if (await second.poll()) break;
-          await delay(30);
-        }
+        await pollUntilDone(second, 200, 30);
         assert.deepEqual(sent, ["Started", "Acknowledged"]);
       }
       for (let i = 0; i < 100 && sent.length < (extra ? 3 : 2); i++) {

@@ -3,7 +3,7 @@ name: install-pi-goals
 description: Install bounded owner-approved Tasks continuation with optional private evidence reviews.
 ---
 
-# Install Pi Goals 0.4.3
+# Install Pi Goals 0.4.4
 
 1. Review a trusted revision and confirm Pi Roam 1.12.0, Node 26, Pi Tasks 0.1.6+ and intended session access. Ask before upgrading Tasks, installing Goals, restarting or widening access. The trusted in-process Tasks integration shares only one local checklist under the owner's read grant, not its note. No separate agent credentials or tool are needed.
 2. In the repository checkout with matching dependencies run `node --test plugins/goals/*.test.mjs plugins/tasks/*.test.mjs`, `tsc --noEmit -p plugins/goals` and `pi-roam plugin check plugins/goals --json`. Integration tests require the sibling Tasks source and use isolated synthetic model providers. Stop on failure.
@@ -22,4 +22,4 @@ Verify the 0.2.3 session shortcut on desktop and phone: direct when installed al
 
 **0.4.1 · Personal defaults.** Verify with `node --test tests/scope-preferences.test.mjs` at the repository root. In an isolated profile check **Your preferences → Preferences → Chat & project defaults**, **All chats**, a project or chat exception and **Inherit**. Do not change live preferences for testing. Set proposed turns, minutes and tokens independently. These only prefill the start form. Check the actual limits and confirm each run separately. Active runs and notification consent are unaffected.
 
-**0.4.3 · Local access.** In isolated owner fixtures only, check **Settings → Goals access → Disable here** for a chat or bot session and a project. Verify the shortcut, command, pane and server are unavailable there and below, not in sibling projects. Restore via **Disabled here → Enable** at the same place. Check that a run ends even between ticks, the private adapter refuses access and restoration does not resume work. Never widen permissions or change live switches for testing.
+**0.4.4 · Local access.** In isolated owner fixtures only, check **Settings → Goals access → Disable here** for a chat or bot session and a project. Verify the shortcut, command, pane and server are unavailable there and below, not in sibling projects. Restore via **Disabled here → Enable** at the same place. Check that a run ends even between ticks, the private adapter refuses access and restoration does not resume work. Never widen permissions or change live switches for testing.

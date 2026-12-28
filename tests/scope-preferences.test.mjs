@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { facet } from "./fixtures/web.mjs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { transformSync } from "esbuild";
 import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
 import { PreferenceViews } from "@earendil-works/pi-roam/v1/web/preferences";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
@@ -41,78 +40,34 @@ export const preferenceView=(_,view)=>{env.view=view};
 export const PreferenceChoice='choice',ValueRow='value';
 `);
 const { env } = await import(fixture);
-const hooks = registerHooks({
-  resolve(id, context, next) {
-    if (
-      context.parentURL === sample.href &&
-      (id === "react" || id.startsWith("@earendil-works/pi-roam/v1/web"))
-    )
-      return { url: fixture, shortCircuit: true };
-    return next(id, context);
-  },
-  load(url, context, next) {
-    if (url !== sample.href) return next(url, context);
-    return {
-      shortCircuit: true,
-      format: "module",
-      source: transformSync(readFileSync(sample, "utf8"), {
-        loader: "tsx",
-        jsx: "automatic",
-      }).code,
-    };
-  },
-});
-const { display, useDisplay } = await import(sample.href).finally(() =>
-  hooks.deregister(),
+const { display, useDisplay } = await facet(
+  sample,
+  fixture,
+  (id) => id === "react" || id.startsWith("@earendil-works/pi-roam/v1/web"),
 );
 
 test("each standalone web facet registers its own choices in Pi Preferences", async () => {
-  const base = new URL("../plugins/", import.meta.url);
-  const jsx = registerHooks({
-    load(url, context, next) {
-      if (!url.startsWith(base.href)) return next(url, context);
-      if (url.endsWith(".css"))
-        return {
-          shortCircuit: true,
-          format: "module",
-          source: "export default {}",
-        };
-      if (!url.endsWith(".tsx")) return next(url, context);
-      return {
-        shortCircuit: true,
-        format: "module",
-        source: transformSync(readFileSync(new URL(url), "utf8"), {
-          loader: "tsx",
-          jsx: "automatic",
-        }).code,
-      };
-    },
-  });
-  try {
-    for (const name of names) {
-      assert.equal(read(name, "display.tsx"), read("voice", "display.tsx"));
-      const web = await import(new URL("web.tsx", plugin(name)));
-      const registry = new Map();
-      web.default.setup(
-        {},
-        {
-          contribute(r, v) {
-            assert.equal(registry.has(r.name), false);
-            registry.set(r.name, v);
-          },
+  for (const name of names) {
+    assert.equal(read(name, "display.tsx"), read("voice", "display.tsx"));
+    const web = await facet(new URL("web.tsx", plugin(name)));
+    const registry = new Map();
+    web.default.setup(
+      {},
+      {
+        contribute(r, v) {
+          assert.equal(registry.has(r.name), false);
+          registry.set(r.name, v);
         },
-      );
-      const views = registry.get(PreferenceViews.name);
-      const keys = Object.keys(defaults[name]);
-      assert.equal(views.length, keys.length);
-      const definitions = await import(new URL("plugin.ts", plugin(name)));
-      for (const k of keys) {
-        assert.ok(views.some((v) => v.preference === definitions["pref" + k]));
-        assert.ok(read(name, "web.tsx").includes("useDisplay(pref" + k + ")"));
-      }
+      },
+    );
+    const views = registry.get(PreferenceViews.name);
+    const keys = Object.keys(defaults[name]);
+    assert.equal(views.length, keys.length);
+    const definitions = await import(new URL("plugin.ts", plugin(name)));
+    for (const k of keys) {
+      assert.ok(views.some((v) => v.preference === definitions["pref" + k]));
+      assert.ok(read(name, "web.tsx").includes("useDisplay(pref" + k + ")"));
     }
-  } finally {
-    jsx.deregister();
   }
 });
 

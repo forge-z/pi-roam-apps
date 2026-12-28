@@ -1,8 +1,8 @@
 import { channel } from "node:diagnostics_channel";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, readFile, rm, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tempDir, privateMessage, mockApi } from "./fixtures.mjs";
+import { readFile, readdir, writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { step } from "./bridge.ts";
 import { journal, validate, offerPairing } from "./service.ts";
@@ -13,12 +13,7 @@ const cfg = {
   session: "12345678-0000-0000-0000-123456789012",
   user: "42",
 };
-const message = {
-  chat: { id: 42, type: "private" },
-  from: { id: 42, is_bot: false },
-  date: 101,
-  text: "hello",
-};
+const message = privateMessage(101, "hello");
 const update = { update_id: 101, message };
 test("deny untrusted inputs and pre-binding updates before calling Pi", async () => {
   for (const delta of [
@@ -45,8 +40,7 @@ test("deny untrusted inputs and pre-binding updates before calling Pi", async ()
   }
 });
 test("reopen checkpoint after submission: no second Pi input or saved content", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "pi-telegram-test-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t);
   const first = await journal(dir, cfg);
   await first.save({ since: 99, offset: 0 });
   const inputs = [],
@@ -96,14 +90,9 @@ test("verify bot identity, refuse an existing webhook and redact network failure
 });
 test("explicit topic, text chunk boundaries and no Markdown formatting", async () => {
   const calls = [];
-  const api = transport(
-    { ...cfg, topic: 17 },
-    new AbortController().signal,
-    async (url, init) => {
-      calls.push(JSON.parse(init.body));
-      return Response.json({ ok: true, result: { message_id: calls.length } });
-    },
-  );
+  const api = mockApi({ ...cfg, topic: 17 }, (_, body) => ({
+    message_id: calls.push(body),
+  }));
   const text = "x".repeat(3999) + "🦊 **hi**";
   await api.send(text);
   assert.equal(calls.length, 2);
@@ -114,11 +103,7 @@ test("explicit topic, text chunk boundaries and no Markdown formatting", async (
 });
 test("long replies do not dispatch whitespace-only chunks", async () => {
   const sent = [];
-  const api = transport(cfg, new AbortController().signal, async (_, init) => {
-    const { text } = JSON.parse(init.body);
-    sent.push(text);
-    return Response.json({ ok: true, result: { message_id: sent.length } });
-  });
+  const api = mockApi(cfg, (_, { text }) => ({ message_id: sent.push(text) }));
   const line = "x".repeat(4000);
   await assert.rejects(api.send("\n"));
   await api.send(line + "\n");
@@ -161,10 +146,8 @@ test(
   "service reads private config, polls, dispatches and cancels gracefully",
   { timeout: 5000 },
   async (t) => {
-    const { writeFile } = await import("node:fs/promises");
     const { run } = await import("./service.ts");
-    const dir = await mkdtemp(join(tmpdir(), "pi-telegram-service-"));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = await tempDir(t);
     await writeFile(join(dir, "bots.json"), JSON.stringify([cfg]), {
       mode: 0o600,
     });
@@ -312,11 +295,7 @@ test("only a live verified memory-enabled listener offers its own session and pe
 });
 import { applyMemoryDefault } from "./service.ts";
 test("memory default only applies to the selected account and preserves explicit overrides", async (t) => {
-  const fs = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const dir = await fs.mkdtemp(join(tmpdir(), "memory-policy-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t);
   const file = join(dir, "memory-default.json");
   const same = { person: "owner", user: "fixture" };
   const rows = [
@@ -328,15 +307,15 @@ test("memory default only applies to the selected account and preserves explicit
   ];
   const read = () => applyMemoryDefault(dir, rows);
   assert.deepEqual(await read(), rows);
-  await fs.writeFile(file, JSON.stringify(same), { mode: 0o600 });
+  await writeFile(file, JSON.stringify(same), { mode: 0o600 });
   assert.deepEqual(
     (await read()).map((r) => r.memory),
     [true, false, undefined, undefined, true],
   );
-  await fs.chmod(file, 0o644);
+  await chmod(file, 0o644);
   assert.deepEqual(await read(), rows);
-  await fs.chmod(file, 0o600);
-  await fs.writeFile(file, "{");
+  await chmod(file, 0o600);
+  await writeFile(file, "{");
   assert.deepEqual(await read(), rows);
 });
 

@@ -1,81 +1,35 @@
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import {
-  owner,
-  TEST_MODEL_PROVIDER,
-  testHarness,
-  testServer,
-  thingsStore,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { within } from "@earendil-works/pi-roam/v1/testing";
 import {
   fauxAssistantMessage,
   fauxText,
-  fauxToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
+import { roam, runTool } from "./fixtures/roam.mjs";
 import { Book } from "../plugins/memory/contract.ts";
 import { Board } from "../plugins/tasks/contract.ts";
 
-const plugins = ["exa", "memory", "tasks"].map((name) =>
-  fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url)),
-);
-
 async function ask(chat, code) {
-  chat.respond([
-    fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-      stopReason: "toolUse",
-    }),
-    fauxAssistantMessage([fauxText("Done.")]),
-  ]);
-  assert.equal((await chat.ask("Check the sample.", ctx)).status, "done");
-  const { active } = await chat.harness(ctx);
-  await until(active, (busy) => !busy, within("idle worker", ctx));
-  const result = chat.results().at(-1);
-  assert.equal(result.isError, false, result.text);
-  return JSON.parse(result.text.slice(result.text.indexOf("{")));
+  const text = await runTool(chat, code, "Check the sample.", {
+    idle: true,
+    reply: "Done.",
+  });
+  return JSON.parse(text.slice(text.indexOf("{")));
 }
 
 test(
   "Exa, Memory and Tasks work in existing and new project chats without adopting ancestor content",
   { timeout: 60000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    const chats = [];
-    t.after(async () => {
-      try {
-        await Promise.all(chats.map((chat) => chat.close(ctx)));
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    const store = await thingsStore(server.host, ctx);
-    const principal = await owner(server, ctx);
-    const by = { kind: "person", person: principal.person };
-    const project = await store.makeWorkspace(
-      {
-        workspace: store.pi,
-        kind: Project.name,
-        name: "Sample",
-        input: { folder: server.home },
-        by,
-      },
-      ctx,
-    );
+    const app = await roam(t, ["exa", "memory", "tasks"]);
+    const { server, admin: principal, store, by } = app;
+    const project = await app.project();
     async function projectChat() {
       // Pi 1.12's testHarness creates sessions directly under Global.
-      const chat = await testHarness(server, { plugins }, ctx);
-      chats.push(chat);
-      await store.moveWorkspace(
-        { parent: store.pi, workspace: chat.workspace, to: project },
-        ctx,
-      );
+      const chat = await app.chat();
+      await app.move(chat.workspace, project);
       return chat;
     }
     const existing = await projectChat();

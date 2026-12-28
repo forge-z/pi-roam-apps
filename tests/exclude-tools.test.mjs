@@ -1,104 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
-  ThingsList,
   until,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
+import { within } from "@earendil-works/pi-roam/v1/testing";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { viewPath } from "../plugins/browser/wire.ts";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-  builtInPlugin,
-  owner,
-  TEST_MODEL_PROVIDER,
-  testHarness,
-  testServer,
-  thingsStore,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
+  toolChat,
+  runTool,
+  seed as findSeed,
+  ownerProject,
+} from "./fixtures/roam.mjs";
 import { Tools as Ask, Panel } from "../plugins/ask/contract.ts";
 import { BrowserToolsKind as Browser } from "../plugins/browser/contract.ts";
 import { BrowserTools, BrowserView, Setup } from "../plugins/browser/own.ts";
 import { Desk, Tools as Office } from "../plugins/office/contract.ts";
 
-const plugins = ["ask", "browser", "office"].map((slug) =>
-  fileURLToPath(new URL(`../plugins/${slug}/`, import.meta.url)),
-);
-
 test(
   "Disable here withdraws Ask, Browser and Office locally; Enable restores access, not a handback",
   { timeout: 90000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    h = await testHarness(
-      server,
-      {
-        plugins: [...plugins, builtInPlugin("environments")],
-        settings: "agent thing",
-      },
-      ctx,
-    );
+    const { server, admin, h, client, store } = await toolChat(t, [
+      "ask",
+      "browser",
+      "office",
+    ]);
     const { session } = h;
-    const { pi } = await thingsStore(server.host, ctx);
-    const admin = await owner(server, ctx);
-    const client = await server.client(admin, ctx);
-    const run = async (code) => {
-      h.respond([
-        fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-          stopReason: "toolUse",
-        }),
-        fauxAssistantMessage([fauxText("Done.")]),
-      ]);
-      assert.equal((await h.ask("Synthetic check", ctx)).status, "done");
-      const result = h.results().at(-1);
-      assert.equal(result.isError, false, result.text);
-      return result.text.trim();
-    };
+    const { pi } = store;
+    const run = async (code) =>
+      (await runTool(h, code, "Synthetic check", { reply: "Done." })).trim();
     const probe = () =>
       run(
         `return ["forge__ask__tools__choose", "forge__browser__tools__snapshot", "forge__office__tools__document"].map(k => k in tools).join(",")`,
       );
     await client.root(async (root) => {
-      const global = await root.get(Workspace, { workspace: pi });
-      const { workspace: project } = await global.makeWorkspace(
-        { kind: Project.name, name: "Example", input: { folder: server.home } },
-        root,
-      );
-      await global.moveWorkspace({ workspace: h.workspace, to: project }, root);
+      const { global, project, move } = await ownerProject(root, server, pi);
+      await move(h);
       const chat = await root.get(Workspace, { workspace: h.workspace });
       const parent = await root.get(Workspace, { workspace: project });
       async function seed(kind) {
-        const list = await root.get(ThingsList, {
-          workspace: session,
-          kind: kind.name,
-          from: "",
-        });
-        const { rows } = await until(
-          list.list,
-          (v) => v.rows.some((r) => r.from === pi && !r.hidden),
-          within("inherited seed", ctx),
+        const thing = await findSeed(
+          root,
+          session,
+          kind.name,
+          (r) => r.from === pi && !r.hidden,
         );
-        const { thing } = rows.find((r) => r.from === pi);
         await h.held(
           thing,
           (entry) => entry.granted.has("use"),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Command, State, Mode, Source } from "./contract.ts";
+import type { Command, Level, State, Mode, Source } from "./contract.ts";
 import css from "./web.module.css";
 const time = (s: string) =>
   new Date(s).toLocaleString(undefined, {
@@ -28,6 +28,14 @@ const hintsBySource = {
   goals:
     "Show this session’s latest owner review and deadline here only. No alerts or execution.",
 };
+const goalHints = {
+  Unverified: "Checklist reported complete. Check the result in Goals.",
+  Pending: "Awaiting checklist completion. Review progress in Goals.",
+  Verified: "Confirmed by owner.",
+  None: "No review in memory. This does not confirm success.",
+  Unknown: "No confirmed outcome. Check Goals and the original work.",
+};
+const modeLabel = { default: "Inherit", on: "On", off: "Off" };
 export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const [s, set] = useState<State>(),
     [message, say] = useState("Loading…"),
@@ -42,30 +50,22 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const lock = useRef(false);
   async function act(
     action: Command["action"],
-    id?: string,
-    delay?: Command["delay"],
-    option?: { source: Source; mode: Mode; expected: string; index: number },
+    fields: Omit<Command, "action" | "revision"> = {},
   ) {
     if (lock.current) return;
     lock.current = true;
     wait(true);
     try {
-      const data = await rpc.current({
-        action,
-        ...(action !== "get" && s ? { revision: s.revision } : {}),
-        ...option,
-        ...(delay ? { delay } : {}),
-        ...(id ? { id } : {}),
-        ...(action === "add"
-          ? {
-              title,
-              due,
-              lead,
-              overdueAlert: !!s?.alerts && lead !== "0" && extra,
-              topic: reply ? "reply" : "deadline",
-            }
-          : {}),
-      });
+      const command: Command = { action, ...fields };
+      if (action !== "get" && s) command.revision = s.revision;
+      if (action === "add") {
+        command.title = title;
+        command.due = due;
+        command.lead = lead;
+        command.overdueAlert = !!s?.alerts && lead !== "0" && extra;
+        command.topic = reply ? "reply" : "deadline";
+      }
+      const data = await rpc.current(command);
       set(data);
       if (!data.alerts) extraAlert(false);
       say(data.message);
@@ -88,37 +88,58 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
     const timer = setInterval(() => {
       if (!document.hidden) void act("get");
     }, 60000);
-    return () => {
-      clearInterval(timer);
-    };
+    return () => clearInterval(timer);
   }, []);
-  function setting(
-    source: Source,
-    level: NonNullable<State["settings"]>["rows"][number]["levels"][number],
-    mode: Mode,
-  ) {
-    if (!s?.settings || s.paused || lock.current) return;
-    const { action, label, index } = level;
-    if (
-      (action === "place" || action === "universal") &&
-      !confirm(
-        `Set ${names[source]} to ${mode === "default" ? "Inherit" : mode === "on" ? "On" : "Off"} at ${label}? This affects current and future ${action === "place" ? "enabled private chats in this scope" : "private bots with verified alerts on this Telegram account"}. More specific choices still win. Off clears the local review. This does not authorize alerts.\n\n${hintsBySource[source]}`,
+  function setting(source: Source, { action, label, index, mode }: Level) {
+    const accountReturns = source === "returns" && action === "universal";
+    function update(mode: Mode) {
+      if (!s?.settings || s.paused || lock.current) return;
+      if (
+        (action === "place" || action === "universal") &&
+        !confirm(
+          `Set ${names[source]} to ${modeLabel[mode]} at ${label}? This affects current and future ${action === "place" ? "enabled private chats in this scope" : "private bots with verified alerts on this Telegram account"}. More specific choices still win. Off clears the local review. This does not authorize alerts.\n\n${hintsBySource[source]}`,
+        )
       )
-    )
-      return;
-    void act(action, undefined, undefined, {
-      source,
-      mode,
-      index,
-      expected: s.settings.version,
-    });
+        return;
+      void act(action, { source, mode, index, expected: s.settings.version });
+    }
+    return (
+      <label key={action + index}>
+        {label}
+        <select
+          aria-label={names[source] + " · " + label}
+          disabled={s?.paused}
+          value={mode}
+          onChange={(e) => update(e.target.value as Mode)}
+        >
+          <option value="default" disabled={accountReturns}>
+            {label === "Global" || accountReturns
+              ? "Not set"
+              : modeLabel.default}
+          </option>
+          <option value="on">{modeLabel.on}</option>
+          <option value="off">{modeLabel.off}</option>
+        </select>
+      </label>
+    );
   }
+  function confirmAction(action: "clear" | "alertsOn") {
+    const prompt =
+      action === "clear"
+        ? "Stop checks and delete this session’s follow-ups and settings?"
+        : "Allow count-only alerts to this session’s paired Telegram chat and apply this account’s source defaults?";
+    if (confirm(prompt)) void act(action);
+  }
+  const outcome = s?.objective?.outcome ?? "Unknown";
   const ready = s?.items.filter((i) => i.ready) ?? [];
+  const overdue = ready.filter((i) => i.overdue).length;
+  const blocked = ready.filter((i) => i.kind === "blocked").length;
   function card(i: State["items"][number]) {
-    const result = i.id.startsWith("return:");
+    const { id } = i;
+    const result = id.startsWith("return:");
     const task = result || i.kind === "blocked" || i.kind === "stalled";
     return (
-      <article key={i.id}>
+      <article key={id}>
         <small>
           {i.overdue && <b>Overdue · </b>}
           {result ? "Telegram" : task ? "Tasks" : "Manual"} · {i.kind} ·{" "}
@@ -130,19 +151,19 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
           <small className={css.review}>Review · {time(i.review)}</small>
         )}
         {i.overdueAlert && (
-          <button onClick={() => act("cancelExtra", i.id)}>
+          <button onClick={() => act("cancelExtra", { id })}>
             Cancel overdue alert
           </button>
         )}
         {i.ready && (
           <>
-            <button onClick={() => act("snooze", i.id)}>Snooze 4h</button>
-            <button onClick={() => act("snooze", i.id, "tomorrow")}>
+            <button onClick={() => act("snooze", { id })}>Snooze 4h</button>
+            <button onClick={() => act("snooze", { id, delay: "tomorrow" })}>
               Tomorrow 09:00
             </button>
           </>
         )}
-        <button onClick={() => act(task ? "dismiss" : "done", i.id)}>
+        <button onClick={() => act(task ? "dismiss" : "done", { id })}>
           {task ? "Dismiss" : "Done"}
         </button>
       </article>
@@ -215,35 +236,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                           : ""}
                     </small>
                     <div className={css.sources}>
-                      {levels.map((level) => (
-                        <label key={level.action + level.index}>
-                          {level.label}
-                          <select
-                            aria-label={names[source] + " · " + level.label}
-                            disabled={s.paused}
-                            value={level.mode}
-                            onChange={(e) =>
-                              setting(source, level, e.target.value as Mode)
-                            }
-                          >
-                            <option
-                              value="default"
-                              disabled={
-                                source === "returns" &&
-                                level.action === "universal"
-                              }
-                            >
-                              {level.label === "Global" ||
-                              (source === "returns" &&
-                                level.action === "universal")
-                                ? "Not set"
-                                : "Inherit"}
-                            </option>
-                            <option value="on">On</option>
-                            <option value="off">Off</option>
-                          </select>
-                        </label>
-                      ))}
+                      {levels.map((level) => setting(source, level))}
                     </div>
                   </article>
                 ))}
@@ -259,34 +252,19 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               <article>
                 <strong>
                   Goals ·{" "}
-                  {s.objective?.outcome === "None"
-                    ? "No retained objective"
-                    : (s.objective?.outcome ?? "Unknown")}
+                  {outcome === "None" ? "No retained objective" : outcome}
                   {s.objective?.overdue &&
-                    (s.objective.outcome === "Verified"
-                      ? " · Late"
-                      : " · Overdue")}
+                    (outcome === "Verified" ? " · Late" : " · Overdue")}
                 </strong>
                 {s.objective?.due && (
                   <small>Deadline · {time(s.objective.due)}</small>
                 )}
-                <p>
-                  {s.objective?.outcome === "Unverified"
-                    ? "Checklist reported complete. Check the result in Goals."
-                    : s.objective?.outcome === "Pending"
-                      ? "Awaiting checklist completion. Review progress in Goals."
-                      : s.objective?.outcome === "Verified"
-                        ? "Confirmed by owner."
-                        : s.objective?.outcome === "None"
-                          ? "No review in memory. This does not confirm success."
-                          : "No confirmed outcome. Check Goals and the original work."}
-                </p>
+                <p>{goalHints[outcome]}</p>
               </article>
             )}
-            {ready.some((i) => i.overdue || i.kind === "blocked") && (
+            {(blocked > 0 || overdue > 0) && (
               <strong>
-                {ready.filter((i) => i.kind === "blocked").length} blocked ·{" "}
-                {ready.filter((i) => i.overdue).length} overdue
+                {blocked} blocked · {overdue} overdue
               </strong>
             )}
             {ready.slice(0, 3).map(card)}
@@ -378,15 +356,9 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
               </small>
               <br />
               <button
-                onClick={() => {
-                  if (
-                    s.alerts ||
-                    confirm(
-                      "Allow count-only alerts to this session’s paired Telegram chat and apply this account’s source defaults?",
-                    )
-                  )
-                    void act(s.alerts ? "alertsOff" : "alertsOn");
-                }}
+                onClick={() =>
+                  s.alerts ? act("alertsOff") : confirmAction("alertsOn")
+                }
               >
                 {s.alerts ? "Turn off alerts" : "Enable alerts"}
               </button>
@@ -411,16 +383,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
                   </>
                 )}
               <hr />
-              <button
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Stop checks and delete this session’s follow-ups and settings?",
-                    )
-                  )
-                    void act("clear");
-                }}
-              >
+              <button onClick={() => confirmAction("clear")}>
                 Disable & clear
               </button>
             </details>

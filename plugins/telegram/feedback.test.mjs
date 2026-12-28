@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { privateMessage } from "./fixtures.mjs";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { startTyping, feedback, Targets } from "./feedback.ts";
@@ -42,14 +43,10 @@ const c = {
   topic: 3,
   token: "12345:fake",
 };
-const message = {
+const message = privateMessage(120, "Valeu", {
   message_id: 20,
-  chat: { type: "private", id: 42 },
-  from: { id: 42, is_bot: false },
-  date: 120,
-  text: "Valeu",
   message_thread_id: 3,
-};
+});
 const reaction = {
   chat: message.chat,
   user: message.from,

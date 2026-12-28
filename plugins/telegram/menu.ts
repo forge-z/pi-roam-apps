@@ -1,4 +1,4 @@
-import { windowLabel } from "./approvals.ts";
+import { modeLabel, windowLabel } from "./approvals.ts";
 import { usageStatus } from "./usage.ts";
 import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
@@ -19,6 +19,22 @@ type Reminder = {
   budget?: number;
   expires?: number;
 };
+const tabs = ["Active", "Paused", "Pending"];
+const edits = ["edit", "shift", "saveTime"];
+const activations = ["enable", "isolate", "watch"];
+const changes = [...edits, ...activations, "pause", "resume", "confirm"];
+const cronPages = [
+  ...tabs,
+  ...changes,
+  "crons",
+  "history",
+  "detail",
+  "clearReports",
+  "forgetReports",
+  "delete",
+];
+const localTime = (r: Reminder) =>
+  new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone });
 function group(r: Reminder) {
   return !r.paused
     ? "Active"
@@ -133,32 +149,18 @@ export async function panel(
         ? " · File sent"
         : " · No recent reply available.";
     row(["← Tools", "tools"]);
-  } else if (
-    [
-      "crons",
-      "Active",
-      "Paused",
-      "Pending",
-      "edit",
-      "shift",
-      "saveTime",
-      "history",
-      "detail",
-      "enable",
-      "isolate",
-      "watch",
-      "clearReports",
-      "forgetReports",
-      "pause",
-      "resume",
-      "delete",
-      "confirm",
-    ].includes(page)
-  ) {
+  } else if (cronPages.includes(page)) {
     const allowed = await pi.main().catch(() => undefined);
     const items: Reminder[] | undefined =
       allowed && (await available()) ? ask(c, { op: "rows" }) : undefined;
     const item = items?.find((x) => x.id === id);
+    const link = (action: string, n = 0) =>
+      [action, id || 0, n, origin, start].join(":");
+    const separate = () =>
+      pi.launch && ask(c, { op: "due", features: true }) === "isolated-v1";
+    const delivery = () =>
+      pi.launch &&
+      ask(c, { op: "due", features: "delivery-v1" }) === "delivery-v1";
     const manage = (action: string) =>
       ask(c, { op: "manage", input: { action, id } });
     if (!items) {
@@ -187,22 +189,22 @@ export async function panel(
       if (ask(c, { op: "due", features: true }) === "isolated-v1")
         row(["Clear report context", "clearReports"]);
       row(["← Tools", "tools"]);
-    } else if (["Active", "Paused", "Pending"].includes(page)) {
+    } else if (tabs.includes(page)) {
       const list = items.filter((r) => group(r) === page),
         offset = id || 0;
       text += " · Crons · " + page + " (" + list.length + ")";
       if (!list.length) text += "\n\nNothing here.";
       if (page === "Pending" && list.length)
         text += "\n\nReview each AI task before activation.";
-      for (const r of list.slice(offset, offset + 6))
+      for (const r of list.slice(offset, offset + 6)) {
+        const preview = Array.from(r.body.replace(/\s+/g, " "))
+          .slice(0, 34)
+          .join("");
         row([
-          "#" +
-            r.id +
-            (r.remaining ? " · AI" : "") +
-            " · " +
-            Array.from(r.body.replace(/\s+/g, " ")).slice(0, 34).join(""),
-          "detail:" + r.id + ":0:" + page + ":" + offset,
+          `#${r.id}${r.remaining ? " · AI" : ""} · ${preview}`,
+          `detail:${r.id}:0:${page}:${offset}`,
         ]);
+      }
       if (offset) row(["← Previous", page + ":" + (offset - 6)]);
       if (list.length > offset + 6) row(["Next →", page + ":" + (offset + 6)]);
       row(["← Crons", "crons"]);
@@ -228,48 +230,29 @@ export async function panel(
           "Recorded · America/Sao_Paulo\n" +
           events
             .slice(offset, offset + 8)
-            .map(
-              (h) =>
-                "#" +
-                h.id +
-                " · " +
-                new Date(h.at).toLocaleString("en-GB", {
-                  timeZone: "America/Sao_Paulo",
-                  dateStyle: "short",
-                  timeStyle: "short",
-                }) +
-                " · " +
-                (labels[h.status] ?? h.status),
-            )
+            .map((h) => {
+              const date = new Date(h.at).toLocaleString("en-GB", {
+                timeZone: "America/Sao_Paulo",
+                dateStyle: "short",
+                timeStyle: "short",
+              });
+              return `#${h.id} · ${date} · ${labels[h.status] ?? h.status}`;
+            })
             .join("\n");
-        const link = (n: number) =>
-          ["history", id || 0, n, origin, start].join(":");
-        if (offset) row(["← Previous", link(offset - 8)]);
-        if (events.length > offset + 8) row(["Next →", link(offset + 8)]);
+        if (offset) row(["← Previous", link("history", offset - 8)]);
+        if (events.length > offset + 8)
+          row(["Next →", link("history", offset + 8)]);
       }
-      if (item)
-        row(["← Cron #" + id, ["detail", id, 0, origin, start].join(":")]);
+      if (item) row(["← Cron #" + id, link("detail")]);
       else row(["← Crons", "crons"]);
     } else if (
       !item ||
-      ([
-        "pause",
-        "resume",
-        "confirm",
-        "enable",
-        "isolate",
-        "watch",
-        "edit",
-        "shift",
-        "saveTime",
-      ].includes(page) &&
-        previous?.snapshot !== JSON.stringify(item))
+      (changes.includes(page) && previous?.snapshot !== JSON.stringify(item))
     ) {
       text += " · Reminder changed or removed.";
       row(["← Crons", "crons"]);
-    } else if (page === "edit" || page === "shift" || page === "saveTime") {
+    } else if (edits.includes(page)) {
       snapshot = JSON.stringify(item);
-      const backTo = ["detail", id, 0, origin, start].join(":");
       const minutes = Number(param),
         when = shifted(item, minutes);
       text += " · Edit #" + id + "\n\n";
@@ -277,156 +260,116 @@ export async function panel(
         text +=
           "AI changes require a new approval. Delete this task and ask for a replacement in chat.";
       else if (page === "edit") {
-        text +=
-          (item.mode === "em"
-            ? new Date(item.due).toLocaleString("en-GB", {
-                timeZone: item.zone,
-              })
-            : item.clock) +
-          " · " +
-          item.zone +
-          "\nChange the " +
-          (item.mode === "em"
-            ? "scheduled time"
-            : "clock time on the same weekdays") +
-          ". For other changes, ask in chat using #" +
-          id +
-          ".";
+        const once = item.mode === "em";
+        const time = once ? localTime(item) : item.clock;
+        const field = once
+          ? "scheduled time"
+          : "clock time on the same weekdays";
+        text += `${time} · ${item.zone}\nChange the ${field}. For other changes, ask in chat using #${id}.`;
         const adjust = (n: number): [string, string] => [
           (n > 0 ? "+" : "") + n + " min",
-          ["shift", id, n, origin, start].join(":"),
+          link("shift", n),
         ];
         row(adjust(-60), adjust(-30));
         row(adjust(30), adjust(60));
       } else if (!when) text += "Invalid change.";
       else if (page === "shift") {
-        text +=
-          item.body +
-          "\n\nNew schedule: " +
-          when +
-          " · " +
-          item.zone +
-          (item.paused ? " · stays paused" : "");
-        row(["Save", ["saveTime", id, minutes, origin, start].join(":")]);
+        text += `${item.body}\n\nNew schedule: ${when} · ${item.zone}${item.paused ? " · stays paused" : ""}`;
+        row(["Save", link("saveTime", minutes)]);
       } else
         text +=
           ask(c, { op: "manage", input: { action: "update", id, when } }) ??
           "Unavailable";
-      row(["← Cron #" + id, backTo]);
+      row(["← Cron #" + id, link("detail")]);
     } else if (page === "confirm") {
       text += " · " + manage("delete");
       row(["← Crons", "crons"]);
     } else if (page === "delete") {
       snapshot = JSON.stringify(item);
       text += ` · Delete #${id}?\n\n${item.body}`;
-      row(
-        ["Delete", `confirm:${id}`],
-        ["Cancel", ["detail", id, 0, origin, start].join(":")],
-      );
-    } else {
-      if (page === "enable" || page === "isolate" || page === "watch") {
-        const watch = page === "watch";
-        const state = await pi.taskState?.().catch(() => undefined);
-        const ok =
-          state &&
-          state.main === allowed &&
-          state.main === previous?.main &&
-          (await available()) &&
-          watch === (item.mode === "delivery-v1") &&
-          (!watch ||
-            (pi.launch &&
-              ask(c, { op: "due", features: "delivery-v1" }) ===
-                "delivery-v1")) &&
-          (page !== "isolate" ||
-            (pi.launch &&
-              ask(c, { op: "due", features: true }) === "isolated-v1")) &&
-          ask(c, {
-            op: "enableTask",
-            isolated: page === "isolate" || watch,
-            predicate: watch ? "delivery-v1" : undefined,
-            window: item.mode === "window",
-            id,
-            target: state.main,
-            snapshot: JSON.stringify(item),
-          });
-        if (!ok) {
-          text += " · Not enabled. Check the private session, time and task.";
-          row(["← Crons", "crons"]);
-        } else {
-          text += " · AI task #" + id + " enabled.";
-          row(["View task", "detail:" + id], ["← Crons", "crons"]);
-        }
+      row(["Delete", `confirm:${id}`], ["Cancel", link("detail")]);
+    } else if (activations.includes(page)) {
+      const watch = page === "watch";
+      const state = await pi.taskState?.().catch(() => undefined);
+      const ok =
+        state &&
+        state.main === allowed &&
+        state.main === previous?.main &&
+        (await available()) &&
+        watch === (item.mode === "delivery-v1") &&
+        (!watch || delivery()) &&
+        (page !== "isolate" || separate()) &&
+        ask(c, {
+          op: "enableTask",
+          isolated: page === "isolate" || watch,
+          predicate: watch ? "delivery-v1" : undefined,
+          window: item.mode === "window",
+          id,
+          target: state.main,
+          snapshot: JSON.stringify(item),
+        });
+      if (!ok) {
+        text += " · Not enabled. Check the private session, time and task.";
+        row(["← Crons", "crons"]);
       } else {
-        if (page === "pause" || page === "resume") manage(page);
-        const r: Reminder = ask(c, { op: "rows" }).find(
-          (x: Reminder) => x.id === id,
-        );
-        snapshot = JSON.stringify(r);
-        const mode =
-          r.mode === "em"
-            ? "Once"
-            : r.mode === "diario"
-              ? "Daily"
-              : r.mode === "uteis"
-                ? "Weekdays"
-                : r.mode.toUpperCase();
-        text += ` · Cron #${id}\n\n${r.body}\n\n${r.mode === "window" || r.mode === "delivery-v1" ? windowLabel(r.clock) : mode + " " + r.clock} · ${r.zone}\n${r.paused ? group(r) : "Next: " + new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone })}`;
-        if (r.mode === "delivery-v1" && r.expires && r.budget) {
-          text +=
-            "\n" +
-            r.remaining +
-            " checks left · at most " +
-            r.budget +
-            " AI turns. Expires " +
-            new Date(r.expires).toISOString() +
-            "\n\nOnly new failed reminders or uncertain AI deliveries in this private pairing. No match: no AI or message. On a match: one fresh tool-free diagnostic using up to eight cron IDs, statuses and times. Sends here; may incur charges. No retries or report context.";
-          if (!r.paused) row(["Pause", "pause:" + id]);
-          else if (r.due <= now)
-            text += "\nFirst slot passed. Delete and propose again.";
-          else if (
-            pi.launch &&
-            ask(c, { op: "due", features: "delivery-v1" }) === "delivery-v1" &&
-            (await pi.taskState?.().catch(() => undefined))?.main === allowed
-          ) {
-            reviewedMain = allowed;
-            text += "\nFirst check: " + new Date(r.due).toISOString();
-            row(["Enable delivery watch", "watch:" + id]);
-          }
-        } else if (r.remaining) {
-          text += "\nAI · " + r.remaining + " run(s) left";
-          if (r.paused) {
-            reviewedMain = allowed;
-            text +=
-              "\nScheduled: " +
-              new Date(r.due).toLocaleString("en-GB", { timeZone: r.zone }) +
-              "\nUses the session model and tools. Nothing to report: history only. May incur charges.";
-            if (
-              pi.launch &&
-              ask(c, { op: "due", features: true }) === "isolated-v1"
-            ) {
-              text +=
-                (r.mode === "window"
-                  ? "\nSeparate only:"
-                  : "\nMain: runs in this chat. Separate:") +
-                " fresh conversation each run, shared tools and workspace. With linked Pi Memory, up to 3 confirmed reports (24h) go to your next private message in this session.";
-              row(["Enable separate + context", "isolate:" + id]);
-            }
-            if (r.mode !== "window") row(["Enable AI task", "enable:" + id]);
-          } else {
-            text += r.target?.startsWith("isolated:")
-              ? " · Separate + context"
-              : " · Main";
-            row(["Pause", "pause:" + id]);
-          }
-        } else if (r.mode !== "em")
-          row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
-        const tab = group(r),
-          offset = tab === origin ? Number(start) || 0 : 0;
-        const link = (action: string) => [action, id, 0, tab, offset].join(":");
-        row(["Edit", link("edit")], ["History", link("history")]);
-        row(["Delete", link("delete")]);
-        row(["← " + tab, tab + ":" + offset]);
+        text += " · AI task #" + id + " enabled.";
+        row(["View task", "detail:" + id], ["← Crons", "crons"]);
       }
+    } else {
+      if (page === "pause" || page === "resume") manage(page);
+      const r: Reminder = ask(c, { op: "rows" }).find(
+        (x: Reminder) => x.id === id,
+      );
+      snapshot = JSON.stringify(r);
+      const when =
+        r.mode === "window" || r.mode === "delivery-v1"
+          ? windowLabel(r.clock)
+          : modeLabel(r.mode) + " " + r.clock;
+      text += ` · Cron #${id}\n\n${r.body}\n\n${when} · ${r.zone}\n${r.paused ? group(r) : "Next: " + localTime(r)}`;
+      if (r.mode === "delivery-v1" && r.expires && r.budget) {
+        text += `\n${r.remaining} checks left · at most ${r.budget} AI turns. Expires ${new Date(r.expires).toISOString()}\n\nOnly new failed reminders or uncertain AI deliveries in this private pairing. No match: no AI or message. On a match: one fresh tool-free diagnostic using up to eight cron IDs, statuses and times. Sends here; may incur charges. No retries or report context.`;
+        if (!r.paused) row(["Pause", "pause:" + id]);
+        else if (r.due <= now)
+          text += "\nFirst slot passed. Delete and propose again.";
+        else if (
+          delivery() &&
+          (await pi.taskState?.().catch(() => undefined))?.main === allowed
+        ) {
+          reviewedMain = allowed;
+          text += "\nFirst check: " + new Date(r.due).toISOString();
+          row(["Enable delivery watch", "watch:" + id]);
+        }
+      } else if (r.remaining) {
+        text += "\nAI · " + r.remaining + " run(s) left";
+        if (r.paused) {
+          reviewedMain = allowed;
+          text +=
+            "\nScheduled: " +
+            localTime(r) +
+            "\nUses the session model and tools. Nothing to report: history only. May incur charges.";
+          if (separate()) {
+            text +=
+              (r.mode === "window"
+                ? "\nSeparate only:"
+                : "\nMain: runs in this chat. Separate:") +
+              " fresh conversation each run, shared tools and workspace. With linked Pi Memory, up to 3 confirmed reports (24h) go to your next private message in this session.";
+            row(["Enable separate + context", "isolate:" + id]);
+          }
+          if (r.mode !== "window") row(["Enable AI task", "enable:" + id]);
+        } else {
+          text += r.target?.startsWith("isolated:")
+            ? " · Separate + context"
+            : " · Main";
+          row(["Pause", "pause:" + id]);
+        }
+      } else if (r.mode !== "em")
+        row(r.paused ? ["Resume", `resume:${id}`] : ["Pause", `pause:${id}`]);
+      const tab = group(r),
+        offset = tab === origin ? Number(start) || 0 : 0;
+      const action = (name: string) => [name, id, 0, tab, offset].join(":");
+      row(["Edit", action("edit")], ["History", action("history")]);
+      row(["Delete", action("delete")]);
+      row(["← " + tab, tab + ":" + offset]);
     }
   } else {
     if (pi.models) row(["Model", "model"], ["Thinking", "thinking"]);

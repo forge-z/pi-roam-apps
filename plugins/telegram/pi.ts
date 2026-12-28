@@ -23,6 +23,16 @@ import { SessionControl, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { available, telegram } from "./plugin.ts";
 import type { BridgeConfig, Pi } from "./bridge.ts";
 
+function timedContext(context: Context, ms: number) {
+  const timeout = AbortSignal.timeout(ms);
+  return withAbortSignal(
+    context.abortSignal
+      ? AbortSignal.any([context.abortSignal, timeout])
+      : timeout,
+    context,
+  );
+}
+
 // Keep Telegram messages attributed to the plugin, never impersonate a browser user.
 export function adapter(
   host: Pick<Host<PiRoamPrincipal>, "root" | "get">,
@@ -32,6 +42,10 @@ export function adapter(
   const session = cfg.session as SessionId,
     person = cfg.person as PersonId;
   const callerKey = callerKeyOf({ kind: "person", person });
+  const accessLink = (root: Ctx<PiRoamPrincipal>) =>
+    root.get(SessionAccess, { session, callerKey });
+  const defined = <T>(source: Watchable<T>, root: Ctx<PiRoamPrincipal>) =>
+    until(source, (value) => value !== undefined, root);
   async function access<T>(
     fn: (
       root: Ctx<PiRoamPrincipal>,
@@ -42,15 +56,14 @@ export function adapter(
     scope = context,
   ) {
     return host.root(async (root) => {
-      const link = await root.get(SessionAccess, { session, callerKey });
-      const rights = await until(link.answer, (v) => v !== undefined, root);
+      const rights = await defined((await accessLink(root)).answer, root);
       if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
         throw Error("Session access denied");
       const agent = await root.get(AgentKind.contract, {
         workspace: session,
         thing: rights.agentThing,
       });
-      const main = await until(agent.main, (v) => v !== undefined, root);
+      const main = await defined(agent.main, root);
       if (!main) throw Error("Session not ready");
       if (cfg.disabled || !(await available(session, root)))
         throw Error("Telegram disabled here");
@@ -60,13 +73,12 @@ export function adapter(
   async function privateSession(root: Ctx<PiRoamPrincipal>) {
     const owner = await (await root.get(Things, {})).owner({}, root);
     if (owner !== person) throw Error("Owner required");
-    const link = await root.get(SessionAccess, { session, callerKey });
-    const rights = await until(link.answer, (v) => v !== undefined, root);
+    const rights = await defined((await accessLink(root)).answer, root);
     if (!rights?.ticks.includes("send") || !rights.ticks.includes("read"))
       throw Error("Access denied");
     for (const thing of [NO_THING, rights.agentThing]) {
       const share = await root.get(ShareList, { workspace: session, thing });
-      const { rows } = await until(share.list, (v) => v !== undefined, root);
+      const { rows } = await defined(share.list, root);
       if (
         !rows.some(
           (r) =>
@@ -108,28 +120,16 @@ export function adapter(
   return {
     watch: async ({ conversation, tag }) => {
       if (cfg.followups !== true) return;
-      const deadline = () => {
-        const timeout = AbortSignal.timeout(5000);
-        return withAbortSignal(
-          context.abortSignal
-            ? AbortSignal.any([context.abortSignal, timeout])
-            : timeout,
-          context,
-        );
-      };
+      const deadline = () => timedContext(context, 5000);
       const snapshot = () =>
         access(async (root, main, agent) => {
           if (main !== conversation) throw Error("Main changed");
           const thing = await privateSession(root);
           const here = await root.get(Workspace, { workspace: session });
-          const info = await until(here.info, (v) => v !== undefined, root);
+          const info = await defined(here.info, root);
           if (!info.present || info.workspace !== session || !info.parent)
             throw Error("Workspace changed");
-          const settings = await until(
-            agent.settings,
-            (v) => v !== undefined,
-            root,
-          );
+          const settings = await defined(agent.settings, root);
           const local = settings.rows.find((x) => x.conversation === main);
           return {
             main,
@@ -244,7 +244,7 @@ export function adapter(
         if (main !== conversation) return;
         await privateSession(root);
         const remote = await root.get(Lane, { session });
-        const timeout = AbortSignal.timeout(2500);
+        const scope = timedContext(root, 2500);
         const result = await remote.progress(
           {
             main,
@@ -255,12 +255,7 @@ export function adapter(
               ? { after }
               : {}),
           },
-          withAbortSignal(
-            root.abortSignal
-              ? AbortSignal.any([root.abortSignal, timeout])
-              : timeout,
-            root,
-          ),
+          scope,
         );
         return result.matched ? result : undefined;
       }),
@@ -288,7 +283,7 @@ export function adapter(
         await until(catalog.complete, (v) => v === true, root);
         if (!catalog.list) return "Model catalog unavailable.";
         const rows = await catalog.list({}, root);
-        const current = await until(agent.model, (v) => v !== undefined, root);
+        const current = await defined(agent.model, root);
         const version = JSON.stringify([main, current]);
         if (pick && pick.expected !== version)
           return "Session changed. Reopen the picker.";
@@ -326,18 +321,13 @@ export function adapter(
         if (!thinking) return "Model unavailable.";
         const model = { ...key, thinking };
         if (
-          (await until(agent.main, (v) => v !== undefined, root)) !== main ||
-          JSON.stringify(
-            await until(agent.model, (v) => v !== undefined, root),
-          ) !== JSON.stringify(current)
+          (await defined(agent.main, root)) !== main ||
+          JSON.stringify(await defined(agent.model, root)) !==
+            JSON.stringify(current)
         )
           return "Session changed. Reopen the picker.";
-        const link = await root.get(SessionAccess, { session, callerKey });
-        if (
-          !(
-            await until(link.answer, (v) => v !== undefined, root)
-          )?.ticks.includes("configure")
-        )
+        const link = await accessLink(root);
+        if (!(await defined(link.answer, root))?.ticks.includes("configure"))
           return "Configure permission required.";
         await agent.setModel({ conversation: main, model }, root);
         return {

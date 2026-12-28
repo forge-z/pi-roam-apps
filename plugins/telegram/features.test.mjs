@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat, readdir, utimes, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tempDir, privateMessage, mockApi } from "./fixtures.mjs";
+import { stat, readdir, utimes, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { step } from "./bridge.ts";
 import { transport } from "./transport.ts";
@@ -14,12 +14,7 @@ const cfg = {
   person: "12345678-1234-1234-1234-123456789012",
   session: "12345678-1234-1234-1234-123456789013",
 };
-const msg = {
-  chat: { type: "private", id: 42 },
-  from: { is_bot: false, id: 42 },
-  message_id: 3,
-  date: 5,
-};
+const msg = privateMessage(5, undefined, { message_id: 3 });
 function setup(config = {}) {
   const sent = [],
     inputs = [];
@@ -47,6 +42,11 @@ function setup(config = {}) {
     inputs,
     pi,
     sent,
+    button: (label) =>
+      sent
+        .at(-1)[1]
+        .flat()
+        .find((b) => b.text === label).callback_data,
     state: () => state,
     advance: (t) => (time += t),
     wait: () => (result = { kind: "wait" }),
@@ -72,10 +72,7 @@ test("commands and authenticated buttons do not use the model; mute persists", a
   await h.send("/status");
   assert.match(h.sent[0][0], /Connected/);
   const click = async (label, from = msg.from) => {
-    const data = h.sent
-      .at(-1)[1]
-      .flat()
-      .find((b) => b.text === label).callback_data;
+    const data = h.button(label);
     await h.send("", { callback_query: { id: "a", message: msg, from, data } });
   };
   await click("← Menu");
@@ -182,8 +179,7 @@ test("attachments are gated before download; no memory tag for files", async () 
   );
 });
 test("download is bounded and local filenames never trust the sender; expired files removed", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "tg-media-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t);
   const signal = new AbortController().signal;
   const api = transport(
     { ...cfg, media: true },
@@ -238,14 +234,10 @@ test("file export only for the current conversation and only bot reply text", as
 });
 test("essential menu edits one message, expires, rejects replay, and closes", async () => {
   const requests = [];
-  const api = transport(
-    cfg,
-    new AbortController().signal,
-    async (url, init) => {
-      requests.push([url.split("/").at(-1), JSON.parse(init.body)]);
-      return Response.json({ ok: true, result: { message_id: 3 } });
-    },
-  );
+  const api = mockApi(cfg, (method, body) => {
+    requests.push([method, body]);
+    return { message_id: 3 };
+  });
   await api.registerCommands();
   assert.deepEqual(
     requests[0][1].commands.map((x) => x.command),
@@ -309,12 +301,7 @@ test("model picker pages and thinking buttons select only through fresh authenti
   };
   let n = 0;
   const send = async (text, from = msg.from) => {
-    const data = text.startsWith("/")
-      ? undefined
-      : h.sent
-          .at(-1)[1]
-          .flat()
-          .find((x) => x.text === text).callback_data;
+    const data = text.startsWith("/") ? undefined : h.button(text);
     if (data) assert.ok(data.length < 64 && !data.includes("model|"));
     const update = {
       update_id: ++n,
@@ -445,8 +432,7 @@ test("ZIP gate precedes download; private access must also survive the download"
   }
 });
 test("real transport stores one opaque, private ZIP without extracting or trusting its filename", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "tg-zip-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t);
   const bytes = Buffer.alloc(22);
   bytes.writeUInt32LE(0x06054b50);
   let calls = 0;

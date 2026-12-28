@@ -1,3 +1,4 @@
+import { mockApi, privateMessage } from "./fixtures.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
@@ -84,12 +85,8 @@ function setup(config = {}, muted = false) {
     session: "sample",
     ...config,
   };
-  const message = {
-    chat: { id: 42, type: "private" },
-    from: { id: 42, is_bot: false, language_code: "pt-BR" },
-    text: "sample",
-    date: 100,
-  };
+  const message = privateMessage(100, "sample");
+  message.from.language_code = "pt-BR";
   let now = 1,
     state = { since: 1, offset: 0, muted },
     result = { kind: "wait" },
@@ -216,18 +213,13 @@ test("ambiguous progress delivery is not retried and does not hide final answer"
 test("one temporary Telegram message across recovery, cleanup targets only its confirmed id", async () => {
   const calls = [];
   const h = setup();
-  const api = transport(
+  const api = mockApi(
     { user: "42", topic: 5, token: "test" },
-    new AbortController().signal,
-    async (url, init) => {
-      const method = url.split("/").at(-1);
-      calls.push([method, JSON.parse(init.body)]);
-      return Response.json({
-        ok: true,
-        result: {
-          message_id: method === "editMessageText" ? 81 : 80 + calls.length,
-        },
-      });
+    (method, body) => {
+      calls.push([method, body]);
+      return {
+        message_id: method === "editMessageText" ? 81 : 80 + calls.length,
+      };
     },
   );
   Object.assign(h.api, {

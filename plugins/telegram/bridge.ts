@@ -7,10 +7,15 @@ import type { Catalog, Selection } from "./models.ts";
 import { decide } from "./approvals.ts";
 import { ask, agendaAvailable, agendaCommand } from "./agenda.ts";
 import { panel, menuAction, type Button } from "./menu.ts";
-import { quiet, type Options } from "./options.ts";
+import { commands, quiet, type Options } from "./options.ts";
 import { isZip, select, type Media } from "./media.ts";
 import { receive, settle, type Binding } from "./routing.ts";
-import { feedback, type Reaction, type Targets } from "./feedback.ts";
+import {
+  feedback,
+  isMessageId,
+  type Reaction,
+  type Targets,
+} from "./feedback.ts";
 export type BridgeConfig = Options & {
   session: string;
   person: string;
@@ -137,6 +142,7 @@ export type Transport = {
 };
 export type Save = (checkpoint: Checkpoint) => Promise<void>;
 const maximumWait = 60 * minute;
+const menuCommands = new Set(commands.map(({ command }) => "/" + command));
 // Do not store chat text in the checkpoint. Telegram retains an update until
 // getUpdates is called with an offset greater than that update's id.
 export async function step(
@@ -183,8 +189,7 @@ export async function step(
     if (delivery === "dispatching") return;
     const id = progressId;
     progressId = undefined;
-    if (id && Number.isSafeInteger(id) && id > 0)
-      await api.clearProgress?.(id).catch(() => {});
+    if (isMessageId(id)) await api.clearProgress?.(id).catch(() => {});
   };
   let m = update.message;
   let original: string | undefined;
@@ -285,26 +290,11 @@ export async function step(
     );
     return;
   }
-  if (
-    [
-      "/menu",
-      "/model",
-      "/thinking",
-      "/start",
-      "/help",
-      "/crons",
-      "/agenda",
-      "/status",
-      "/quiet",
-      "/sound",
-      "/file",
-    ].includes(cmd)
-  ) {
+  const direct = () => !m.via_bot && !m.sender_chat && !m.is_automatic_forward;
+  if (cmd === "/agenda" || menuCommands.has(cmd)) {
     if (
       !isReply(m) &&
-      !m.via_bot &&
-      !m.sender_chat &&
-      !m.is_automatic_forward &&
+      direct() &&
       ["/status", "/menu", "/quiet", "/sound", "/help"].includes(cmd)
     )
       follow?.move(current, n + 1);
@@ -336,7 +326,8 @@ export async function step(
   let input = m.text;
   let replyTo = m.message_id;
   const retry = pending?.update === n ? (pending.last ?? n) : undefined;
-  if (!media && !reaction && !quoted && input.length <= 512) {
+  const plain = !media && !reaction && !quoted;
+  if (plain && input.length <= 512) {
     for (const next of (update.following ?? []).slice(0, 3)) {
       const x = next.message;
       if (
@@ -368,6 +359,7 @@ export async function step(
   }
   if (retry !== undefined && last !== retry)
     throw Error("Incomplete Telegram batch");
+  const singleText = plain && last === n;
   if (!pending || pending.update !== n) {
     const conversation = await pi.main();
     if (original && original !== conversation) return done();
@@ -377,9 +369,7 @@ export async function step(
       last,
       tag:
         `Telegram ${bot}/${n}` +
-        (cfg.memory && !media && !reaction && !quoted && last === n
-          ? ` @${cfg.person}:${cfg.user}`
-          : ""),
+        (cfg.memory && singleText ? ` @${cfg.person}:${cfg.user}` : ""),
       started: now(),
     };
     await save({ ...current, pending });
@@ -446,16 +436,7 @@ export async function step(
     const text = reference
       ? reference.context + "\n\n[Current Telegram message]\n" + input
       : input;
-    if (
-      !current.pending &&
-      !media &&
-      !reaction &&
-      !quoted &&
-      last === n &&
-      !m.via_bot &&
-      !m.sender_chat &&
-      !m.is_automatic_forward
-    )
+    if (!current.pending && singleText && direct())
       await follow?.arm(request, last + 1, current);
     await pi.send({ ...request, text });
     await save({ ...current, pending: { ...pending, sent: true } });
@@ -478,9 +459,7 @@ export async function step(
         typeof m.caption === "string" &&
         !!m.caption.trim() &&
         m.caption.length <= 1024)) &&
-    !m.via_bot &&
-    !m.sender_chat &&
-    !m.is_automatic_forward &&
+    direct() &&
     last === n &&
     !muted &&
     !quiet(cfg, started);
@@ -489,6 +468,13 @@ export async function step(
       (await pi.privateMain?.().catch(() => undefined)) === conversation;
   let nextSample = started + (publicUpdates ? 3000 : 12000);
   const prompts = questions(cfg, api, pi, conversation, n, last);
+  const saveUpdate = () => {
+    current.updates = {
+      reserved: pending!.updateCount!,
+      confirmed: pending!.updatesConfirmed ?? 0,
+    };
+    return save({ ...current, pending, edits });
+  };
   const notify = async (text: string) => {
     await api.send(text, true).catch(() => {});
   };
@@ -505,12 +491,7 @@ export async function step(
         await prompts.tick().catch(() => {});
         if (receipt) {
           receipt = false;
-          if (
-            replyTo &&
-            Number.isSafeInteger(replyTo) &&
-            replyTo > 0 &&
-            !quiet(cfg, now())
-          )
+          if (isMessageId(replyTo) && !quiet(cfg, now()))
             await api.react?.(replyTo, "👀").catch(() => false);
         }
         const at = now();
@@ -549,11 +530,7 @@ export async function step(
               updateAfter: update.event,
               updateCount: (pending!.updateCount ?? 0) + 1,
             };
-            current.updates = {
-              reserved: pending.updateCount!,
-              confirmed: pending.updatesConfirmed ?? 0,
-            };
-            await save({ ...current, pending, edits });
+            await saveUpdate();
             const check = await pi
               .progress(request, after)
               .catch(() => undefined);
@@ -575,11 +552,7 @@ export async function step(
                   ...pending,
                   updatesConfirmed: (pending.updatesConfirmed ?? 0) + 1,
                 };
-                current.updates = {
-                  reserved: pending.updateCount!,
-                  confirmed: pending.updatesConfirmed!,
-                };
-                await save({ ...current, pending, edits });
+                await saveUpdate();
               }
             }
           }
@@ -612,21 +585,13 @@ export async function step(
               m.from?.language_code?.toLowerCase().startsWith("pt") ?? false;
             const text = notice(p, at - started, pt, fresh);
             if (durable) await notify(text);
-            else if (
-              api.progress &&
-              (id === undefined || (Number.isSafeInteger(id) && id > 0))
-            ) {
+            else if (api.progress && (id === undefined || isMessageId(id))) {
               const sent = await api.progress(text, id).catch(() => undefined);
               if (id && id > 0 && sent === id) {
                 edits.confirmed++;
                 await save({ ...current, pending, edits });
               }
-              if (
-                id === undefined &&
-                sent &&
-                Number.isSafeInteger(sent) &&
-                sent > 0
-              ) {
+              if (id === undefined && isMessageId(sent)) {
                 progressId = sent;
                 pending = { ...pending, progressId };
                 await save({ ...current, pending });
@@ -659,7 +624,7 @@ export async function step(
       try {
         const id = replyTo;
         const choice =
-          !reaction && id && Number.isSafeInteger(id) && id > 0
+          !reaction && isMessageId(id)
             ? feedback(result.text, input)
             : undefined;
         let text = result.text;

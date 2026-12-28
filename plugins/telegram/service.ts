@@ -149,19 +149,13 @@ async function listen(
   const store = await journal(dir, cfg);
   let ready = false,
     failures = 0;
+  const verified = () => ready;
   const withdraw = offerPairing(cfg, () => ready && !signal.aborted);
-  const follow = followups(
-    cfg,
-    pi,
-    api,
-    store.save,
-    signal,
-    () => ready,
-    async () => {
-      await api.verify();
-      return unchanged();
-    },
-  );
+  const check = async () => {
+    await api.verify();
+    return unchanged();
+  };
+  const follow = followups(cfg, pi, api, store.save, signal, verified, check);
   const timerStop = new AbortController();
   let timer: Promise<void> | undefined;
   try {
@@ -186,7 +180,7 @@ async function listen(
             api,
             store.read,
             AbortSignal.any([signal, timerStop.signal]),
-            () => ready,
+            verified,
           );
           console.info("Pi Telegram: bot verified, polling");
         }

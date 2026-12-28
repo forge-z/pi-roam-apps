@@ -1,8 +1,7 @@
 import { Selected, serveSelection, privateOwner } from "./private.ts";
-import { constant, allow, deny } from "@earendil-works/pi-roam/v1";
-import { contribute } from "@earendil-works/pi-roam/v1";
 import {
   ServerRuntime,
+  thingServer,
   admitOwner,
   Http,
   PublicAddresses,
@@ -20,6 +19,11 @@ import {
 } from "./monitor.ts";
 import {
   defineFacet,
+  constant,
+  allow,
+  deny,
+  contribute,
+  type IdOf,
   type WorkspaceId,
   BACKGROUND_CONTEXT as recovery,
   arr,
@@ -30,11 +34,10 @@ import {
   str,
   method,
 } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Destination, Panel, panel, Research } from "./contract.ts";
 import { exa, Availability, available } from "./plugin.ts";
-import { run } from "./core.ts";
+import { run, error as refuse } from "./core.ts";
 // Connections and managed monitors store opaque handles, never credentials.
 const fields = { token: str(), person: str(), workspace: str() };
 const Rows = exa.table("connections", {
@@ -85,6 +88,14 @@ const Store = exa.local("store", {
   },
 });
 const empty = { person: "", workspace: "", token: "" };
+function connection({ token, person, workspace }: typeof empty) {
+  return { token, person, workspace };
+}
+function reportedCost(json: string) {
+  const total = json && JSON.parse(json)?.costDollars?.total;
+  if (typeof total === "number" && Number.isFinite(total) && total >= 0)
+    return String(total);
+}
 export default defineFacet((host) => {
   // A live writer pins its fresh, never-reused Secrets token. Correctness
   // doesn't depend on the pin: publishing must consume Staged atomically,
@@ -133,7 +144,6 @@ export default defineFacet((host) => {
       return {
         configured: self.derive([selected], ([id]) => !!id),
         call: async (input, ctx) => {
-          const refuse = (status: string) => ({ status, json: "" });
           try {
             const thing = selected.value;
             if (!thing) return refuse("Connect an Exa key in the panel first");
@@ -174,18 +184,10 @@ export default defineFacet((host) => {
               },
               ctx,
             );
-            const amount =
-              response.json && JSON.parse(response.json)?.costDollars?.total;
-            if (
-              typeof amount === "number" &&
-              Number.isFinite(amount) &&
-              amount >= 0
-            )
+            const amount = reportedCost(response.json);
+            if (amount !== undefined)
               await store
-                .spend(
-                  { panel: thing, token: link.token, amount: String(amount) },
-                  ctx,
-                )
+                .spend({ panel: thing, token: link.token, amount }, ctx)
                 .catch(() => {});
             if (selected.value !== thing || !(await permitted()))
               return refuse("Access changed");
@@ -215,10 +217,7 @@ export default defineFacet((host) => {
               const id = event.monitor,
                 hook = await store.hook({ id }, ctx);
               if (!hook.secret) return false;
-              const thing =
-                hook.panel as import("@earendil-works/pi-roam/v1").IdOf<
-                  typeof Panel
-                >;
+              const thing = hook.panel as IdOf<typeof Panel>;
               if (
                 !(await withSecret(
                   vault,
@@ -257,13 +256,8 @@ export default defineFacet((host) => {
         usage = self.table(Usage),
         staged = self.table(Staged),
         pending = self.table(Pending);
-      const byPanel = (id: string) =>
-        query(Hooks).where((r) =>
-          eq(
-            r.panel,
-            id as import("@earendil-works/pi-roam/v1").IdOf<typeof Panel>,
-          ),
-        );
+      const byPanel = (id: IdOf<typeof Panel>) =>
+        query(Hooks).where((r) => eq(r.panel, id));
       return {
         stage: (row, ctx) =>
           self.tx(async (tx) => {
@@ -290,26 +284,10 @@ export default defineFacet((host) => {
             const safe: string[] = [];
             for (const handle of candidates) {
               if (writing.has(handle)) continue;
-              if (
-                (
-                  await tx.page(
-                    rows,
-                    query(Rows).where((r) => eq(r.token, handle)),
-                    1,
-                  )
-                ).items.length
-              )
-                continue;
-              if (
-                (
-                  await tx.page(
-                    hooks,
-                    query(Hooks).where((r) => eq(r.secret, handle)),
-                    1,
-                  )
-                ).items.length
-              )
-                continue;
+              const boundKey = query(Rows).where((r) => eq(r.token, handle));
+              if ((await tx.page(rows, boundKey, 1)).items.length) continue;
+              const boundHook = query(Hooks).where((r) => eq(r.secret, handle));
+              if ((await tx.page(hooks, boundHook, 1)).items.length) continue;
               safe.push(handle);
             }
             return safe;
@@ -400,11 +378,7 @@ export default defineFacet((host) => {
         rows: self.queries(
           rows,
           {
-            map: ({ token, person, workspace }) => ({
-              token,
-              person,
-              workspace,
-            }),
+            map: connection,
             reads: ["token", "person", "workspace"],
           },
           { one: ({ panel }) => query(Rows).where((r) => eq(r.panel, panel)) },
@@ -412,13 +386,7 @@ export default defineFacet((host) => {
         lookup: ({ panel }, ctx) =>
           self.tx(async (tx) => {
             const row = await tx.get(rows, { panel });
-            return row
-              ? {
-                  token: row.token,
-                  person: row.person,
-                  workspace: row.workspace,
-                }
-              : empty;
+            return row ? connection(row) : empty;
           }, ctx),
         // Pi Secrets owns retirement of the deleted thing's bindings.
         retire: ({ panel }, ctx) =>
@@ -525,13 +493,10 @@ export default defineFacet((host) => {
         call: async (input, ctx) => {
           try {
             if (!(await available(workspace, ctx)))
-              return { status: "Exa disabled here", json: "" };
+              return refuse("Exa disabled here");
             const link = await store.lookup({ panel: thing }, ctx);
             if (!link.token)
-              return {
-                status: "Connect an Exa key in the panel first",
-                json: "",
-              };
+              return refuse("Connect an Exa key in the panel first");
             if (
               link.workspace !== workspace ||
               !(
@@ -540,7 +505,7 @@ export default defineFacet((host) => {
                   String(caller.session) === link.workspace)
               )
             )
-              return { status: "Access denied", json: "" };
+              return refuse("Access denied");
             if (input.operation === "feed") await cleanup().catch(() => {});
             const scope = { panel: thing, token: link.token };
             const origin = addresses.value.find(
@@ -552,19 +517,15 @@ export default defineFacet((host) => {
               let alerts = "keep";
               if (input.operation === "alerts") {
                 if (!input.confirm || !id || typeof enabled !== "boolean")
-                  return {
-                    status: "Confirm an alert change for one monitor",
-                    json: "",
-                  };
-                if (enabled && !tg)
-                  return { status: "Telegram is unavailable", json: "" };
+                  return refuse("Confirm an alert change for one monitor");
+                if (enabled && !tg) return refuse("Telegram is unavailable");
                 alerts = enabled ? tg!.target : "";
               }
               const data = JSON.parse(
                 await store.feed({ ...scope, id, alerts }, ctx),
               );
               if (id && !data.monitors.length)
-                return { status: "No local monitor", json: "" };
+                return refuse("No local monitor");
               if (caller.kind === "agent" && id)
                 data.monitors[0].runs = data.monitors[0].runs.slice(0, 4);
               return {
@@ -578,10 +539,10 @@ export default defineFacet((host) => {
             }
             if (input.operation === "subscribe") {
               if (!input.confirm)
-                return { status: "Explicit confirmation required", json: "" };
+                return refuse("Explicit confirmation required");
               const spec = JSON.parse(input.json || "{}");
               if (spec.telegram === true && !tg)
-                return { status: "Telegram is unavailable", json: "" };
+                return refuse("Telegram is unavailable");
               const target = spec.telegram === true ? tg!.target : "";
               delete spec.telegram;
               return await withSecret(
@@ -589,7 +550,7 @@ export default defineFacet((host) => {
                 { thing, token: link.token },
                 async (bytes) => {
                   if (!(await available(workspace, ctx)))
-                    return { status: "Exa disabled here", json: "" };
+                    return refuse("Exa disabled here");
                   return managed(
                     { ...input, json: JSON.stringify(spec) },
                     new TextDecoder().decode(bytes),
@@ -630,7 +591,7 @@ export default defineFacet((host) => {
               { thing, token: link.token },
               async (bytes) => {
                 if (!(await available(workspace, ctx)))
-                  return { status: "Exa disabled here", json: "" };
+                  return refuse("Exa disabled here");
                 return run(
                   input,
                   new TextDecoder().decode(bytes),
@@ -641,19 +602,12 @@ export default defineFacet((host) => {
               },
               ctx,
             );
-            const total =
-              response.json && JSON.parse(response.json)?.costDollars?.total;
-            if (
-              typeof total === "number" &&
-              Number.isFinite(total) &&
-              total >= 0
-            )
-              await store
-                .spend({ ...scope, amount: String(total) }, ctx)
-                .catch(() => {});
+            const amount = reportedCost(response.json);
+            if (amount !== undefined)
+              await store.spend({ ...scope, amount }, ctx).catch(() => {});
             return response;
           } catch {
-            return { status: "Connection unavailable", json: "" };
+            return refuse("Connection unavailable");
           }
         },
       };

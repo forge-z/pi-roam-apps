@@ -1,25 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
-  until,
   NO_THING,
   ShareList,
   ThingsList,
-  Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import {
-  testServer,
-  testHarness,
-  owner,
-  within,
-  thingsStore,
-  TEST_MODEL_PROVIDER,
-} from "@earendil-works/pi-roam/v1/testing";
+import { roam, plugin, gateSwitches } from "./fixtures/roam.mjs";
 import { Review as Sales } from "../plugins/crm/contract.ts";
 import { Review as Stats } from "../plugins/stats/contract.ts";
 import { Library } from "../plugins/skills/contract.ts";
@@ -31,71 +19,23 @@ test(
   "Disable here withdraws even held panel references, not drafts or unrelated sessions",
   { timeout: 55000 },
   async (t) => {
-    const plugins = ["crm", "skills", "stats"].map((name) =>
-      fileURLToPath(new URL(`../plugins/${name}/`, import.meta.url)),
-    );
-    const server = await testServer(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
+    const app = await roam(t, ["crm", "skills", "stats"]);
+    const h = await app.chat({
+      plugins: [plugin("stats")],
+      settings: "agent thing",
     });
-    h = await testHarness(
-      server,
-      { plugins: [plugins[2]], settings: "agent thing" },
-      ctx,
-    );
-    const store = await thingsStore(server.host, ctx);
-    const admin = await owner(server, ctx);
-    const client = await server.client(admin, ctx);
-    const by = { kind: "person", person: admin.person };
-    const make = (kind, workspace, input) =>
-      store.makeWorkspace(
-        { kind: kind.name, workspace, name: "Example", input, by },
-        ctx,
-      );
-    const parent = await make(Project, store.pi, { folder: server.home });
-    const chat = (workspace) =>
-      make(SessionWorkspace, workspace, {
-        model: null,
-        location: null,
-        shared: false,
-      });
-    await store.moveWorkspace(
-      { workspace: h.workspace, parent: store.pi, to: parent },
-      ctx,
-    );
-    const other = await chat(store.pi);
-    await server.host.root(async (root) => {
-      for (const gate of [DraftAccess, StatsAccess, SalesAccess]) {
-        const list = await root.get(ThingsList, {
-          workspace: h.session,
-          kind: gate.name,
-          from: "",
-        });
-        await until(
-          list.list,
-          (v) =>
-            v.rows.some(
-              (r) => r.available && r.letIn && !r.hidden && !r.blocked,
-            ),
-          within(gate.name, root),
-        );
-      }
-    }, ctx);
-    const seeds = await store.placesIn(store.pi, ctx);
+    const client = await app.server.client(app.admin, ctx);
+    const parent = await app.project();
+    await app.move(h.workspace, parent);
+    const other = await app.session();
+    const toggle = await gateSwitches(app, h.session, [
+      DraftAccess,
+      StatsAccess,
+      SalesAccess,
+    ]);
     await client.root(async (root) => {
-      const set = async (workspace, kind, shown) =>
-        (await root.get(Workspace, { workspace })).hideThing(
-          { thing: seeds.find((row) => row.kind === kind.name).thing, shown },
-          root,
-        );
+      const set = (workspace, kind, shown) =>
+        toggle(root, workspace, kind, shown);
       const read = async (ref, session = h.session) =>
         root.get(ref, { session });
       const sales = await read(Sales),
@@ -121,7 +61,9 @@ test(
       const original = await entries();
       await set(parent, DraftAccess, false);
       await assert.rejects(list());
-      await assert.rejects(list(await read(Library, await chat(parent))));
+      await assert.rejects(
+        list(await read(Library, await app.session(parent))),
+      );
       assert.equal(
         (await list(await read(Library, other))).items[0].id,
         item.selected,

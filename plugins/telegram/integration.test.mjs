@@ -1,90 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
-import { Availability as BridgeAccess } from "./plugin.ts";
-import {
-  ThingsList,
-  BACKGROUND_CONTEXT as ctx,
-  until,
-} from "@earendil-works/pi-roam/v1";
-import {
-  within,
-  testServer,
-  testModelProvider,
-  ids,
-  TEST_MODEL_PROVIDER,
-  owner,
-} from "@earendil-works/pi-roam/v1/testing";
-import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
-import {
-  SessionWorkspace,
-  SessionPresence,
-} from "@earendil-works/pi-roam/v1/sessions";
-import { adapter } from "./pi.ts";
+import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
+import { SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
+import { session, pollUntilDone } from "./session-fixture.mjs";
 import { step } from "./bridge.ts";
-import { transport } from "./transport.ts";
-const ROOT = fileURLToPath(new URL("./", import.meta.url));
+import { mockApi, privateMessage } from "./fixtures.mjs";
 test(
   "Pi Roam session: Telegram text → agent → matching final answer",
   { timeout: 45000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [ROOT, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    t.after(() => server.close(ctx));
-    const principal = await owner(server, ctx);
-    const workspace = await server.host.root(
-      async (root) => (await root.get(Things, {})).pi({}, root),
-      ctx,
-    );
-    const provider = await testModelProvider(
+    const {
       server,
-      {
-        workspace,
-        by: principal,
-        script: ["Hello from Pi", "Stay in Roam", "Synthetic summary"],
-      },
-      ctx,
-    );
-    const h = await server.host.root(
-      async (root) =>
-        makeWorkspace(
-          await root.get(Things, {}),
-          SessionWorkspace,
-          {
-            workspace,
-            name: "Test",
-            input: {
-              model: { provider, model: ids.model("faux-1"), thinking: "off" },
-            },
-            by: { kind: "person", person: principal.person },
-          },
-          root,
-        ),
-      ctx,
-    );
-    const c = {
-      session: h.workspace,
-      person: principal.person,
-      user: "42",
-      token: "123456:synthetic",
-    };
-    // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
-    await server.host.root(async (root) => {
-      const list = await root.get(ThingsList, {
-        workspace: c.session,
-        kind: BridgeAccess.name,
-        from: "",
-      });
-      await until(
-        list.list,
-        (v) => v.rows.some((r) => r.available && r.letIn),
-        within("Telegram seed", root),
-      );
-    }, ctx);
-    const pi = adapter(server.host, c, ctx);
+      principal,
+      provider,
+      cfg: c,
+      pi,
+    } = await session(t, "Test", () => [
+      "Hello from Pi",
+      "Stay in Roam",
+      "Synthetic summary",
+    ]);
     const catalog = await pi.models();
     assert.equal(catalog.current.model, "faux-1");
     assert.deepEqual(catalog.levels, ["off"]);
@@ -115,43 +51,30 @@ test(
     assert.equal(restored.current.thinking, "off");
     const sent = [];
     let number = 11;
-    const http = async (url, opts) => {
-      const method = url.split("/").at(-1);
-      const body = JSON.parse(opts.body);
-      let result;
+    const api = mockApi(c, (method, body) => {
       if (method === "getUpdates")
-        result = [
+        return [
           {
             update_id: number,
-            message: {
-              chat: { id: 42, type: "private" },
-              from: { id: 42, is_bot: false },
-              date: 100,
-              text: "Hello from Telegram",
-            },
+            message: privateMessage(100, "Hello from Telegram"),
           },
         ];
-      else if (method === "sendMessage") {
-        sent.push(body);
-        result = { message_id: 200 };
-      } else throw Error("unexpected API method");
-      return Response.json({ ok: true, result });
-    };
-    const api = transport(c, new AbortController().signal, http);
+      if (method !== "sendMessage") throw Error("unexpected API method");
+      sent.push(body);
+      return { message_id: 200 };
+    });
     let state = { since: 1, offset: 0 };
-    const pending = await step(
-      c,
-      state,
-      async (next) => {
-        state = next;
-      },
-      api,
-      pi,
-    );
-    for (let i = 0; i < 50; i++) {
-      if (await pending.poll()) break;
-      await delay(100);
-    }
+    const turn = () =>
+      step(
+        c,
+        state,
+        async (next) => {
+          state = next;
+        },
+        api,
+        pi,
+      );
+    await pollUntilDone(await turn(), 50, 100);
     assert.equal(state.offset, 12);
     assert.equal(
       await pi.progress({
@@ -168,23 +91,11 @@ test(
     await server.host.root(
       async (root) => {
         const presence = await root.get(SessionPresence, {
-          session: h.workspace,
+          session: c.session,
         });
         await until(presence.count, (n) => n === 1, root);
         number = 12;
-        const next = await step(
-          c,
-          state,
-          async (value) => {
-            state = value;
-          },
-          api,
-          pi,
-        );
-        for (let i = 0; i < 50; i++) {
-          if (await next.poll()) break;
-          await delay(100);
-        }
+        await pollUntilDone(await turn(), 50, 100);
         assert.equal(state.offset, 13);
         assert.equal(sent.length, 2);
         assert.equal(sent[1].text, "Stay in Roam");

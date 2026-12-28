@@ -3,7 +3,7 @@ name: install-pi-office
 description: Install local document editing on validated copies.
 ---
 
-# Install Pi Office 0.4.8
+# Install Pi Office 0.4.9
 
 1. Ask before installing either the plugin or the engine. Review this directory at a trusted revision. Confirm Pi Roam 1.12.0, Node 26.15, glibc Linux x64, Landlock, seccomp, executable temporary files and util-linux `setpriv` and `prlimit` on the worker host. Never weaken isolation or restart without permission.
 2. From this directory on a matching development checkout run `node --test --test-concurrency=1 *.test.mjs`, TypeScript `--noEmit -p .` and `pi-roam plugin check . --json`. Engine tests skip unless `OFFICE_TEST_BINARY` points to the pinned release executable. Report skips; stop on failure. Review the release, license and digest in `engine.ts`.
@@ -22,6 +22,6 @@ Verify the 0.4.5 session shortcut on desktop and phone: direct when installed al
 
 **0.4.5** · The file picker indicates its 200-file limit when full.
 
-**Agent tools (0.4.8).** From the repository root, run `node --test tests/scope-switches.test.mjs` with synthetic fixtures. Explain **Global → Settings → Agent tools → Office**, project or session **Override here** and deleting only that local copy to inherit again. Check `document` independently of **Agents pick their own tools**. Do not change live settings or roles without approval. Do not change panel control, machine access or file permissions.
+**Agent tools (0.4.9).** From the repository root, run `node --test tests/scope-switches.test.mjs` with synthetic fixtures. Explain **Global → Settings → Agent tools → Office**, project or session **Override here** and deleting only that local copy to inherit again. Check `document` independently of **Agents pick their own tools**. Do not change live settings or roles without approval. Do not change panel control, machine access or file permissions.
 
 **Local removal.** Install once in Global, not per chat. Explain **Settings → Agent tools → Office → Disable here** on the inherited entry in the bot’s chat or project, then **Enable** there. Respect **Inherit things** and local overrides. Don’t delete data, change other places or switch permissions. The panel and document tool stop here. Save drafts first. Files and the current control lock are kept; enabling Office does not give control back. Run `node --test tests/exclude-tools.test.mjs` from the repository root with synthetic fixtures.

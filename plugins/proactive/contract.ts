@@ -12,29 +12,39 @@ import {
   type Static,
 } from "@earendil-works/pi-roam/v1";
 import { proactive } from "./plugin.ts";
+export const settingsActions = Object.freeze([
+  "place",
+  "chat",
+  "universal",
+  "override",
+] as const);
+export const goalOutcomes = Object.freeze([
+  "Pending",
+  "Unknown",
+  "Unverified",
+  "Verified",
+] as const);
 const topic = oneOf("deadline", "reply");
 const source = oneOf("returns", "tasks", "goals");
 const mode = oneOf("default", "on", "off");
 const level = obj({
   label: str(),
   mode,
-  action: oneOf("place", "chat", "universal", "override"),
+  action: oneOf(...settingsActions),
   index: int(),
 });
 const settings = obj({
   version: str(),
   rows: arr(obj({ source, levels: arr(level), origin: str(), on: bool() })),
 });
+export type Level = Static<typeof level>;
 export type Source = Static<typeof source>;
 export type Mode = Static<typeof mode>;
 export type Settings = Static<typeof settings>;
 const command = obj({
   action: oneOf(
     "get",
-    "place",
-    "chat",
-    "universal",
-    "override",
+    ...settingsActions,
     "enable",
     "clear",
     "pause",
@@ -79,7 +89,7 @@ const state = obj({
   goals: bool(),
   objective: opt(
     obj({
-      outcome: oneOf("Pending", "Unknown", "Unverified", "Verified", "None"),
+      outcome: oneOf(...goalOutcomes, "None"),
       due: str(),
       overdue: bool(),
     }),

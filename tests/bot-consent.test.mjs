@@ -1,43 +1,20 @@
 import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as wait } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import {
-  owner,
-  person,
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-} from "@earendil-works/pi-roam/v1/testing";
+import { person } from "@earendil-works/pi-roam/v1/testing";
+import { roam } from "./fixtures/roam.mjs";
 import { fauxAssistantMessage as reply } from "@earendil-works/pi-roam/v1/worker";
 import { BotControls, BotAccess } from "../plugins/memory/bots.ts";
 import { reminders } from "../plugins/telegram/agenda.ts";
-const root = fileURLToPath(new URL("../plugins/memory/", import.meta.url));
 test(
   "owner-only consent, verified existing/future bots without books, independent slots, Cron context and revocation",
   { timeout: 60000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [root, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    const admin = await owner(server, ctx),
-      guest = await person(server, { name: "guest" }, ctx);
-    const all = [];
-    const stops = [];
-    t.after(async () => {
-      for (const stop of stops) await stop();
-      for (const h of all) await h.close(ctx);
-      await server.close(ctx);
-    });
-    const make = async () => {
-      const h = await testHarness(server, { plugins: [root] }, ctx);
-      all.push(h);
-      return h;
-    };
+    const { server, admin, chat: make, cleanup } = await roam(t, ["memory"]);
+    const guest = await person(server, { name: "guest" }, ctx);
     const first = await make();
     const call = async (h, action = "get", expected, by = admin) =>
       (await server.client(by, ctx)).root(
@@ -75,7 +52,7 @@ test(
         stop.signal,
         () => a.live,
       );
-      stops.push(async () => {
+      cleanup.defer(async () => {
         stop.abort();
         await loop;
       });

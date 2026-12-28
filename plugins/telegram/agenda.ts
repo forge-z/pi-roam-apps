@@ -84,11 +84,13 @@ export async function reminders(
   verified = () => true,
 ) {
   if (c.disabled) return;
+  const query = (data: object) => ask(c, data);
+  const live = () => verified() && !signal.aborted;
+  const pin = () => c.token.split(":")[0] + ":" + c.user;
   const bindings = channel("forge.telegram.scheduler.v1");
   const bind = (q: any) => {
-    if (q.session !== c.session || !verified() || signal.aborted) return;
+    if (q.session !== c.session || !live()) return;
     q.call = async (input: { action?: string; language?: string }) => {
-      const live = () => verified() && !signal.aborted;
       let main: string;
       try {
         main = await pi.main();
@@ -108,7 +110,7 @@ export async function reminders(
       if (input.action === "propose" && receipt.id) {
         const shown = await offerReview(
           api,
-          (data) => ask(c, data),
+          query,
           main,
           receipt.id,
           !input.language || /^pt/i.test(input.language),
@@ -127,9 +129,9 @@ export async function reminders(
   };
   const accounts = channel("forge.telegram.private-memory.v1");
   const account = (q: any) => {
-    const live = () => c.memory && verified() && !signal.aborted;
+    const linked = () => c.memory && live();
     if (
-      !live() ||
+      !linked() ||
       !pi.privateMain ||
       q?.session !== c.session ||
       q.person !== c.person ||
@@ -137,11 +139,11 @@ export async function reminders(
     )
       return;
     q.offers.push({
-      pin: c.token.split(":")[0] + ":" + c.user,
+      pin: pin(),
       binding: String(c.topic ?? 0),
       check: async () => {
         const main = await pi.privateMain!();
-        return live() ? main : "";
+        return linked() ? main : "";
       },
     });
   };
@@ -154,18 +156,11 @@ export async function reminders(
       !c.memory ||
       q?.session !== c.session ||
       q.person !== c.person ||
-      q.pin !== c.token.split(":")[0] + ":" + c.user ||
+      q.pin !== pin() ||
       !Array.isArray(q.offers)
     )
       return;
-    q.offers.push(() =>
-      readReports(
-        q,
-        pi,
-        (data) => ask(c, data),
-        () => verified() && !signal.aborted,
-      ),
-    );
+    q.offers.push(() => readReports(q, pi, query, live));
   };
   reports.subscribe(reader);
   const alerts = channel("forge.exa.telegram.v1");

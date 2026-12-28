@@ -1,29 +1,22 @@
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
-  agentTool,
   BACKGROUND_CONTEXT as ctx,
-  ThingsList,
+  agentTool,
   until,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import {
-  owner,
-  TEST_MODEL_PROVIDER,
-  testHarness,
-  testServer,
-  thingsStore,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
+import { within } from "@earendil-works/pi-roam/v1/testing";
 import { HeldThings } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+  roam,
+  plugin,
+  ownerProject,
+  runTool,
+  seed,
+  show as setShown,
+} from "./fixtures/roam.mjs";
 import { agendaAvailable, agendaCommand } from "../plugins/telegram/agenda.ts";
 import {
   available as telegramAllowed,
@@ -32,40 +25,14 @@ import {
 import { adapter } from "../plugins/telegram/pi.ts";
 import { Agenda, Tools } from "../plugins/scheduler/contract.ts";
 
-const scheduler = fileURLToPath(
-  new URL("../plugins/scheduler/", import.meta.url),
-);
-
 test(
   "Disable here hides Scheduler reminders in a chat or project without touching the agenda",
   { timeout: 60000 },
   async (t) => {
-    const server = await testServer(
-      {
-        plugins: [
-          scheduler,
-          fileURLToPath(new URL("../plugins/telegram/", import.meta.url)),
-          TEST_MODEL_PROVIDER,
-        ],
-      },
-      ctx,
-    );
-    const chats = [];
-    t.after(async () => {
-      try {
-        for (const chat of chats) await chat.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    const store = await thingsStore(server.host, ctx);
-    const admin = await owner(server, ctx);
+    const app = await roam(t, ["scheduler", "telegram"]);
+    const { server, admin, store } = app;
     const client = await server.client(admin, ctx);
-    const chat = async () => {
-      const h = await testHarness(server, { plugins: [scheduler] }, ctx);
-      chats.push(h);
-      return h;
-    };
+    const chat = () => app.chat({ plugins: [plugin("scheduler")] });
     const first = await chat();
     const sibling = await chat();
     const cfg = {
@@ -93,30 +60,10 @@ test(
     );
     const saved = agenda("rows");
     await client.root(async (root) => {
-      const global = await root.get(Workspace, { workspace: store.pi });
-      const list = await root.get(ThingsList, {
-        workspace: store.pi,
-        kind: Tools.name,
-        from: "",
-      });
-      const {
-        rows: [{ thing }],
-      } = await until(
-        list.list,
-        (v) => v.rows.length === 1,
-        within("Scheduler seed", root),
-      );
-      const { workspace: project } = await global.makeWorkspace(
-        { kind: Project.name, name: "Sample", input: { folder: server.home } },
-        root,
-      );
-      const move = (h) =>
-        global.moveWorkspace({ workspace: h.workspace, to: project }, root);
+      const thing = await seed(root, store.pi, Tools.name);
+      const { project, move } = await ownerProject(root, server, store.pi);
       await move(first);
-      const show = async (workspace, shown) => {
-        const place = await root.get(Workspace, { workspace });
-        await place.hideThing({ thing, shown }, root);
-      };
+      const show = (workspace, on) => setShown(root, workspace, thing, on);
       const check = async (h, on) => {
         const holding = await h.host.registry(HeldThings, ctx);
         await until(
@@ -129,20 +76,9 @@ test(
           within("Scheduler use", ctx),
         );
         const code = `return '${agentTool(Tools.name, "reminders")}' in tools ? 'present' : 'absent'`;
-        h.respond([
-          fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-            stopReason: "toolUse",
-          }),
-          fauxAssistantMessage([fauxText("Done")]),
-        ]);
+        const result = await runTool(h, code, "Check available tools");
         assert.equal(
-          (await h.ask("Check available tools", ctx)).status,
-          "done",
-        );
-        const result = h.results().at(-1);
-        assert.equal(result.isError, false, result.text);
-        assert.equal(
-          result.text.trim().split("\n").at(-1),
+          result.trim().split("\n").at(-1),
           on ? "present" : "absent",
         );
         assert.deepEqual(agenda("rows"), saved);
@@ -155,18 +91,7 @@ test(
           ctx,
           { principal: { kind: "worker", session: first.session } },
         );
-      const marker = await root.get(ThingsList, {
-        workspace: store.pi,
-        kind: Availability.name,
-        from: "",
-      });
-      const {
-        rows: [{ thing: tg }],
-      } = await until(
-        marker.list,
-        (v) => v.rows.length === 1,
-        within("Telegram seed", root),
-      );
+      const tg = await seed(root, store.pi, Availability.name);
       const target = await root.get(Workspace, { workspace: project });
       assert.ok(await pi.main());
       assert.equal(await bridge(first.session), true);

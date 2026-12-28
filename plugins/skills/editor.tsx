@@ -21,22 +21,36 @@ function download(text: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+type FieldOptions = { rows?: number; maxLength: number; placeholder?: string };
+function field(
+  label: string,
+  value: string,
+  change: (value: string) => void,
+  options: FieldOptions,
+) {
+  const Control = options.rows ? "textarea" : "input";
+  return (
+    <label>
+      {label}
+      <Control
+        {...options}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      />
+    </label>
+  );
+}
 function Ideas({ start }: { start: (draft: Draft) => void }) {
   const [examples, set] = useState("");
   const idea = suggest(examples);
   return (
     <details>
       <summary>Find a repeated workflow</summary>
-      <label>
-        Example requests · one per line
-        <textarea
-          rows={4}
-          maxLength={2000}
-          value={examples}
-          placeholder={"Review batch A\nReview batch B"}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
+      {field("Example requests · one per line", examples, set, {
+        rows: 4,
+        maxLength: 2000,
+        placeholder: "Review batch A\nReview batch B",
+      })}
       <small>
         Only these examples are compared, here in the pane. Enter two different
         requests with a shared phrase. No chat access.
@@ -80,24 +94,8 @@ function Checks({ draft, others }: { draft: Draft; others: Draft[] }) {
         Local phrase check, not Pi’s selection. One example per line. Tests are
         not saved.
       </small>
-      <label>
-        Should match
-        <textarea
-          rows={2}
-          maxLength={1000}
-          value={positive}
-          onChange={(e) => yes(e.target.value)}
-        />
-      </label>
-      <label>
-        Should not match
-        <textarea
-          rows={2}
-          maxLength={1000}
-          value={negative}
-          onChange={(e) => no(e.target.value)}
-        />
-      </label>
+      {field("Should match", positive, yes, { rows: 2, maxLength: 1000 })}
+      {field("Should not match", negative, no, { rows: 2, maxLength: 1000 })}
       {cases.map(({ sample, pass, also }, i) => (
         <p key={i}>
           <strong>{pass ? "Pass" : "Fail"}</strong> · {sample}
@@ -177,6 +175,15 @@ export function Editor({
     edit(value);
     say("");
   }
+  function draftField(key: keyof Draft, label: string, options: FieldOptions) {
+    if (!draft) return null;
+    const change = (value: string) => start({ ...draft, [key]: value });
+    return field(label, draft[key], change, options);
+  }
+  function restore(target: number) {
+    if (window.confirm(`Restore v${target} as a new revision?`))
+      void run({ action: "restore", target, ...ref });
+  }
   function back() {
     if (
       !changes ||
@@ -250,43 +257,19 @@ export function Editor({
               Keep secrets and personal details out of drafts. Only saved
               revisions persist.
             </p>
-            <label>
-              Name
-              <input
-                value={draft.name}
-                placeholder="review-batch"
-                maxLength={64}
-                onChange={(e) => start({ ...draft, name: e.target.value })}
-              />
-            </label>
-            <label>
-              When to use
-              <input
-                maxLength={400}
-                value={draft.description}
-                onChange={(e) =>
-                  start({ ...draft, description: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Test triggers · one phrase per line
-              <textarea
-                rows={2}
-                maxLength={500}
-                value={draft.triggers}
-                onChange={(e) => start({ ...draft, triggers: e.target.value })}
-              />
-            </label>
-            <label>
-              Steps · plain text or Markdown
-              <textarea
-                rows={8}
-                maxLength={6000}
-                value={draft.body}
-                onChange={(e) => start({ ...draft, body: e.target.value })}
-              />
-            </label>
+            {draftField("name", "Name", {
+              placeholder: "review-batch",
+              maxLength: 64,
+            })}
+            {draftField("description", "When to use", { maxLength: 400 })}
+            {draftField("triggers", "Test triggers · one phrase per line", {
+              rows: 2,
+              maxLength: 500,
+            })}
+            {draftField("body", "Steps · plain text or Markdown", {
+              rows: 8,
+              maxLength: 6000,
+            })}
             {others.map((d) => {
               const reason = overlaps(draft, d);
               return reason ? (
@@ -340,18 +323,7 @@ export function Editor({
                             <pre>{delta || "Identical"}</pre>
                             <button
                               disabled={!!changes || !delta}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Restore v${v.revision} as a new revision?`,
-                                  )
-                                )
-                                  void run({
-                                    action: "restore",
-                                    target: v.revision,
-                                    ...ref,
-                                  });
-                              }}
+                              onClick={() => restore(v.revision)}
                             >
                               Restore v{v.revision}
                             </button>

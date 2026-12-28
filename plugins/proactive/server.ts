@@ -16,7 +16,12 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { privatePath } from "./private.ts";
 import { Availability, proactive } from "./plugin.ts";
-import { Review, type State } from "./contract.ts";
+import {
+  Review,
+  type State,
+  goalOutcomes,
+  settingsActions,
+} from "./contract.ts";
 import {
   claim,
   change,
@@ -36,18 +41,16 @@ type Target = {
   returns?: () => Promise<ReturnStatus[] | undefined>;
   deliver: (claim: () => Promise<number>) => Promise<void>;
 };
-function target(session: string, person: string) {
-  const offers: Target[] = [];
-  channel("forge.proactive.telegram.v1").publish({ session, person, offers });
+function single<T>(name: string, query = {}) {
+  const offers: T[] = [];
+  channel(name).publish({ ...query, offers });
   return offers.length === 1 ? offers[0] : undefined;
 }
+type Attention<T> = (session: SessionId, ctx: Context) => Promise<T | null>;
 async function tasks(session: SessionId, ctx: Context) {
-  const offers: ((session: SessionId, ctx: Context) => Promise<Task | null>)[] =
-    [];
-  channel("forge.tasks.attention.v1").publish({ offers });
-  if (offers.length !== 1) return;
+  const read = single<Attention<Task>>("forge.tasks.attention.v1");
   try {
-    return await offers[0]!(session, ctx);
+    return read ? await read(session, ctx) : undefined;
   } catch {
     return undefined;
   }
@@ -58,30 +61,23 @@ async function objective(
   ctx: Context,
 ): Promise<State["objective"]> {
   const unknown = { outcome: "Unknown", due: "", overdue: false } as const;
-  const offers: ((
-    session: SessionId,
-    ctx: Context,
-  ) => Promise<State["objective"] | null>)[] = [];
-  channel("forge.goals.attention.v1").publish({ offers });
-  if (offers.length !== 1) return unknown;
+  const read = single<Attention<State["objective"]>>(
+    "forge.goals.attention.v1",
+  );
   try {
-    const sample = await offers[0]!(session, ctx);
+    if (!read) return unknown;
+    const sample = await read(session, ctx);
     if (sample === null) return { ...unknown, outcome: "None" };
+    if (!sample) return unknown;
+    const { outcome, due, overdue } = sample;
     if (
-      !sample ||
-      !["Pending", "Unknown", "Unverified", "Verified"].includes(
-        sample.outcome,
-      ) ||
-      !Number.isFinite(Date.parse(sample.due)) ||
-      new Date(sample.due).toISOString() !== sample.due ||
-      typeof sample.overdue !== "boolean"
+      !goalOutcomes.some((key) => key === outcome) ||
+      !Number.isFinite(Date.parse(due)) ||
+      new Date(due).toISOString() !== due ||
+      typeof overdue !== "boolean"
     )
       return unknown;
-    return {
-      outcome: sample.outcome,
-      due: sample.due,
-      overdue: sample.overdue,
-    };
+    return { outcome, due, overdue };
   } catch {
     return unknown;
   }
@@ -89,47 +85,42 @@ async function objective(
 export default defineFacet((host) => {
   thingServer(host, Availability, { implement: () => ({}) });
   let db: ReturnType<typeof store> | undefined;
-  function current(
-    session: SessionId,
-    person: PersonId,
-    path: Awaited<ReturnType<typeof privatePath>>,
-  ) {
-    if (!db) throw Error("Unavailable");
-    return resolve(
-      db,
-      session,
-      person,
-      () => target(session, person),
-      Date.now(),
-      path,
-    );
-  }
-  async function sample(session: SessionId, person: PersonId, ctx: Context) {
-    const first = current(session, person, await privatePath(session, ctx)),
-      before = first.d;
-    if (!before || before.paused || first.suspended) return;
-    const task = before.tasks ? await tasks(session, ctx) : undefined;
-    let returns: ReturnStatus[] | undefined;
-    if (before.returnsSince && before.pin) {
-      const source = target(session, person);
-      if (source?.target === before.pin)
-        returns = await source.returns?.().catch(() => undefined);
+  // Bind the caller, not the path, pairing or settings. Recheck them after awaits.
+  function sessionReview(session: SessionId, person: PersonId, ctx: Context) {
+    const target = () =>
+      single<Target>("forge.proactive.telegram.v1", { session, person });
+    const path = () => privatePath(session, ctx);
+    function current(place: Awaited<ReturnType<typeof privatePath>>) {
+      if (!db) throw Error("Unavailable");
+      return resolve(db, session, person, target, Date.now(), place);
     }
-    const latest = current(session, person, await privatePath(session, ctx)),
-      d = latest.d;
-    if (
-      !latest.suspended &&
-      d &&
-      before.revision === d.revision &&
-      !d.paused &&
-      latest.settings?.version === first.settings?.version
-    ) {
-      observe(d, task, Date.now());
-      observeReturns(d, returns, Date.now());
-      if (d.revision !== before.revision) db?.put(session, person, d);
-      return { task, revision: d.revision, pinned: !!d.pin };
+    async function sample() {
+      const first = current(await path()),
+        before = first.d;
+      if (!before || before.paused || first.suspended) return;
+      const task = before.tasks ? await tasks(session, ctx) : undefined;
+      let returns: ReturnStatus[] | undefined;
+      if (before.returnsSince && before.pin) {
+        const source = target();
+        if (source?.target === before.pin)
+          returns = await source.returns?.().catch(() => undefined);
+      }
+      const latest = current(await path()),
+        d = latest.d;
+      if (
+        !latest.suspended &&
+        d &&
+        before.revision === d.revision &&
+        !d.paused &&
+        latest.settings?.version === first.settings?.version
+      ) {
+        observe(d, task, Date.now());
+        observeReturns(d, returns, Date.now());
+        if (d.revision !== before.revision) db?.put(session, person, d);
+        return { task, revision: d.revision, pinned: !!d.pin };
+      }
     }
-    return undefined;
+    return { current, sample, path, target };
   }
   host.serve(
     Review,
@@ -137,9 +128,9 @@ export default defineFacet((host) => {
       change: async (input, ctx) => {
         if (principal.kind !== "person" || !db) throw Error("Unavailable");
         const person = principal.person;
-        const configuring = ["universal", "override", "place", "chat"].includes(
-          input.action,
-        );
+        const review = sessionReview(session, person, ctx);
+        const { action } = input;
+        const configuring = settingsActions.some((key) => key === action);
         // Check the rendered version before sampling. A fresh observation can
         // itself change the session revision, even when settings did not change.
         let result = "";
@@ -148,14 +139,14 @@ export default defineFacet((host) => {
             db,
             session,
             person,
-            current(session, person, await privatePath(session, ctx)),
+            review.current(await review.path()),
             input,
             Date.now(),
           );
         }
-        const observed = await sample(session, person, ctx);
-        const path = await privatePath(session, ctx);
-        const live = current(session, person, path),
+        const observed = await review.sample();
+        const place = await review.path();
+        const live = review.current(place),
           d = live.d;
         const t =
           observed?.revision === d?.revision ? observed?.task : undefined;
@@ -174,11 +165,7 @@ export default defineFacet((host) => {
           if (fresh.suspended) state.suspended = true;
           if (state.goals && !state.paused) {
             const result = await objective(session, ctx);
-            const latest = current(
-              session,
-              person,
-              await privatePath(session, ctx),
-            );
+            const latest = review.current(await review.path());
             if (
               latest.suspended ||
               latest.d?.revision !== state.revision ||
@@ -194,45 +181,41 @@ export default defineFacet((host) => {
           }
           return state;
         };
-        if (input.action === "get" || configuring) return panel(result);
+        if (action === "get" || configuring) return panel(result);
         if (input.revision !== (d?.revision ?? 0))
           return panel("Refresh before making another change.");
-        if (input.action === "clear") {
+        if (action === "clear") {
           db.clear(session, person);
           return view(undefined, undefined, now);
         }
         if (!d) {
-          if (input.action !== "enable") return view(undefined, undefined, now);
-          const row = empty();
-          db.put(session, person, row);
-          return panel("", current(session, person, path));
+          if (action !== "enable") return view(undefined, undefined, now);
+          db.put(session, person, empty());
+          return panel("", review.current(place));
         }
         if (
-          /^(tasks|goals)(On|Off)$/.test(input.action) ||
-          ((live.scope || live.suspended) &&
-            /^(returns)(On|Off)$/.test(input.action))
+          /^(tasks|goals)(On|Off)$/.test(action) ||
+          ((live.scope || live.suspended) && /^(returns)(On|Off)$/.test(action))
         )
           return panel("Use Source defaults.");
         const link =
-          input.action === "alertsOn" || input.action === "returnsOn"
-            ? target(session, person)
+          action === "alertsOn" || action === "returnsOn"
+            ? review.target()
             : undefined;
-        if (input.action === "alertsOn" && d.pin)
+        if (action === "alertsOn" && d.pin)
           return panel("Disconnect the previous pairing first.");
-        if (input.action === "alertsOn" && d.preferences?.pin !== link?.target)
+        if (action === "alertsOn" && d.preferences?.pin !== link?.target)
           delete d.preferences;
-        if (input.action === "alertsOff") detach(d, now);
+        if (action === "alertsOff") detach(d, now);
         const message = change(
           d,
           { ...input, revision: d.revision },
           t,
           now,
-          input.action === "returnsOn" && !link?.returns
-            ? undefined
-            : link?.target,
+          action === "returnsOn" && !link?.returns ? undefined : link?.target,
         );
         if (!message) db.put(session, person, d);
-        return panel(message, current(session, person, path));
+        return panel(message, review.current(place));
       },
     }),
     { admit: admitOwner, untraced: true },
@@ -253,50 +236,39 @@ export default defineFacet((host) => {
         const local = store(join(dir, "review.sqlite"));
         db = local;
         const bus = channel("forge.scheduler.maintenance.v1");
+        const stopped = () => db !== local || ctx.abortSignal?.aborted;
         let running = false;
         const sweep = async () => {
           for (const row of local.enabled()) {
-            if (db !== local || ctx.abortSignal?.aborted) return;
+            if (stopped()) return;
             const session = row.session as SessionId,
               person = row.person as PersonId;
             try {
               await runtime.value.host.root(
                 async (root) => {
-                  const observed = await sample(session, person, root);
+                  const review = sessionReview(session, person, root);
+                  const observed = await review.sample();
                   if (db !== local || !observed?.pinned) return;
-                  const checked = current(
-                      session,
-                      person,
-                      await privatePath(session, root),
-                    ),
+                  const checked = review.current(await review.path()),
                     d = checked.d;
                   if (
                     checked.suspended ||
                     !d?.pin ||
                     d.paused ||
-                    observed?.revision !== d.revision ||
+                    observed.revision !== d.revision ||
                     !claim(structuredClone(d), observed.task, d.pin, Date.now())
                   )
                     return;
-                  const offer = target(session, person);
+                  const offer = review.target();
                   if (!offer || offer.target !== d.pin) return;
                   await offer.deliver(async () => {
-                    const observedAgain = await sample(session, person, root);
-                    if (
-                      db !== local ||
-                      ctx.abortSignal?.aborted ||
-                      target(session, person)?.target !== offer.target
-                    )
+                    const observedAgain = await review.sample();
+                    if (stopped() || review.target()?.target !== offer.target)
                       return 0;
-                    const latest = current(
-                        session,
-                        person,
-                        await privatePath(session, root),
-                      ),
+                    const latest = review.current(await review.path()),
                       fresh = latest.d;
                     if (
-                      db !== local ||
-                      ctx.abortSignal?.aborted ||
+                      stopped() ||
                       latest.suspended ||
                       !fresh ||
                       observedAgain?.revision !== fresh.revision

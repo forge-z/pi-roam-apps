@@ -1,4 +1,5 @@
 import test from "node:test";
+import { privateMessage } from "./fixtures.mjs";
 import assert from "node:assert/strict";
 import {
   AssistantEntry,
@@ -221,14 +222,10 @@ test("unsigned text, model drafts, fake labels, final answers and sensitive upda
   }
 });
 
-const ownerMessage = {
-  chat: { type: "private", id: 42 },
-  from: { is_bot: false, id: 42 },
+const ownerMessage = privateMessage(100, "Check the change", {
   message_id: 20,
-  date: 100,
-  text: "Check the change",
   message_thread_id: 4,
-};
+});
 const parent = {
   ...ownerMessage,
   from: { is_bot: true, id: 123456 },

@@ -1,27 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
-  agentTool,
   BACKGROUND_CONTEXT as ctx,
+  agentTool,
   until,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
-import {
-  builtInPlugin,
-  owner,
-  TEST_MODEL_PROVIDER,
-  testHarness,
-  testServer,
-  thingsStore,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
+import { within } from "@earendil-works/pi-roam/v1/testing";
+import { toolChat, runTool, ownerProject } from "./fixtures/roam.mjs";
 import { Tools as Ask } from "../plugins/ask/contract.ts";
 import { Tools as Office } from "../plugins/office/contract.ts";
 import { Tools as Scheduler } from "../plugins/scheduler/contract.ts";
@@ -31,51 +17,20 @@ const kinds = [
   [Office, "document"],
   [Scheduler, "reminders"],
 ];
-const plugins = ["ask", "office", "scheduler"].map((slug) =>
-  fileURLToPath(new URL(`../plugins/${slug}/`, import.meta.url)),
-);
-
 test(
   "Ask, Office and Scheduler: Global defaults, project and session overrides, then inheritance again",
   { timeout: 45000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    h = await testHarness(
-      server,
-      {
-        plugins: [...plugins, builtInPlugin("environments")],
-        settings: "agent thing",
-      },
-      ctx,
-    );
-    const store = await thingsStore(server.host, ctx);
-    const client = await server.client(await owner(server, ctx), ctx);
-    const run = async (code) => {
-      h.respond([
-        fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-          stopReason: "toolUse",
-        }),
-        fauxAssistantMessage([fauxText("Done")]),
-      ]);
-      assert.equal(
-        (await h.ask("Check the available tools", ctx)).status,
-        "done",
-      );
-      const result = h.results().at(-1);
-      assert.equal(result.isError, false, result.text);
-      return result.text.trimEnd().split("\n").at(-1);
-    };
+    const { server, h, client, store } = await toolChat(t, [
+      "ask",
+      "office",
+      "scheduler",
+    ]);
+    const run = async (code) =>
+      (await runTool(h, code, "Check the available tools"))
+        .trimEnd()
+        .split("\n")
+        .at(-1);
     // Probe the worker's actual tool set on a fresh request, not just the saved settings.
     const actions = kinds.map(([kind, name]) => agentTool(kind.name, name));
     const management = kinds.flatMap(([kind]) =>
@@ -89,16 +44,8 @@ test(
       assert.deepEqual(result.split(","), expected);
     };
     await client.root(async (root) => {
-      const global = await root.get(Workspace, { workspace: store.pi });
-      const { workspace: project } = await global.makeWorkspace(
-        {
-          kind: Project.name,
-          name: "Sample",
-          input: { folder: server.home },
-        },
-        root,
-      );
-      await global.moveWorkspace({ workspace: h.workspace, to: project }, root);
+      const { project, move } = await ownerProject(root, server, store.pi);
+      await move(h);
       const seeds = await store.placesIn(store.pi, ctx);
       const rows = kinds.map(([kind, tool]) => ({
         kind,

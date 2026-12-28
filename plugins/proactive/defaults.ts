@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Command, Mode, Settings, Source } from "./contract.ts";
+import type { Command, Level, Mode, Settings, Source } from "./contract.ts";
 import { change, type Data } from "./core.ts";
 import type { store } from "./store.ts";
 
@@ -15,9 +15,11 @@ const stale = "Settings changed. Refresh before trying again.";
 
 // Keep the pre-existing runtime flags for the observation engine. Never use them
 // as defaults. Only an explicit local choice can win over a configured source.
+function active(d: Data, key: Source) {
+  return key === "returns" ? !!d.returnsSince : !!d[key];
+}
 function set(d: Data, key: Source, on: boolean, now: number) {
-  const active = key === "returns" ? !!d.returnsSince : !!d[key];
-  if (active === on) return;
+  if (active(d, key) === on) return;
   const action = on ? (`${key}On` as const) : (`${key}Off` as const);
   if (change(d, { action, revision: d.revision }, undefined, now, d.pin))
     throw Error("Source unavailable");
@@ -37,7 +39,6 @@ export function detach(d: Data, now: number) {
 }
 
 type Path = Awaited<ReturnType<typeof import("./private.ts").privatePath>>;
-type Row = Settings["rows"][number];
 const asMode = (value: boolean | undefined): Mode =>
   value === undefined ? "default" : value ? "on" : "off";
 
@@ -75,14 +76,16 @@ export function resolve(
   });
   const revision = d.revision;
   const modes = prefs?.modes ?? {};
-  const rows: Row[] = [];
+  const rows: Settings["rows"] = [];
   for (const source of sources) {
     const returns = source === "returns";
     if (returns && !policy) continue;
-    const levels: Row["levels"] = [];
+    const chat = returns ? undefined : d.chat?.[source];
+    const account = policy?.[source];
+    const levels: Level[] = [];
     const push = (
       label: string,
-      action: Row["levels"][number]["action"],
+      action: Level["action"],
       mode: Mode,
       index = 0,
     ) => levels.push({ label, action, mode, index });
@@ -91,20 +94,15 @@ export function resolve(
       push(p.label, "place", asMode(p.policy[source]), i);
     };
     if (!returns && !start) place(0);
-    if (policy) push("Telegram account", "universal", asMode(policy[source]));
+    if (policy) push("Telegram account", "universal", asMode(account));
     if (!returns) {
       for (let i = start ? 0 : 1; i < places.length; i++) place(i);
-      push("This chat", "chat", d.chat?.[source] ?? "default");
+      push("This chat", "chat", chat ?? "default");
     }
     if (policy) push("This bot", "override", modes[source] ?? "default");
     const winner = levels.findLast((l) => l.mode !== "default");
-    const managed =
-      !!winner || !!modes[source] || (!returns && !!d.chat?.[source]);
-    const on = managed
-      ? winner?.mode === "on"
-      : returns
-        ? !!d.returnsSince
-        : !!d[source];
+    const managed = !!winner || !!modes[source] || !!chat;
+    const on = managed ? winner?.mode === "on" : active(d, source);
     rows.push({
       source,
       levels,
@@ -112,7 +110,7 @@ export function resolve(
       on,
     });
     if (d.paused || !managed) continue;
-    if (scope && policy?.[source] !== undefined && !modes[source]) {
+    if (scope && account !== undefined && !modes[source]) {
       modes[source] = "default";
       d.preferences = { scope, pin: d.pin, modes };
       d.revision++;
@@ -120,50 +118,37 @@ export function resolve(
     if (!returns) {
       // Mark a source once it follows a place. Never persist a copy of the
       // inherited choice as a local exception (including after a move).
-      if (winner?.action === "place" && !d.chat?.[source]) {
+      if (winner?.action === "place" && !chat) {
         (d.chat ??= {})[source] = "default";
         d.revision++;
       }
       set(d, source, on, now);
     } else if (on && policy) {
       const inherited = modes.returns === "default";
-      if (
-        inherited &&
-        d.returnsSince &&
-        policy.lastOff &&
-        d.returnsSince <= policy.lastOff
-      )
+      const lastOff = policy.lastOff ?? 0;
+      if (inherited && d.returnsSince && lastOff && d.returnsSince <= lastOff)
         set(d, source, false, now);
       if (!d.returnsSince && typeof link?.returns === "function") {
         const since = inherited
-          ? Math.max(
-              d.pinnedAt ?? 0,
-              policy.returnsFrom ?? now,
-              (policy.lastOff ?? 0) + 1,
-            )
+          ? Math.max(d.pinnedAt ?? 0, policy.returnsFrom ?? now, lastOff + 1)
           : now;
         set(d, source, true, since);
       }
     } else set(d, source, false, now);
   }
   if (revision !== d.revision) db.put(session, person, d);
-  const settings: Settings = {
-    version: createHash("sha256")
-      .update(
-        JSON.stringify([
-          person,
-          session,
-          path,
-          d.pin,
-          d.revision,
-          scope,
-          policy?.version,
-          places.map((p) => p.policy.version),
-        ]),
-      )
-      .digest("hex"),
-    rows,
-  };
+  const snapshot = JSON.stringify([
+    person,
+    session,
+    path,
+    d.pin,
+    d.revision,
+    scope,
+    policy?.version,
+    places.map((p) => p.policy.version),
+  ]);
+  const version = createHash("sha256").update(snapshot).digest("hex");
+  const settings: Settings = { version, rows };
   return { d, settings, scope, policy, places };
 }
 
@@ -176,21 +161,13 @@ export function configure(
   now: number,
 ) {
   const { d, settings, scope, policy, places } = live;
-  const { source, mode, action, index = 0 } = input;
-  const level = settings?.rows
+  const { source, mode, action, index = 0, revision, expected } = input;
+  if (!d || d.paused || !settings || !source || !mode) return stale;
+  if (revision !== d.revision || expected !== settings.version) return stale;
+  const level = settings.rows
     .find((r) => r.source === source)
     ?.levels.find((l) => l.action === action && l.index === index);
-  if (
-    !d ||
-    d.paused ||
-    !settings ||
-    !level ||
-    !source ||
-    !mode ||
-    input.revision !== d.revision ||
-    input.expected !== settings.version
-  )
-    return stale;
+  if (!level) return stale;
   if (action === "universal" || action === "place") {
     const place = action === "place" ? places[index] : undefined;
     const key = place?.key ?? scope;

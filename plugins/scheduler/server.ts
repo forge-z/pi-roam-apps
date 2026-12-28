@@ -1,6 +1,7 @@
 import {
   BACKGROUND_CONTEXT,
   ThingsList,
+  until,
   withAbortSignal,
   type Ctx,
   type SessionId,
@@ -28,12 +29,11 @@ async function available(session: SessionId, ctx: Ctx) {
     kind: Tools.name,
     from: "",
   });
-  const w = await list.list.watch(ctx);
-  const enabled = w.value.rows.some(
-    (r) => r.available && r.letIn && !r.blocked && !r.hidden,
+  const { rows } = await until(list.list, () => true, ctx);
+  return (
+    !ctx.abortSignal?.aborted &&
+    rows.some((r) => r.available && r.letIn && !r.blocked && !r.hidden)
   );
-  await w.stop();
-  return enabled && !ctx.abortSignal?.aborted;
 }
 export default defineFacet((host) => {
   serveToolSwitches(host, Tools, names, switches);
@@ -83,32 +83,25 @@ export default defineFacet((host) => {
         // tool, and no remote check until the owner seeds a watch.
         const inbox = channel("forge.scheduler.inbox.v1");
         const lifetime = new AbortController();
-        let db: DatabaseSync | undefined, service: Inbox | undefined;
+        let db: DatabaseSync | undefined, service: Inbox;
         const offer = (q: unknown) => {
           const offers = (q as { offers?: Inbox[] } | null)?.offers;
-          if (service && Array.isArray(offers)) offers.push(service);
+          if (Array.isArray(offers)) offers.push(service);
         };
         try {
           db = new DatabaseSync(join(dir, "inbox.sqlite"));
-          service = inboxWatch(db, ({ session }, request, signal, key, ready) =>
-            runtime.value.host.root(
-              async (root) => {
-                const id = session as SessionId;
-                if (!(await available(id, root))) throw Error();
-                return inboxSource(
-                  id,
-                  root,
-                  request,
-                  key,
-                  ready && (async () => (await available(id, root)) && ready()),
-                );
-              },
-              withAbortSignal(
-                AbortSignal.any([signal, lifetime.signal]),
-                BACKGROUND_CONTEXT,
-              ),
-            ),
-          );
+          service = inboxWatch(db, (link, request, signal, key, ready) => {
+            const id = link.session as SessionId;
+            const abort = AbortSignal.any([signal, lifetime.signal]);
+            const ctx = withAbortSignal(abort, BACKGROUND_CONTEXT);
+            return runtime.value.host.root(async (root) => {
+              const enabled = () => available(id, root);
+              if (!(await enabled())) throw Error();
+              const current =
+                ready && (async () => (await enabled()) && ready());
+              return inboxSource(id, root, request, key, current);
+            }, ctx);
+          });
           inbox.subscribe(offer);
         } catch {
           // An unavailable optional store must not bring down the ordinary agenda.

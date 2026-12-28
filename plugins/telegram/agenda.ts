@@ -1,9 +1,8 @@
 import { offerGoals } from "./goals.ts";
 import { offerReview } from "./approvals.ts";
 import { offerProactive } from "./proactive.ts";
-import { readReports, taskTick } from "./tasks.ts";
+import { digest, readReports, taskTick } from "./tasks.ts";
 import { bindInbox } from "./inbox.ts";
-import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
 import { quiet, offersFor } from "./options.ts";
@@ -152,7 +151,7 @@ export async function reminders(
   reports.subscribe(reader);
   const alerts = channel("forge.exa.telegram.v1");
   const scope = bindingScope(c);
-  const target = createHash("sha256").update(scope).digest("hex");
+  const target = digest(scope);
   const offer = (q: unknown) => {
     if (signal.aborted || !verified()) return;
     offersFor(c, q)?.push({

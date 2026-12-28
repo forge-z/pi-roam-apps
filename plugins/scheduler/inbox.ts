@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { hash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { advance, grid, nextSlot } from "./window.ts";
 
@@ -15,20 +15,36 @@ type Access = {
     signal: AbortSignal;
   }) => Promise<unknown>;
 };
-type State = {
+type Position = { cursor: number; head: number };
+type WindowState = Position & { due: number; expires: number; budget: number };
+type State = WindowState & {
   clock: string;
   zone: string;
-  due: number;
-  expires: number;
   remaining: number;
-  budget: number;
-  cursor: number;
-  head: number;
   seen: string;
 };
+const minute = (at: number) => Math.floor(at / 60000);
 const limit = 16;
 const notice = "Bot Inbox: new messages. Open the inbox to review.";
-const digest = (s: string) => createHash("sha256").update(s).digest("hex");
+const digest = (s: string) => hash("sha256", s);
+export const fingerprint = (...parts: string[]) =>
+  digest(JSON.stringify(parts));
+export function requireValid(valid: unknown): asserts valid {
+  if (!valid) throw Error();
+}
+export const record = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+export const exact = (
+  v: unknown,
+  ...keys: string[]
+): v is Record<string, unknown> =>
+  record(v) &&
+  Reflect.ownKeys(v).length === keys.length &&
+  keys.every((k) => Object.hasOwn(v, k));
+export const validSource = (s: unknown, bot: string): s is string =>
+  typeof s === "string" &&
+  s.startsWith(bot + "_") &&
+  /^[0-9a-f]{32}$/.test(s.slice(bot.length + 1));
 const handle = (s: unknown): s is string =>
   typeof s === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(s);
 
@@ -37,43 +53,29 @@ const handle = (s: unknown): s is string =>
 function page(
   value: unknown,
   source: string,
-  state?: Pick<State, "cursor" | "head">,
+  state?: Position,
   parseId = (id: unknown) => {
     if (!handle(id)) throw Error();
     return digest(id);
   },
 ) {
-  const p = value as Record<string, unknown>;
-  if (
-    !p ||
-    typeof p !== "object" ||
-    Array.isArray(p) ||
-    Reflect.ownKeys(p).length !== (state ? 4 : 2) ||
-    !Object.hasOwn(p, "source") ||
-    !Object.hasOwn(p, "head") ||
-    p.source !== source ||
-    typeof p.head !== "number" ||
-    !Number.isSafeInteger(p.head) ||
-    p.head < (state?.head ?? 0)
-  )
-    throw Error();
+  const keys = state ? ["source", "head", "after", "ids"] : ["source", "head"];
+  requireValid(exact(value, ...keys) && value.source === source);
+  const { head } = value;
+  requireValid(typeof head === "number" && Number.isSafeInteger(head));
+  requireValid(head >= (state?.head ?? 0));
   const ids: string[] = [];
   if (state) {
-    if (
-      !Object.hasOwn(p, "after") ||
-      !Object.hasOwn(p, "ids") ||
-      p.after !== state.cursor ||
-      !Array.isArray(p.ids) ||
-      p.ids.length !== Math.min(limit, p.head - state.cursor) ||
-      Reflect.ownKeys(p.ids).length !== p.ids.length + 1
-    )
-      throw Error();
-    for (let i = 0; i < p.ids.length; i++) {
-      if (!Object.hasOwn(p.ids, i)) throw Error();
-      ids.push(parseId(p.ids[i]));
+    const incoming = value.ids;
+    requireValid(value.after === state.cursor && Array.isArray(incoming));
+    requireValid(incoming.length === Math.min(limit, head - state.cursor));
+    requireValid(Reflect.ownKeys(incoming).length === incoming.length + 1);
+    for (let i = 0; i < incoming.length; i++) {
+      requireValid(Object.hasOwn(incoming, i));
+      ids.push(parseId(incoming[i]));
     }
   }
-  return { head: p.head, ids };
+  return { source, head, ids };
 }
 
 // Bound each individual I/O, not an async sequence that could continue
@@ -81,14 +83,21 @@ function page(
 async function bounded<T>(read: (signal: AbortSignal) => Promise<T>) {
   const signal = AbortSignal.timeout(5000);
   signal.throwIfAborted();
-  const result = await Promise.race([
-    new Promise<never>((_, reject) =>
-      signal.addEventListener("abort", () => reject(), { once: true }),
-    ),
-    read(signal),
-  ]);
-  signal.throwIfAborted();
-  return result;
+  const timeout = Promise.withResolvers<never>();
+  signal.addEventListener("abort", timeout.reject, { once: true });
+  try {
+    const result = await Promise.race([timeout.promise, read(signal)]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener("abort", timeout.reject);
+  }
+}
+
+// Reservations and commits must survive caller rollback. Never hold a
+// transaction across a reader call.
+function idle(db: DatabaseSync) {
+  if (db.isTransaction) throw Error("Bot Inbox needs an idle connection");
 }
 
 export function botInbox(
@@ -99,7 +108,7 @@ export function botInbox(
 ) {
   if (![owner, destination, source].every(handle))
     throw Error("Invalid binding");
-  const scope = digest(JSON.stringify([owner, destination, source]));
+  const scope = fingerprint(owner, destination, source);
   // No authority in SQLite: even restoring a cursor needs a live grant.
   db.exec(`CREATE TABLE IF NOT EXISTS inbox_v1(
     scope TEXT PRIMARY KEY, review TEXT NOT NULL, expires INTEGER NOT NULL,
@@ -107,7 +116,7 @@ export function botInbox(
     remaining INTEGER NOT NULL, budget INTEGER NOT NULL,
     cursor INTEGER, head INTEGER, seen TEXT NOT NULL) STRICT`);
   const sql = db.createTagStore();
-  let pending: { review: string; until: number } | undefined;
+  let pending: string | undefined;
 
   function prepare(clock: string, zone: string, checks: number) {
     const at = now();
@@ -123,8 +132,7 @@ export function botInbox(
       throw Error("Invalid Bot Inbox window");
     const due = nextSlot(at, clock, zone);
     if (due >= expires) throw Error("Choose a slot within 24 hours");
-    const until = Math.min(due, at + 900000);
-    const review = JSON.stringify({
+    pending = JSON.stringify({
       kind: "bot-inbox-new-v1",
       nonce: randomUUID(),
       owner,
@@ -132,7 +140,7 @@ export function botInbox(
       source,
       clock,
       zone,
-      approveBefore: until,
+      approveBefore: Math.min(due, at + 900000),
       due,
       expires,
       checks,
@@ -141,12 +149,11 @@ export function botInbox(
       budget: Math.min(3, checks),
       notice,
     });
-    pending = { review, until };
-    return review;
+    return pending;
   }
 
   function revoke(review: string) {
-    if (pending?.review === review) pending = undefined;
+    if (pending === review) pending = undefined;
     sql.run`DELETE FROM inbox_v1 WHERE scope=${scope} AND review=${digest(review)}`;
   }
 
@@ -160,13 +167,9 @@ export function botInbox(
 
   async function read(review: string, state?: State) {
     try {
+      const after = state?.cursor ?? null;
       const response = await bounded((signal) =>
-        access.read({
-          source,
-          after: state?.cursor ?? null,
-          limit: state ? limit : 0,
-          signal,
-        }),
+        access.read({ source, after, limit: state ? limit : 0, signal }),
       );
       return page(response, source, state);
     } catch {
@@ -175,25 +178,20 @@ export function botInbox(
     }
   }
 
-  // Conditional writes must commit independently, never inside a caller's
-  // rollbackable transaction. No transaction spans a reader call.
-  function requireAutocommit() {
-    if (db.isTransaction) throw Error("Bot Inbox needs an idle connection");
-  }
   function verifyAfterRead(review: string, before: number) {
-    requireAutocommit();
+    idle(db);
     if (now() >= before || !authorized(review)) {
       revoke(review);
       throw Error("Bot Inbox authorization ended");
     }
   }
   async function start(review: string) {
-    requireAutocommit();
-    if (!pending || pending.review !== review) return false;
-    const { until } = pending;
+    idle(db);
+    if (!pending || pending !== review) return false;
     pending = undefined;
-    if (now() >= until || !authorized(review)) return false;
-    const { expires, clock, zone, due, checks, budget } = JSON.parse(review);
+    const { approveBefore, expires, clock, zone, due, checks, budget } =
+      JSON.parse(review);
+    if (now() >= approveBefore || !authorized(review)) return false;
     const key = digest(review);
     sql.run`DELETE FROM inbox_v1 WHERE expires<=${now()}`;
     const inserted = sql.run`INSERT OR IGNORE INTO inbox_v1
@@ -201,13 +199,13 @@ export function botInbox(
         ${checks}, ${budget}, NULL, NULL, '[]')`;
     if (!inserted.changes) return false;
     const { head } = await read(review);
-    verifyAfterRead(review, until);
+    verifyAfterRead(review, approveBefore);
     return !!sql.run`UPDATE inbox_v1 SET cursor=${head}, head=${head}
       WHERE scope=${scope} AND review=${key} AND cursor IS NULL`.changes;
   }
 
   async function check(review: string) {
-    requireAutocommit();
+    idle(db);
     const key = digest(review);
     const r = sql.get`SELECT * FROM inbox_v1
       WHERE scope=${scope} AND review=${key}` as State | undefined;
@@ -259,84 +257,69 @@ export type Link = {
   main: () => Promise<string | undefined>;
 };
 export type Hit = {
-  kind: "agent" | "notice" | "failure";
+  kind: Mode | "failure";
   main: string;
   bot: string;
   ids: string[];
   current: (dispatch?: boolean) => Promise<boolean>;
 };
+type Mode = "notice" | "agent";
+export type Cursor = { source: string; after: number };
+type Review = { text: string; active: boolean; token?: string };
 export type Inbox = {
-  review(
-    link: Link,
-  ): Promise<{ text: string; active: boolean; token?: string }>;
-  change(
-    link: Link,
-    token: string,
-    mode: "off" | "notice" | "agent",
-  ): Promise<string>;
+  review(link: Link): Promise<Review>;
+  change(link: Link, token: string, mode: "off" | Mode): Promise<string>;
   due(link: Link): boolean;
   check(link: Link, busy?: boolean): Promise<Hit | undefined>;
 };
 export type Probe = (
   link: Link,
-  request: undefined | {} | { source: string; after: number },
+  request: undefined | {} | Cursor,
   signal: AbortSignal,
   expectedKey?: string,
   ready?: () => Promise<boolean>,
 ) => Promise<{ key: string; bot: string; page?: unknown }>;
 
-type Watch = {
+type Watch = WindowState & {
   scope: string;
   grant: string;
   pin: string;
-  mode: "notice" | "agent";
-  due: number;
-  expires: number;
-  budget: number;
+  mode: Mode;
   failed: number;
   generation: string | null;
-  head: number;
-  cursor: number;
 };
-type Approval = {
-  scope: string;
-  pin: string;
+type Approval = Pick<Watch, "scope" | "pin" | "due" | "expires"> & {
   main: string;
   stop?: string;
-  due: number;
   until: number;
-  expires: number;
 };
 const zone = "America/Sao_Paulo";
 const local = (ms: number) =>
   Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone);
 const stamp = (ms: number) =>
   local(ms).toPlainDateTime().toString({ smallestUnit: "second" });
-function inWindow(ms: number) {
-  const t = local(ms);
+function inWindow(t: Temporal.ZonedDateTime) {
   return t.hour >= 7 && (t.hour < 22 || (t.hour === 22 && !t.minute));
 }
 function nextMinute(ms: number) {
-  const next = Math.floor(ms / 60000) * 60000 + 60000;
-  if (inWindow(next)) return next;
+  const next = (minute(ms) + 1) * 60000;
   const t = local(next);
+  if (inWindow(t)) return next;
   return t.add({ days: t.hour >= 22 ? 1 : 0 }).withPlainTime("07:00")
     .epochMilliseconds;
 }
 const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const present = (s: unknown): s is string =>
   typeof s === "string" && !!s.trim();
-function scopeOf(link: Link) {
-  const { session, owner, target } = link;
+function scopeOf({ session, owner, target }: Link) {
   if (!present(session) || !present(owner) || !sha(target)) return "";
-  return digest(JSON.stringify([session, owner, target]));
+  return fingerprint(session, owner, target);
 }
+const event =
+  /^([tr])_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:_([1-9]\d*))?$/;
 function eventId(id: unknown) {
   if (typeof id !== "string" || id.length > 55) throw Error();
-  const match =
-    /^([tr])_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:_([1-9]\d*))?$/.exec(
-      id,
-    );
+  const match = event.exec(id);
   if (
     !match ||
     (match[1] === "r" ? !Number.isSafeInteger(Number(match[2])) : !!match[2])
@@ -350,17 +333,13 @@ function eventId(id: unknown) {
 export function validatePage(
   value: unknown,
   bot: string,
-  cursor?: { source: string; after: number },
+  cursor?: Cursor,
   previous = 0,
 ) {
-  const source = cursor?.source ?? (value as { source?: unknown })?.source;
-  if (
-    typeof source !== "string" ||
-    !source.startsWith(bot + "_") ||
-    !/^[a-f0-9]{32}$/.test(source.slice(bot.length + 1))
-  )
-    throw Error();
-  const { head, ids } = page(
+  requireValid(record(value));
+  const source = cursor?.source ?? value.source;
+  requireValid(validSource(source, bot));
+  const result = page(
     value,
     source,
     cursor
@@ -368,8 +347,8 @@ export function validatePage(
       : undefined,
     eventId,
   );
-  if (new Set(ids).size !== ids.length) throw Error();
-  return { source, head, ids };
+  if (new Set(result.ids).size !== result.ids.length) throw Error();
+  return result;
 }
 
 // Private owner callbacks only. The local probe never opens a remote connection.
@@ -379,10 +358,7 @@ export function inboxWatch(
   probe: Probe,
   now = Date.now,
 ): Inbox {
-  function idle() {
-    if (db.isTransaction) throw Error("Bot Inbox needs an idle connection");
-  }
-  idle();
+  idle(db);
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS inbox_watch(
       scope TEXT PRIMARY KEY, grant TEXT UNIQUE NOT NULL, pin TEXT NOT NULL,
@@ -396,11 +372,11 @@ export function inboxWatch(
   sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
   const pending = new Map<string, Approval>();
   function revoke(grant: string) {
-    idle();
-    return sql.run`DELETE FROM inbox_watch WHERE grant=${grant}`.changes;
+    idle(db);
+    sql.run`DELETE FROM inbox_watch WHERE grant=${grant}`;
   }
-  function live(link: Link, r: Watch, reserved: boolean) {
-    idle();
+  function live(link: Link, r: Watch, reserved = true) {
+    idle(db);
     return (
       scopeOf(link) === r.scope &&
       !!sql.get`SELECT 1 FROM inbox_watch
@@ -408,63 +384,72 @@ export function inboxWatch(
       AND (${reserved ? 1 : 0}=0 OR due=${r.due})`
     );
   }
+  // Preview checks the scope. Approved reads also check the grant and pin.
   async function identify(
     link: Link,
-    valid: () => boolean,
-    keyToCheck?: string,
+    binding: string | Watch,
+    reserved = true,
+    expected?: string,
   ) {
-    if (!valid()) throw Error();
-    const main = await bounded(() => link.main());
-    if (!present(main) || !valid()) throw Error();
-    const { key, bot } = await bounded((signal) =>
-      probe(link, undefined, signal, keyToCheck),
-    );
-    if (
-      !valid() ||
-      !sha(key) ||
-      typeof bot !== "string" ||
-      !/^[a-z][a-z0-9_]{0,23}$/.test(bot)
-    )
-      throw Error();
-    if ((await bounded(() => link.main())) !== main || !valid()) throw Error();
-    return { main, key, bot, pin: digest(JSON.stringify([main, key, bot])) };
-  }
-  async function verify(link: Link, r: Watch, reserved = true, key?: string) {
+    const r = typeof binding === "string" ? undefined : binding;
+    const valid = () =>
+      r ? live(link, r, reserved) : scopeOf(link) === binding;
     try {
-      const who = await identify(link, () => live(link, r, reserved), key);
-      if (who.pin === r.pin && live(link, r, reserved)) return who;
+      requireValid(valid());
+      const main = await bounded(() => link.main());
+      if (!present(main) || !valid()) throw Error();
+      const ready = async () => (await link.main()) === main && valid();
+      const { key, bot } = await bounded((signal) =>
+        probe(link, undefined, signal, expected, expected ? ready : undefined),
+      );
+      requireValid(valid() && sha(key));
+      requireValid(
+        typeof bot === "string" && /^[a-z][a-z0-9_]{0,23}$/.test(bot),
+      );
+      requireValid(await bounded(ready));
+      const pin = fingerprint(main, key, bot);
+      if (!r || r.pin === pin) return { main, key, bot, pin };
     } catch {
       /* No provider diagnostics in Telegram. */
     }
     // Never let an older slot or delivery revoke a newer reservation or warning.
-    idle();
-    sql.run`DELETE FROM inbox_watch WHERE grant=${r.grant} AND failed=${r.failed}
-      AND (${reserved ? 1 : 0}=0 OR due=${r.due})`;
-    return undefined;
+    if (r) {
+      idle(db);
+      sql.run`DELETE FROM inbox_watch WHERE grant=${r.grant} AND failed=${r.failed}
+        AND (${reserved ? 1 : 0}=0 OR due=${r.due})`;
+    }
   }
 
-  const sameMinute = (at: number) =>
-    Math.floor(now() / 60000) === Math.floor(at / 60000);
-  function read(
+  const sameMinute = (at: number) => minute(now()) === minute(at);
+  async function read(
     link: Link,
     r: Watch,
-    who: { key: string; main: string },
-    request: {} | { source: string; after: number },
+    who: { key: string; main: string; bot: string },
     at?: number,
   ) {
-    // Native MCP may still be connecting when the owner presses Stop.
-    return bounded((signal) =>
-      probe(
-        link,
-        request,
-        signal,
-        who.key,
-        async () =>
-          (await link.main()) === who.main &&
-          live(link, r, true) &&
-          (at === undefined || sameMinute(at)),
-      ),
+    const timely = () => at === undefined || sameMinute(at);
+    const cursor =
+      at === undefined
+        ? undefined
+        : { source: who.bot + "_" + r.generation, after: r.cursor };
+    // Keep the expected cursor private. MCP can still be connecting at Stop.
+    const ready = async () =>
+      (await link.main()) === who.main && live(link, r) && timely();
+    const result = bounded((signal) =>
+      probe(link, { ...cursor }, signal, who.key, ready),
     );
+    // Only a poll can issue a warning, and only after revalidating access.
+    const response = await (cursor ? result.catch(() => undefined) : result);
+    if (!timely() || !(await identify(link, r)) || !live(link, r)) return;
+    if (response && (response.key !== who.key || response.bot !== who.bot)) {
+      revoke(r.grant);
+      return;
+    }
+    try {
+      return validatePage(response?.page, who.bot, cursor, r.head);
+    } catch {
+      return null; // Invalid page, unlike a stale or revoked read (undefined).
+    }
   }
 
   const unavailable =
@@ -473,7 +458,7 @@ export function inboxWatch(
   const stopped =
     "Bot Inbox stopped. Already launched work is not cancelled. Other Crons unchanged.";
   async function review(link: Link) {
-    idle();
+    idle(db);
     const scope = scopeOf(link);
     if (!scope) return { text: unavailable, active: false };
     sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
@@ -482,11 +467,8 @@ export function inboxWatch(
         Watch | undefined;
     for (const [token, item] of pending)
       if (item.scope === scope || item.until <= now()) pending.delete(token);
-    let who;
-    try {
-      who = await identify(link, () => scopeOf(link) === scope);
-      if (r && (who.pin !== r.pin || !live(link, r, false))) throw Error();
-    } catch {
+    const who = await identify(link, scope);
+    if (!who || (r && (who.pin !== r.pin || !live(link, r, false)))) {
       if (r) revoke(r.grant);
       return {
         text: r ? stopped + " " + unavailable : unavailable,
@@ -501,23 +483,17 @@ export function inboxWatch(
     for (const item of pending.values())
       if (item.scope === scope) return { text: stale, active: false };
     const token = randomBytes(16).toString("base64url");
-    pending.set(token, {
-      scope,
-      main: who.main,
-      pin: who.pin,
-      stop: r?.grant,
-      due,
-      until,
-      expires,
-    });
-    const title = `Bot Inbox · ${who.bot}.changes · dedicated read-only connection ${who.key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(who.main).slice(0, 12)}`;
+    const { main, key, bot, pin } = who;
+    const stop = r?.grant;
+    pending.set(token, { scope, main, pin, stop, due, until, expires });
+    const title = `Bot Inbox · ${bot}.changes · dedicated read-only connection ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
     const text = r
       ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
       : [
           title,
           "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check. Overnight events wait.",
           `Every 60 seconds, 07:00–22:00 inclusive (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 901 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
-          "Alerts only: “Bot Inbox: new messages. Open the inbox to review.” No AI.",
+          `Alerts only: “${notice}” No AI.`,
           "Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools, not the monitor login, to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.",
           `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
@@ -526,12 +502,8 @@ export function inboxWatch(
 
   // Reserve the approval before any baseline I/O. A crash before seeding
   // leaves an inert reservation expiring at the original confirmation deadline.
-  async function change(
-    link: Link,
-    token: string,
-    mode: "off" | "notice" | "agent",
-  ) {
-    idle();
+  async function change(link: Link, token: string, mode: "off" | Mode) {
+    idle(db);
     const a = pending.get(token);
     pending.delete(token);
     if (!a || a.scope !== scopeOf(link) || now() >= a.until) return stale;
@@ -553,18 +525,12 @@ export function inboxWatch(
       VALUES(${a.scope},${grant},${a.pin},${mode},${a.due},${a.until}) RETURNING *` as
         Watch | undefined;
     if (!r) return stale;
-    const who = await verify(link, r);
-    if (!who || !live(link, r, true)) return unavailable;
+    const who = await identify(link, r);
+    if (!who || !live(link, r)) return unavailable;
     try {
-      const response = await read(link, r, who, {});
-      if (
-        !(await verify(link, r)) ||
-        !live(link, r, true) ||
-        response.key !== who.key ||
-        response.bot !== who.bot
-      )
-        throw Error();
-      const { source, head } = validatePage(response.page, who.bot);
+      const result = await read(link, r, who);
+      if (!result || !live(link, r)) throw Error();
+      const { source, head } = result;
       if (
         !sql.run`UPDATE inbox_watch SET generation=${source.slice(-32)}, head=${head}, cursor=${head}, expires=${a.expires}
          WHERE grant=${grant} AND generation IS NULL AND expires>${now()}`
@@ -578,16 +544,23 @@ export function inboxWatch(
     }
   }
 
+  // A new approval can only start in a future minute. Skip repeated ticks
+  // after a miss or a durable claim. Never cache permission to poll.
+  const empty = new WeakMap<Link, number>();
   function due(link: Link) {
     const at = now();
-    return (
-      !!sql.get`SELECT 1 FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
+    if (empty.get(link) === minute(at)) return false;
+    if (
+      sql.get`SELECT 1 FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
       AND failed=0 AND budget>0 AND due<=${at} AND expires>${at}` &&
-      inWindow(at)
-    );
+      inWindow(local(at))
+    )
+      return true;
+    empty.set(link, minute(at));
+    return false;
   }
   function commit(r: Watch, ids: string[], head: number) {
-    idle();
+    idle(db);
     db.exec("BEGIN IMMEDIATE");
     try {
       const saved = sql.run`UPDATE inbox_watch SET head=${head}, cursor=cursor+${ids.length}, budget=budget-1
@@ -603,30 +576,19 @@ export function inboxWatch(
     }
   }
   async function check(link: Link, busy = false): Promise<Hit | undefined> {
-    idle();
+    idle(db);
     const at = now();
-    if (!inWindow(at)) return;
+    if (!inWindow(local(at))) return;
     const r =
       sql.get`UPDATE inbox_watch SET due=${nextMinute(at)} WHERE scope=${scopeOf(link)}
       AND generation IS NOT NULL AND failed=0 AND budget>0 AND expires>${at} AND due<=${at}
       RETURNING *` as Watch | undefined;
     if (!r) return;
-    const who = await verify(link, r);
-    if (!who || !live(link, r, true) || !sameMinute(at)) return;
-    const source = who.bot + "_" + r.generation;
-    const response = await read(
-      link,
-      r,
-      who,
-      { source, after: r.cursor },
-      at,
-    ).catch(() => undefined);
-    if (!sameMinute(at)) return;
-    if (!(await verify(link, r)) || !live(link, r, true)) return;
-    if (response && (response.key !== who.key || response.bot !== who.bot)) {
-      revoke(r.grant);
-      return;
-    }
+    empty.set(link, minute(at));
+    const who = await identify(link, r);
+    if (!who || !live(link, r) || !sameMinute(at)) return;
+    const page = await read(link, r, who, at);
+    if (page === undefined || !sameMinute(at) || !live(link, r)) return;
     const hit = (ids: string[]): Hit => ({
       kind: r.failed ? "failure" : r.mode,
       ids,
@@ -634,37 +596,30 @@ export function inboxWatch(
       bot: who.bot,
       current: async (dispatch = false) => {
         try {
+          const key = dispatch && !r.failed ? who.key : undefined;
           return (
-            !!(await verify(
-              link,
-              r,
-              false,
-              dispatch && !r.failed ? who.key : undefined,
-            )) && live(link, r, false)
+            !!(await identify(link, r, false, key)) && live(link, r, false)
           );
         } catch {
           return false; // e.g. shutdown while waiting for delivery
         }
       },
     });
-    try {
-      const { ids, head } = validatePage(
-        response?.page,
-        who.bot,
-        { source, after: r.cursor },
-        r.head,
-      );
-      if (!sameMinute(at) || (busy && r.mode === "agent")) return;
-      if (ids.length && commit(r, ids, head)) return hit(ids);
-    } catch {
-      // Preserve revocability for one generic warning, never poll or retry.
-      if (
-        sql.run`UPDATE inbox_watch SET failed=1 WHERE grant=${r.grant} AND due=${r.due} AND failed=0 AND expires>${now()}`
-          .changes
-      ) {
-        r.failed = 1;
-        return hit([]);
+    if (page) {
+      if (busy && r.mode === "agent") return;
+      const { ids, head } = page;
+      try {
+        return ids.length && commit(r, ids, head) ? hit(ids) : undefined;
+      } catch {
+        // A repeated event also invalidates the stream.
       }
+    }
+    // Preserve revocability for one generic warning, never poll or retry.
+    const failed = sql.run`UPDATE inbox_watch SET failed=1
+      WHERE grant=${r.grant} AND due=${r.due} AND failed=0 AND expires>${now()}`;
+    if (failed.changes) {
+      r.failed = 1;
+      return hit([]);
     }
   }
   return { review, change, due, check };

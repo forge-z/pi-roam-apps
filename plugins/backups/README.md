@@ -13,7 +13,7 @@
 
 ## Human-operated offline drill
 
-Use a clean shutdown or a consistent offline copy taken while stopped. The command **cannot prove Pi is stopped**. Never delete sidecars to force a copy. Wait for active work and deliveries to settle first. Use private local storage, no shared terminals or synced staging. Create private directories (0700), with key storage on separate protected media. From this plugin directory, substitute your own paths; `SERVER` names the offline server directory, not the Pi data root. File and staging destinations must not exist. Use canonical paths without symlinks. Never paste keys into chat or arguments.
+Use a clean shutdown or a consistent offline copy taken while stopped. The command **cannot prove Pi is stopped**. Never delete sidecars to force a copy. Wait for active work and deliveries to settle first. Use private local storage, no shared terminals or synced staging. Create private directories (0700), with key storage on separate protected media. From this plugin directory, substitute your own paths; `SERVER` names the offline server directory, not the Pi data root. Keep `KEY_FILE` and `NEW_ARCHIVE` outside `SERVER`: `pack-stopped` rejects paths inside the source directory. File and staging destinations must not exist. Use canonical paths without symlinks. Never paste keys into chat or arguments.
 
 ```sh
 node offline.mjs keygen KEY_FILE

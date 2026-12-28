@@ -19,12 +19,15 @@ Set the default in **Global → Settings → Agent tools → Office**. For an ex
 `forge__office__tools__document` operates on direct children of the current session's machine uploads folder, not arbitrary paths. Use `file` with the exact basename including the upload prefix. `format` is `xlsx`, `docx` or `pptx`. Only the owner and this private session’s authorized worker on This device can use the desk. Unlike 0.1, remote uploads and shared sessions are not supported.
 
 - `status` probes the pinned engine (pass any supported format). `inspect` validates first, then previews `view: "outline"` or `"text"` up to 12,000 characters. Larger CLI output can fail the process limit.
-- `create` or `edit`: supply 1–30 `changes`, each with a literal `value` (1–500 characters on one line, no outer whitespace). No `file` for creation. Outputs have fresh random names. The original is not passed to the engine; it works on a temporary copy.
-- XLSX: `target: "/Inputs/A1"` (new: `/Sheet1/A1`). Plain decimal numbers with up to 15 digits or text; no formula entry. DOCX: create one paragraph per value, edit a run like `/body/p[1]/r[1]`. PPTX: create one titled slide per value, edit a shape like `/slide[1]/shape[1]`. Omit targets for new paragraphs and slides.
+- `create` or `edit`: supply 1–30 `changes`. Always pass `value` as a literal string, even for numbers (1–500 characters on one line, no outer whitespace). No `file` for creation. Outputs have fresh random names. The engine works on a temporary copy, never the original.
+- XLSX: `{ target: "/Inputs/A1", value: "10" }` (use `/Sheet1/A1` for a new workbook). Office recognizes plain decimals with up to 15 digits total, no extra leading zeros and a decimal point if needed. It accepts `"-1"` as a number but rejects nonnumeric values starting with `=`, `+`, `@` or `-`. Other values are literal text. No formula entry.
+- DOCX: create one paragraph per value, edit a run like `/body/p[1]/r[1]`. PPTX: create one titled slide per value, edit a shape like `/slide[1]/shape[1]`. Omit targets for new paragraphs and slides.
 
 ## Limits
 
-Trusted standard documents only. 8 MiB compressed, 32 MiB inflated, 1,500 entries. A conservative ZIP/UTF-8 XML screen checks sizes, CRC and common unsafe parts; it may reject valid material including hyperlinks. No macros, encrypted packages, external relationships, embedded objects or signatures supported. Not a malware scanner. The engine can add its own document metadata. Invalid inputs, failed batches, invalid outputs, lost ZIP parts or changes to detected worksheet formulas/merged ranges block publication. These comparisons are heuristic, not full XML equivalence. A failed write can leave an incomplete new upload. Never distribute it without a success result.
+Trusted standard documents only. 8 MiB compressed, 32 MiB inflated, 1,500 entries. A conservative ZIP/UTF-8 XML screen checks sizes, CRC and common unsafe parts; it may reject valid material including hyperlinks. No macros, encrypted packages, external relationships, embedded objects or signatures supported. Not a malware scanner. The engine can add its own document metadata. Invalid inputs, failed batches, invalid outputs, lost ZIP parts or changes to detected worksheet formulas/merged ranges block publication. These comparisons are heuristic, not full XML equivalence.
+
+Office writes to a temporary file before publishing the copy. If the write fails, Office tries to remove the temporary file and does not publish a partial copy. A crash can leave files behind. Only distribute a copy after Office confirms success.
 
 **Structural validation does not verify appearance or totals.** Spreadsheet formula caches can disappear after edits. Recalculate in Excel. A zero warning count does not certify freshness. Check Office formatting, number/date interpretation and layout, especially rich text and shapes, before distribution. Synthetic checks do not replace real Office compatibility testing.
 
@@ -52,7 +55,7 @@ After **Take control**, tap a recognized cell in the text grid, a numbered Word 
 
 In **Visual preview**, jump to a sheet, section or slide, zoom with **+ / −**, and scroll or fit. Presentations also have a shortcut to read shape 1 of the displayed slide. The PNG itself is not editable. A field may represent only part of the displayed text. If a shortcut is absent or ambiguous (for example a Word paragraph identified by metadata), use **Read field** with the exact position. Unsupported fields and formulas remain protected.
 
-**0.4.1** · XLSX checks recognize merged ranges with either XML quote style and spaces around the equals sign. These checks are not full spreadsheet validation. A failed staging write triggers cleanup.
+**0.4.1** · XLSX checks recognize merged ranges with either XML quote style and spaces around the equals sign. These checks are not full spreadsheet validation.
 
 ### 0.4.2 · Editing across tabs
 

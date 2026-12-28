@@ -13,7 +13,7 @@
 
 ## Ensaio offline pelo proprietário
 
-Use um desligamento normal ou uma cópia consistente feita com o Pi parado. O comando **não comprova que o Pi está parado**. Nunca apague arquivos auxiliares para forçar uma cópia. Aguarde a conclusão de trabalhos e entregas. Use armazenamento privado, sem terminal compartilhado nem sincronização da pasta temporária. Prepare pastas privadas (0700), com a chave em mídia protegida separada. Na pasta deste plugin, substitua os nomes abaixo por caminhos locais sem links simbólicos. `SERVER` é a pasta do servidor offline, não a raiz de dados do Pi. Arquivos de destino e pasta de extração não podem existir. Nunca cole chaves no chat nem na linha de comando.
+Use um desligamento normal ou uma cópia consistente feita com o Pi parado. O comando **não comprova que o Pi está parado**. Nunca apague arquivos auxiliares para forçar uma cópia. Aguarde a conclusão de trabalhos e entregas. Use armazenamento privado, sem terminal compartilhado nem sincronização da pasta temporária. Prepare pastas privadas (0700), com a chave em mídia protegida separada. Na pasta deste plugin, substitua os nomes abaixo por caminhos locais sem links simbólicos. `SERVER` é a pasta do servidor offline, não a raiz de dados do Pi. Mantenha `KEY_FILE` e `NEW_ARCHIVE` fora de `SERVER`: o comando `pack-stopped` rejeita caminhos dentro da pasta de origem. Arquivos de destino e pasta de extração não podem existir. Nunca cole chaves no chat nem na linha de comando.
 
 ```sh
 node offline.mjs keygen KEY_FILE

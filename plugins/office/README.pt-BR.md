@@ -19,12 +19,15 @@ Em **Global → Settings → Agent tools → Office**, defina o padrão. Para ab
 `forge__office__tools__document` só trabalha com arquivos diretamente na pasta de uploads da sessão na máquina atual. Informe `file` com o nome exato, incluindo o prefixo do upload. `format`: `xlsx`, `docx` ou `pptx`. Somente o dono e o worker autorizado da sessão privada em This device podem usar o painel. Diferentemente da versão 0.1, não aceita uploads remotos nem sessões compartilhadas.
 
 - `status` testa o motor (informe qualquer formato aceito). `inspect` valida e mostra `view: "outline"` ou `"text"` até 12 mil caracteres. Saídas muito grandes podem exceder o limite do processo.
-- `create` ou `edit`: 1 a 30 itens em `changes`, cada um com `value` literal em uma linha de 1 a 500 caracteres, sem espaços nas pontas. Não informe `file` ao criar. A saída recebe nome aleatório. O motor trabalha em cópia temporária, nunca no original.
-- XLSX: `target: "/Inputs/A1"` (novo: `/Sheet1/A1`). Decimais simples com até 15 dígitos ou texto; não insere fórmulas. DOCX: cria um parágrafo por valor ou altera um trecho como `/body/p[1]/r[1]`. PPTX: cria um slide com título por valor ou altera uma forma como `/slide[1]/shape[1]`. Omita o destino ao criar parágrafos e slides.
+- `create` ou `edit`: informe de 1 a 30 itens em `changes`. Passe `value` sempre como texto, mesmo para números (1 a 500 caracteres em uma linha, sem espaços nas pontas). Não informe `file` ao criar. A saída recebe nome aleatório. O motor trabalha em cópia temporária, nunca no original.
+- XLSX: `{ target: "/Inputs/A1", value: "10" }` (use `/Sheet1/A1` ao criar uma planilha). O Office reconhece decimais simples de até 15 dígitos no total, sem zeros extras à esquerda e com ponto decimal quando necessário. Aceita `"-1"` como número, mas recusa valores não numéricos que começam com `=`, `+`, `@` ou `-`. Os demais valores são texto literal. Não é possível inserir fórmulas.
+- DOCX: cria um parágrafo por valor ou altera um trecho como `/body/p[1]/r[1]`. PPTX: cria um slide com título por valor ou altera uma forma como `/slide[1]/shape[1]`. Omita o destino ao criar parágrafos e slides.
 
 ## Limites
 
-Apenas documentos comuns de origem confiável. Até 8 MiB compactados, 32 MiB expandidos e 1.500 entradas. A análise conservadora de ZIP e XML UTF-8 verifica tamanhos, CRC e componentes de risco conhecidos. Pode rejeitar arquivos válidos, inclusive com links. Não suporta macros, criptografia, relações externas, objetos incorporados nem assinaturas. Não é antivírus. O motor pode adicionar metadados próprios. Bloqueia a entrega se a validação de entrada ou saída falhar, o lote falhar, faltarem componentes ou mudarem as fórmulas ou mesclagens detectadas. A comparação é heurística. Falhas de gravação podem deixar um novo arquivo parcial. Só use a cópia após confirmação de sucesso.
+Apenas documentos comuns de origem confiável. Até 8 MiB compactados, 32 MiB expandidos e 1.500 entradas. A análise conservadora de ZIP e XML UTF-8 verifica tamanhos, CRC e componentes de risco conhecidos. Pode rejeitar arquivos válidos, inclusive com links. Não suporta macros, criptografia, relações externas, objetos incorporados nem assinaturas. Não é antivírus. O motor pode adicionar metadados próprios. Bloqueia a entrega se a validação de entrada ou saída falhar, o lote falhar, faltarem componentes ou mudarem as fórmulas ou mesclagens detectadas. A comparação é heurística.
+
+O Office grava a cópia em um arquivo temporário antes de publicá-la. Se a gravação falhar, o Office tenta remover o arquivo temporário e não publica uma cópia parcial. Uma interrupção abrupta pode deixar arquivos na pasta. Só use a cópia após a confirmação de sucesso.
 
 **A validação estrutural não garante aparência nem totais.** O cache de fórmulas pode desaparecer. Recalcule no Excel mesmo se não houver aviso de cache ausente. Confira números, datas, formatação e layout no Office, especialmente textos mistos e formas. Os testes sintéticos não substituem essa conferência.
 
@@ -52,7 +55,7 @@ Após **Take control**, toque numa célula reconhecida na grade de texto, num pa
 
 Em **Visual preview**, vá direto a uma aba, seção ou slide, use **+ / −** e role ou ajuste a imagem. Em apresentações, há um atalho para ler a primeira forma do slide exibido. O PNG não é editável. O campo pode representar só parte do texto. Se o atalho estiver ausente ou ambíguo (por exemplo, um parágrafo identificado por metadados), use **Read field** com a posição exata. Campos incompatíveis e fórmulas continuam protegidos.
 
-**0.4.1** · A conferência de intervalos mesclados no XLSX aceita os dois tipos de aspas XML e espaços em torno do sinal de igualdade. Não é uma validação completa da planilha. Se a gravação temporária falhar, o plugin tenta remover a cópia parcial.
+**0.4.1** · A conferência de intervalos mesclados no XLSX aceita os dois tipos de aspas XML e espaços em torno do sinal de igualdade. Não é uma validação completa da planilha.
 
 ### 0.4.2 · Edição em várias abas
 

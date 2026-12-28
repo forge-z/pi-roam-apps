@@ -44,6 +44,8 @@ Refresh the inbox manually. Monitor settings, last reported schedule, summaries,
 
 With the owner's approval, set `privatePanel` in the server's `forge.exa.json` to the ID of the owner's connected Exa panel (not its key). Remove that setting to disable. Agents in owner-only private sessions without a local panel can use `search`, `getContents`, `answer` and `findSimilar` across projects. These calls spend the selected account's credits. Keep queries public. Setup, jobs, monitor feed and account management stay in the source session. No key is copied. A local panel takes precedence; shared sessions cannot use the fallback. Disconnecting the source stops new calls. Reconnecting it makes its new owner-connected key available until the setting is removed.
 
+To check the default without an HTTP request to Exa, use the generic call `request({operation:"search",json:"{}"})` in an owner-only private session without a local panel. Expect the local error `A JSON body is required`. The direct `search` tool requires `query` and builds the body for you.
+
 **0.3.2** · The Webset items shortcut pre-fills the selected Webset in the advanced request draft. Review it before sending.
 
 **0.3.3** · Connecting, disconnecting, enrolling a monitor or reading the connected panel’s feed retries cleanup of API keys and webhook secrets. The server journals opaque handles, not secret values. An index change can succeed before Vault removal finishes. After an interruption, check the current state before retrying. Cleanup skips linked handles and cannot recover unrecorded orphans, including a crash between Vault creation and journaling.

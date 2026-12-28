@@ -390,3 +390,47 @@ test("direct replies require separate live approval on an existing agent watch",
     0,
   );
 });
+
+test("one approval starts direct replies only for a reviewed writable agent mailbox", async (t) => {
+  for (const mode of ["agent", "notice"]) {
+    const f = fixture(t);
+    let canReply = true;
+    const open = () =>
+      inboxWatch(
+        f.db,
+        async (_, q) => ({
+          bot: f.bot,
+          key: f.key,
+          shared: "d".repeat(64),
+          canReply,
+          page: {
+            source,
+            head: q?.after === undefined ? 0 : 1,
+            ...(q?.after === undefined ? {} : { after: 0, ids: [post] }),
+          },
+        }),
+        () => f.at,
+      );
+    f.watch = open();
+    const card = await f.review();
+    assert.equal(card.toggle, "reply");
+    assert.match(card.text, /Watch & reply.*fixture_box\.reply/);
+    canReply = false;
+    if (mode === "agent") {
+      assert.match(await f.change(card.token, mode), /not started/);
+      assert.equal(f.row(), undefined);
+      canReply = true;
+      await f.enable(mode);
+    } else {
+      canReply = true;
+      await f.change(card.token, mode);
+    }
+    f.watch = open();
+    const hit = await f.check(1);
+    assert.equal(hit.replies, mode === "agent");
+    assert.equal(
+      (await f.review()).toggle,
+      mode === "agent" ? "summary" : undefined,
+    );
+  }
+});

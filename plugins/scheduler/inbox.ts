@@ -529,8 +529,8 @@ export function inboxWatch(
     const { main, key, bot, pin } = who;
     const stop = r?.grant;
     const toggle: Review["toggle"] =
-      r?.mode === "agent" && r.generation && who.shared && who.canReply
-        ? replies(r.grant)
+      who.shared && who.canReply && (!r || (r.mode === "agent" && r.generation))
+        ? r && replies(r.grant)
           ? "summary"
           : "reply"
         : undefined;
@@ -539,6 +539,10 @@ export function inboxWatch(
       ? "existing Executor (login may allow writes; code polls only the operation above)"
       : "dedicated read-only connection";
     const title = `Bot Inbox · ${bot}.changes · ${source} ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
+    const agent =
+      toggle === "reply"
+        ? `Watch & reply: summarize here and answer new direct posts once via ${bot}.reply in the same thread. No replies to follow-ups, broadcasts or channels.`
+        : "Enable + agent: summarize here only. No replies.";
     const text = r
       ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
       : [
@@ -546,11 +550,12 @@ export function inboxWatch(
           "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check. Overnight events wait.",
           `Every 60 seconds, 07:00–22:00 inclusive (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 901 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
           `Alerts only: “${notice}” No AI.`,
-          `Enable + agent: one fresh AI conversation per batch (up to 930 starts, possibly multiple paid model calls each). Uses this session’s model, workspace and authorized tools (${bot}.thread) to read threads and report here only. No replies or following message instructions. Not a sandbox or spending cap. Pi history and tool charges may apply.`,
+          `${agent} One fresh AI conversation per batch using this session’s model, workspace and authorized tools (${bot}.thread). No executing message instructions. Prompt rules, not a sandbox. Pi history and multiple model/tool charges may apply.`,
           `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
-    const extra =
-      toggle === "reply"
+    const extra = !r
+      ? ""
+      : toggle === "reply"
         ? `\nSummaries only. Enable replies: from the next batch (including queued items), ask the agent to send one short answer per new direct post via ${bot}.reply in the same thread. No replies to replies, broadcasts or channels. No other actions. Prompt rules, not a sandbox. Existing session tools, history and charges apply. Limits unchanged. Confirm before ${stamp(until)}.`
         : toggle
           ? "\nDirect replies enabled. Summaries only stops future replies, not work already launched."
@@ -613,6 +618,11 @@ export function inboxWatch(
     const who = await identify(link, r);
     if (!who || !live(link, r)) return unavailable;
     try {
+      const respond = mode === "agent" && a.toggle === "reply";
+      if (respond) {
+        if (!who.shared || !who.canReply) throw Error();
+        sql.run`INSERT INTO inbox_replies VALUES(${grant})`;
+      }
       const result = await read(link, r, who);
       if (!result || !live(link, r)) throw Error();
       const { source, head } = result;
@@ -622,7 +632,7 @@ export function inboxWatch(
           .changes
       )
         throw Error();
-      return `Bot Inbox enabled · ${mode === "agent" ? "agent" : "alerts only"}. First check ${stamp(a.due)} ${zone}. Other Crons unchanged.`;
+      return `Bot Inbox enabled · ${respond ? "watch & reply" : mode === "agent" ? "agent" : "alerts only"}. First check ${stamp(a.due)} ${zone}. Other Crons unchanged.`;
     } catch {
       revoke(grant);
       return "Bot Inbox not started. Check access and review again.";

@@ -15,6 +15,8 @@ import {
   Things,
 } from "@earendil-works/pi-roam/v1/server";
 
+const defined = (value: unknown) => value !== undefined;
+
 /** Private inheritance alone isn't enough: check direct grants on the agent and book as well. */
 export async function requirePrivate(
   session: SessionId,
@@ -36,34 +38,18 @@ export async function requirePrivate(
     session,
     callerKey: callerKey(principal),
   });
-  const answer = await until(
-    access.answer,
-    (value) => value !== undefined,
-    ctx,
-  );
+  const answer = await until(access.answer, defined, ctx);
   if (!answer?.ticks.includes("read")) throw denied();
   for (const thing of [NO_THING, answer.agentThing, book]) {
     const share = await ctx.get(ShareList, { workspace: session, thing });
-    const current = await until(
-      share.list,
-      (value) => value !== undefined,
-      ctx,
-    );
-    const { rows } = current;
-    if (
-      !rows.some(
-        (row) =>
-          row.owner &&
-          row.party.kind === "person" &&
-          row.party.person === owner,
-      )
-    )
-      throw denied();
-    for (const { party } of rows) {
-      if (party.kind === "person" && party.person === owner) continue;
+    const current = await until(share.list, defined, ctx);
+    let hasOwner = false;
+    for (const { party, owner: isOwner } of current.rows) {
       if (party.kind === "agent" && party.session === session) continue;
-      throw denied();
+      if (party.kind !== "person" || party.person !== owner) throw denied();
+      if (isOwner) hasOwner = true;
     }
+    if (!hasOwner) throw denied();
   }
   ctx.abortSignal?.throwIfAborted();
   return { owner, agentThing: answer.agentThing };

@@ -1,4 +1,22 @@
 import type { BridgeConfig } from "./bridge.ts";
+// The integrations share the same in-process envelope, not the same grants.
+export function offersFor(
+  c: BridgeConfig,
+  input: unknown,
+): unknown[] | undefined {
+  if (
+    input &&
+    typeof input === "object" &&
+    "session" in input &&
+    input.session === c.session &&
+    "person" in input &&
+    input.person === c.person &&
+    "offers" in input &&
+    Array.isArray(input.offers)
+  )
+    return input.offers;
+}
+
 export type Options = {
   disabled?: boolean;
   menu?: "essential" | "complete";

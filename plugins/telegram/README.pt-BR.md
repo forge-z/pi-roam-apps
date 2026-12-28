@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.26.3
+# Pi Telegram 0.26.4
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.8.4 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.8.5 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -191,7 +191,7 @@ Continuam valendo os 60 minutos do pedido original e as verificações de privac
 
 O registro privado guarda o horário de início do retorno pendente observado e o problema mais recente de interrupção ou entrega incerta, sem respostas nem títulos. Esses dados não permitem retomar o envio. O Pi Proactive 0.4.0 pode consultar os sinais com autorização separada. Se a interrupção ocorrer antes de a ponte identificar uma pendência, pode não haver registro.
 
-### Atualizações públicas durante o pedido · 0.26.3
+### Atualizações públicas durante o pedido · 0.26.4
 
 Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Em um novo pedido de texto ou uma foto individual com legenda (se a mídia estiver permitida), as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
 
@@ -203,4 +203,4 @@ A primeira verificação ocorre a partir de três segundos e as seguintes a cada
 
 **0.25.2** · Para o Pi Proactive 0.6.0, um vínculo verificado fornece um identificador estável do dono e da conta para **Universal settings**. Ele não autoriza alertas. Bot, pessoa, usuário, tópico e sessão ainda precisam corresponder ao destino autorizado separadamente. A atualização não ativa fontes nem alertas.
 
-Com Usage 0.1.5 e Scheduler 0.8.4, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.
+Com Usage 0.1.7 e Scheduler 0.8.5, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.

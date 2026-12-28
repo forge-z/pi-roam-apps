@@ -8,14 +8,11 @@ import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { Book } from "./contract.ts";
-import { parse, manualKey } from "./core.ts";
+import { parse, manualKey, stamp } from "./core.ts";
 import { relevant, rank } from "./automatic.ts";
 type Held = HeldThing<typeof Book>;
 const setting = "memory.project";
-const stamp = () => ({
-  date: new Date().toISOString(),
-  revision: crypto.randomUUID(),
-});
+const project = /^pi memory: project ([a-z0-9-]{1,80})$/i;
 // HeldThing.workspace is the viewing session even for inherited notebooks.
 // Verify the book's actual home, not just depth: Global can also be one level up.
 export async function projectHome(
@@ -25,7 +22,7 @@ export async function projectHome(
   input: string,
   ctx: Context,
 ) {
-  const command = /^pi memory: project ([a-z0-9-]{1,80})$/i.exec(input.trim());
+  const command = project.exec(input.trim());
   const id = command
     ? command[1]
     : parse(data).find((n) => n.key === setting)?.text;
@@ -76,9 +73,7 @@ export function projectContext(
   }
   const parent = pin?.source === source ? find(pin.text) : undefined;
   async function command(ctx: Context) {
-    const match = /^pi memory: project (off|[a-z0-9-]{1,80})$/i.exec(
-      input.trim(),
-    );
+    const match = project.exec(input.trim());
     if (match) {
       const ref = withTicks(local.ref, "write");
       if (!ref || ref.data.value !== data) return true;

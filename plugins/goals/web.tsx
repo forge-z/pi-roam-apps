@@ -1,23 +1,21 @@
 import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
-import { tool } from "./tools.tsx";
+import { tool, type ShortcutProps } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
-  ThingsList,
   type SessionId,
   type WorkspaceId,
   Translations,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   plugin,
   TaskAltIcon,
   thingPage,
   useAction,
   useHeld,
-  usePageView,
+  useThings,
   useLinks,
   command,
   useCommand,
@@ -49,27 +47,11 @@ const show = {
 };
 
 export default defineFacet((_host, self) => {
-  display(
-    self,
-    prefTurns,
-    labels.message("displayGroup"),
-    labels.message("prefTurns"),
-    turnsOptions,
-  );
-  display(
-    self,
-    prefMinutes,
-    labels.message("displayGroup"),
-    labels.message("prefMinutes"),
-    minutesOptions,
-  );
-  display(
-    self,
-    prefTokens,
-    labels.message("displayGroup"),
-    labels.message("prefTokens"),
-    tokensOptions,
-  );
+  const { message } = labels;
+  const group = message("displayGroup");
+  display(self, prefTurns, group, message("prefTurns"), turnsOptions);
+  display(self, prefMinutes, group, message("prefMinutes"), minutesOptions);
+  display(self, prefTokens, group, message("prefTokens"), tokensOptions);
   self.contribute(Translations, labels.translations);
   thingPage(self, Availability, {
     title: labels.message("access"),
@@ -97,32 +79,15 @@ export default defineFacet((_host, self) => {
   ]);
   command(self, show);
 });
-function useAvailable(workspace: WorkspaceId | undefined) {
-  const found = useHeld(
-    ThingsList,
-    workspace ? { workspace, kind: Availability.name, from: "" } : undefined,
-    ["list"],
-  );
-  return found.kind === "ready" && found.held.data.list.rows.some(available);
+function useAvailable(workspace: WorkspaceId) {
+  const list = useThings(workspace, { kind: Availability });
+  return list.kind === "ready" && list.rows.some(available);
 }
-function Shortcut() {
-  const page = usePageView(),
-    links = useLinks();
-  const here = page.kind === "app" ? page.path.at(-1) : undefined;
-  if (
-    !useAvailable(here?.workspace) ||
-    here?.kind !== SessionWorkspace.name ||
-    page.kind !== "app" ||
-    page.focus?.kind !== "workspace"
-  )
-    return null;
-  const place = page.focus;
-  const open = () =>
-    links.open(place, {
-      kind: "app",
-      app: CodingApp,
-      piece: ["~side", pane.part],
-    });
+const piece = ["~side", pane.part];
+function Shortcut({ session, focus }: ShortcutProps) {
+  const links = useLinks();
+  if (!useAvailable(session) || focus?.kind !== "workspace") return null;
+  const open = () => links.open(focus, { kind: "app", app: CodingApp, piece });
   return (
     <Button hierarchy="tertiary" iconStart={<TaskAltIcon />} onClick={open}>
       Goals

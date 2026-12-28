@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  allow,
-  constant,
-  deny,
   method,
   obj,
   SessionId,
@@ -18,7 +15,7 @@ import {
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { Book, book } from "./contract.ts";
-import { requireAccess } from "./availability.ts";
+import { requireAccess, workersOnly } from "./availability.ts";
 import { memory } from "./plugin.ts";
 import { enabled } from "./automatic.ts";
 import { requirePrivate } from "./private.ts";
@@ -157,14 +154,6 @@ export function decisionServer(host: FacetHost<PiRoamPrincipal>) {
         },
       };
     },
-    {
-      admit: (_, p) =>
-        constant(
-          p.kind === "worker"
-            ? allow({ session: p.session })
-            : deny("Workers only"),
-        ),
-      untraced: true,
-    },
+    workersOnly,
   );
 }

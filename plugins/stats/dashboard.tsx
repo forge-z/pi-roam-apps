@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { limits, type Limit, type Period, type Snapshot } from "./contract.ts";
 import s from "./web.module.css";
 
-const periods: Record<Period, string> = {
+export const periods: Record<Period, string> = {
   hour: "Last hour",
   day: "24 hours",
   week: "7 days",

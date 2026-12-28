@@ -8,6 +8,7 @@ import {
   Server,
   str,
   type Static,
+  type ThingListRow,
 } from "@earendil-works/pi-roam/v1";
 import { loginsPlugin as plugin } from "./plugin.ts";
 export const view = plugin.view("logins");
@@ -37,6 +38,8 @@ export const Availability = plugin.thing("availability", {
     read: { atLeast: viewer, label: labels.message("access"), gives: [] },
   },
 });
+export const visible = (r: ThingListRow) =>
+  r.available && r.letIn && !r.hidden && !r.blocked;
 export const Logins = plugin.thing("logins", {
   version: 1,
   seed: { name: "Logins", input: {} },

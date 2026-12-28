@@ -11,6 +11,7 @@ import {
   type SessionId,
   ShareList,
   until,
+  untilAborted,
 } from "@earendil-works/pi-roam/v1";
 import {
   callerKey,
@@ -18,6 +19,8 @@ import {
   SessionAccess,
   Things,
 } from "@earendil-works/pi-roam/v1/server";
+
+const defined = (value: unknown) => value !== undefined;
 
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
@@ -53,19 +56,11 @@ export async function requirePrivate(
     session,
     callerKey: callerKey(principal),
   });
-  const answer = await until(
-    access.answer,
-    (value) => value !== undefined,
-    ctx,
-  );
+  const answer = await until(access.answer, defined, ctx);
   if (!answer?.ticks.includes("read")) throw denied();
   for (const thing of [NO_THING, answer.agentThing]) {
     const share = await ctx.get(ShareList, { workspace: session, thing });
-    const current = await until(
-      share.list,
-      (value) => value !== undefined,
-      ctx,
-    );
+    const current = await until(share.list, defined, ctx);
     if (revoke) {
       const watch = await share.list.watch(ctx);
       if (JSON.stringify(current) !== JSON.stringify(watch.value))
@@ -98,22 +93,16 @@ export function guard(
   const lost = () => {
     if (!signal.aborted) revoke();
   };
-  void runtime.host
-    .root(
-      async (ctx) => {
-        await requirePrivate(session, ctx, lost);
-        signal.throwIfAborted();
-        ready.resolve();
-        await new Promise<void>((resolve) =>
-          signal.addEventListener("abort", () => resolve(), { once: true }),
-        );
-      },
-      withAbortSignal(signal, BACKGROUND_CONTEXT),
-      { principal },
-    )
-    .catch((error) => {
-      ready.reject(error);
-      lost();
-    });
+  const scope = withAbortSignal(signal, BACKGROUND_CONTEXT);
+  async function hold(ctx: Ctx<PiRoamPrincipal>) {
+    await requirePrivate(session, ctx, lost);
+    signal.throwIfAborted();
+    ready.resolve();
+    await untilAborted(scope);
+  }
+  void runtime.host.root(hold, scope, { principal }).catch((error) => {
+    ready.reject(error);
+    lost();
+  });
   return ready.promise;
 }

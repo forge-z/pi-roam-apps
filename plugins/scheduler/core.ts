@@ -1,3 +1,5 @@
+import type { Static } from "@earendil-works/pi-roam/v1";
+import type { args } from "./contract.ts";
 import { deliveryGate, predicate, watchScope, watchText } from "./delivery.ts";
 import { grid, nextSlot, advance } from "./window.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -7,13 +9,16 @@ const help =
   "Ask me in chat to set a reminder. Open /menu → Tools → Crons to manage it.";
 const defaultZone = "America/Sao_Paulo";
 const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-type Repeat = string;
-type Row = {
+const milliseconds: Record<string, number> = {
+  m: 60000,
+  h: 3600000,
+  d: 86400000,
+};
+export type Row = {
   id: number;
-  scope: string;
   body: string;
   due: number;
-  mode: Repeat | "em";
+  mode: string;
   clock: string;
   zone: string;
   paused: number;
@@ -23,7 +28,7 @@ type Row = {
   budget?: number;
   expires?: number;
 };
-export function next(now: number, mode: Repeat, clock: string, zone: string) {
+export function next(now: number, mode: string, clock: string, zone: string) {
   if (mode === "window") return nextSlot(now, clock, zone);
   const start =
     Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone);
@@ -41,15 +46,12 @@ export function next(now: number, mode: Repeat, clock: string, zone: string) {
   throw Error("No next occurrence");
 }
 function stamp(ms: number, zone: string) {
-  return (
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone,
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(ms) +
-    " " +
-    zone
-  );
+  const local = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(ms);
+  return `${local} ${zone}`;
 }
 export function openAgenda(
   file: string,
@@ -77,10 +79,11 @@ export function openAgenda(
     if (!columns.some((c) => c.name === name))
       db.exec("ALTER TABLE reminders ADD COLUMN " + name + " " + type);
   const claimWatch = deliveryGate(db);
-  function first(scope: string, now: number) {
+  function first(scope: string, now: number, isolatedOnly = false) {
+    const target = isolatedOnly ? " AND target LIKE 'isolated:%'" : "";
     return db
       .prepare(
-        "SELECT * FROM reminders WHERE scope=? AND paused=0 AND due<=? ORDER BY due,id LIMIT 1",
+        `SELECT * FROM reminders WHERE scope=? AND paused=0 AND due<=?${target} ORDER BY due,id LIMIT 1`,
       )
       .get(scope, now) as Row | undefined;
   }
@@ -147,29 +150,19 @@ export function openAgenda(
       ).run(r.paused, r.due, scope, r.id);
       return describe(r);
     }
-    const once = /^em (\d{1,5})(m|h|d)\s+(.+)$/s.exec(input);
+    const once = /^em (\d{1,5}[mhd])\s+(.+)$/s.exec(input);
+    if (once) {
+      const [, when, text] = once;
+      return manage(scope, { action: "create", text, when }, now);
+    }
     const repeat =
-      /^(diario|uteis) ([01]\d:[0-5]\d|2[0-3]:[0-5]\d)(?: @([^\s]+))?\s+(.+)$/s.exec(
+      /^(diario|uteis) ((?:[01]\d|2[0-3]):[0-5]\d)(?: @([^\s]+))?\s+(.+)$/s.exec(
         input,
       );
-    if (once)
-      return manage(
-        scope,
-        { action: "create", text: once[3], when: once[1] + once[2] },
-        now,
-      );
-    if (repeat)
-      return manage(
-        scope,
-        {
-          action: "create",
-          text: repeat[4],
-          when: (repeat[1] === "diario" ? "daily " : "weekdays ") + repeat[2],
-          zone: repeat[3],
-        },
-        now,
-      );
-    return help;
+    if (!repeat) return help;
+    const [, cadence, time, zone, body] = repeat;
+    const when = (cadence === "diario" ? "daily " : "weekdays ") + time;
+    return manage(scope, { action: "create", text: body, when, zone }, now);
   }
   function rowsFor(scope: string) {
     const rows = db
@@ -187,23 +180,15 @@ export function openAgenda(
   }
   function manage(
     scope: string,
-    input: {
-      action: string;
-      id?: number;
-      text?: string;
-      when?: string;
-      zone?: string;
-      runs?: number;
-    },
+    input: Static<typeof args>,
     now: number,
     receipt?: { id?: number },
   ) {
     const watch = input.action === "watch";
     const proposed = input.action === "propose" || watch;
-    const action = proposed ? "create" : input.action,
-      id = input.id;
-    if (!proposed && input.runs !== undefined)
-      return "Only proposals accept runs.";
+    const action = proposed ? "create" : input.action;
+    const { id, when, runs } = input;
+    if (!proposed && runs !== undefined) return "Only proposals accept runs.";
     const rows = rowsFor(scope);
     if (action === "list")
       return rows.map(describe).join("\n") || "No reminders.";
@@ -243,34 +228,22 @@ export function openAgenda(
       zone: defaultZone,
       paused: 0,
     };
-    if (input.zone && !input.when) return "Provide a time with the zone.";
+    if (input.zone && !when) return "Provide a time with the zone.";
     zone = input.zone ?? zone;
     try {
       stamp(now, zone);
-      if (input.when !== undefined) {
-        const delay = /^([1-9]\d{0,5})(m|h|d)$/.exec(input.when);
+      if (when !== undefined) {
+        const delay = /^([1-9]\d{0,5})(m|h|d)$/.exec(when);
         const repeat =
           /^(daily|weekdays|mon|tue|wed|thu|fri|sat|sun) ((?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
-            input.when,
+            when,
           );
         mode = "em";
         clock = "";
-        if (delay)
-          due =
-            now +
-            Number(delay[1]) *
-              (delay[2] === "m"
-                ? 60000
-                : delay[2] === "h"
-                  ? 3600000
-                  : 86400000);
-        else if (
-          proposed &&
-          input.when.startsWith("daily ") &&
-          input.when.includes("/")
-        ) {
+        if (delay) due = now + Number(delay[1]) * milliseconds[delay[2]];
+        else if (proposed && when.startsWith("daily ") && when.includes("/")) {
           mode = "window";
-          clock = input.when.slice(6);
+          clock = when.slice(6);
           due = nextSlot(now, clock, zone);
         } else if (repeat) {
           mode =
@@ -281,8 +254,8 @@ export function openAgenda(
                 : repeat[1];
           clock = repeat[2];
           due = next(now, mode, clock, zone);
-        } else if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(input.when))
-          due = Temporal.PlainDateTime.from(input.when).toZonedDateTime(zone, {
+        } else if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(when))
+          due = Temporal.PlainDateTime.from(when).toZonedDateTime(zone, {
             disambiguation: "reject",
           }).epochMilliseconds;
         else return "Invalid time.";
@@ -297,13 +270,13 @@ export function openAgenda(
     if (proposed) {
       if (watch && mode !== "window")
         return "A delivery watch requires a daily window.";
-      const count = input.runs ?? 1;
+      const count = runs ?? 1;
       const limit = watch
         ? grid(clock).slots
         : mode === "window"
           ? Math.min(930, 30 * grid(clock).slots)
           : 30;
-      if (mode === "window" && input.runs === undefined)
+      if (mode === "window" && runs === undefined)
         return "Specify the total number of runs for the entire window schedule.";
       if (
         !Number.isSafeInteger(count) ||
@@ -330,13 +303,7 @@ export function openAgenda(
             Math.min(count, 3),
             expires,
           );
-        return (
-          "Pending delivery watch #" +
-          result.lastInsertRowid +
-          " · " +
-          count +
-          " checks. Not active. Owner review required in Telegram /menu → Tools → Crons → Pending before the first slot."
-        );
+        return `Pending delivery watch #${result.lastInsertRowid} · ${count} checks. Not active. Owner review required in Telegram /menu → Tools → Crons → Pending before the first slot.`;
       }
       const result = db
         .prepare(
@@ -344,15 +311,7 @@ export function openAgenda(
         )
         .run(taskScope(scope), body, due, mode, clock, zone, count);
       if (receipt) receipt.id = Number(result.lastInsertRowid);
-      return (
-        "Pending AI task #" +
-        result.lastInsertRowid +
-        " · " +
-        stamp(due, zone) +
-        " · " +
-        count +
-        " run(s). Not active. Review and enable in Telegram /menu → Tools → Crons."
-      );
+      return `Pending AI task #${result.lastInsertRowid} · ${stamp(due, zone)} · ${count} run(s). Not active. Review and enable in Telegram /menu → Tools → Crons.`;
     }
     if (old)
       db.prepare(
@@ -533,13 +492,7 @@ export function openAgenda(
           .all(scope, q.main, q.turn, q.since);
       }
       if (q.op === "claimTask") {
-        const r = q.busy
-          ? (db
-              .prepare(
-                "SELECT * FROM reminders WHERE scope=? AND paused=0 AND due<=? AND target LIKE 'isolated:%' ORDER BY due,id LIMIT 1",
-              )
-              .get(taskScope(scope), now) as Row | undefined)
-          : first(taskScope(scope), now);
+        const r = first(taskScope(scope), now, q.busy);
         if (!r && watches && q.isolation === true) {
           const watch = first(watchScope(scope), now);
           if (watch)

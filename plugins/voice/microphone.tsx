@@ -2,7 +2,6 @@ import { IconButton } from "@earendil-works/elanor-react";
 import {
   NO_THING,
   ShareList,
-  type ShareRow,
   type SessionId,
   type PersonId,
 } from "@earendil-works/pi-roam/v1";
@@ -18,6 +17,8 @@ import {
   type ComposerButtonProps,
   useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
+
+import { privateList } from "./plugin.ts";
 
 export const pane = plugin("forge.voice").sidePart<undefined>("pane");
 export function MicIcon() {
@@ -87,25 +88,12 @@ function MainMic({
     ["list"],
   );
   // Visibility only. The server still checks private read/send access on each action.
-  function privateList(rows: readonly ShareRow[]) {
-    return (
-      rows.some(
-        (r) =>
-          r.owner && r.party.kind === "person" && r.party.person === person,
-      ) &&
-      rows.every(
-        ({ party }) =>
-          (party.kind === "person" && party.person === person) ||
-          (party.kind === "agent" && party.session === session),
-      )
-    );
-  }
   if (
     !current ||
     place.kind !== "ready" ||
     access.kind !== "ready" ||
-    !privateList(place.held.data.list.rows) ||
-    !privateList(access.held.data.list.rows)
+    !privateList(place.held.data.list.rows, session, person) ||
+    !privateList(access.held.data.list.rows, session, person)
   )
     return null;
   return (

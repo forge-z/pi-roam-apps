@@ -88,6 +88,15 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 		// Its Escape is heard there.
 		sink.current?.focus({ preventScroll: true });
 	};
+	const keyboard = () => {
+		move(false);
+		sink.current?.focus();
+	};
+	const navTool = (to: "back" | "forward" | "stop" | "reload", icon: ReactNode) => (
+		<Tool disabled={!live} label={t(to)} onClick={() => send({ type: "move", to })}>
+			{icon}
+		</Tool>
+	);
 	const shown = view.drawn && live;
 	return (
 		<section className={styles.pane} data-browser-pane="" ref={box}>
@@ -99,15 +108,21 @@ function SessionPane({ session }: { readonly session: SessionId }) {
 				<>
 					{state.tabs.length > 0 ? <Tabs acts={acts} send={send} state={state} /> : null}
 					{acts ? (
-						<Toolbar
-							address={address}
-							onKeyboard={() => { move(false); sink.current?.focus(); }}
-							onPick={pick}
-							picking={picking}
-							view={view}
-						>
+						<div className={styles.toolbar} data-narrow={narrow ? "" : undefined}>
+							{navTool("back", <ArrowBackIcon />)}
+							{narrow ? null : navTool("forward", <ChevronRightIcon />)}
+							{state.loading ? navTool("stop", <CloseSmallIcon />) : navTool("reload", <RefreshIcon />)}
+							<Address key={state.active} address={address} view={view} />
+							<Tool disabled={!live} label={t("pick")} on={picking} onClick={pick}>
+								<DrawIcon />
+							</Tool>
+							{narrow ? (
+								<Tool disabled={!live} label={t("keyboard")} onClick={keyboard}>
+									<KeyboardIcon />
+								</Tool>
+							) : null}
 							<MoreMenu view={view} />
-						</Toolbar>
+						</div>
 					) : null}
 					{current &&
 					!state.loading &&
@@ -229,54 +244,13 @@ function Tabs({ state, acts, send }: { readonly state: BrowserState } & Pick<Vie
 	);
 }
 
-type ToolbarProps = {
+type AddressProps = {
 	readonly view: View;
 	readonly address: { current: HTMLInputElement | null };
-	readonly picking: boolean;
-	readonly onPick: () => void;
-	readonly onKeyboard: () => void;
-	readonly children: ReactNode;
 };
 
-function Toolbar({ view, address, picking, onPick, onKeyboard, children }: ToolbarProps) {
-	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
-	const { send } = view;
-	const state = view.state!;
-	const live = state.active !== null;
-	return (
-		<div className={styles.toolbar} data-narrow={narrow ? "" : undefined}>
-			<Tool disabled={!live} label={t("back")} onClick={() => send({ type: "move", to: "back" })}>
-				<ArrowBackIcon />
-			</Tool>
-			{narrow ? null : (
-				<Tool disabled={!live} label={t("forward")} onClick={() => send({ type: "move", to: "forward" })}>
-					<ChevronRightIcon />
-				</Tool>
-			)}
-			<Tool
-				disabled={!live}
-				label={t(state.loading ? "stop" : "reload")}
-				onClick={() => send({ type: "move", to: state.loading ? "stop" : "reload" })}
-			>
-				{state.loading ? <CloseSmallIcon /> : <RefreshIcon />}
-			</Tool>
-			<Address key={state.active} address={address} view={view} />
-			<Tool disabled={!live} label={t("pick")} on={picking} onClick={onPick}>
-				<DrawIcon />
-			</Tool>
-			{narrow ? (
-				<Tool disabled={!live} label={t("keyboard")} onClick={onKeyboard}>
-					<KeyboardIcon />
-				</Tool>
-			) : null}
-			{children}
-		</div>
-	);
-}
-
 /** The address: what the page's is, until the person writes another. */
-function Address({ view, address }: Pick<ToolbarProps, "view" | "address">) {
+function Address({ view, address }: AddressProps) {
 	const { t } = useMessages(messages);
 	const { state, send } = view;
 	const tab = state?.tabs.find(({ id }) => id === state.active);

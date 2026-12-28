@@ -7,8 +7,9 @@ import type {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { HeldThing } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { Book } from "./contract.ts";
-import { parse, type Note } from "./core.ts";
+import { capacity, parse, stamp, type Note } from "./core.ts";
 import { enabled, extract } from "./automatic.ts";
+import { nextEntry } from "./journal.ts";
 
 export const AI = "memory.ai";
 const categories = [
@@ -94,21 +95,10 @@ export function proposal(
   text: string,
 ) {
   if (!Number.isSafeInteger(entry) || entry < 1 || !eligible(text)) return;
-  const old = notes.find((n) => n.key === key);
-  const prefix = `auto:${person}:`;
-  if (
-    old &&
-    (!old.source.startsWith(prefix) ||
-      !(Number(old.source.slice(prefix.length)) < entry))
-  )
-    return;
-  if (notes.some((n) => n.text.toLowerCase() === text.toLowerCase())) return;
-  return {
-    key,
-    text,
-    source: `${prefix}${entry}`,
-    expected: old?.revision ?? "",
-  };
+  const next = nextEntry(notes, `auto:${person}:`, entry, key, text);
+  if (!next) return;
+  const normalized = text.toLowerCase();
+  if (!notes.some((n) => n.text.toLowerCase() === normalized)) return next;
 }
 export async function classify(
   api: HookApi,
@@ -194,7 +184,7 @@ export async function review(
   if (!setting) return;
   const notes = parse(data);
   if (
-    notes.length >= 100 ||
+    notes.length >= capacity ||
     notes.some(
       (n) =>
         n.text === text || n.source === `auto:${author.person}:${record.id}`,
@@ -221,8 +211,5 @@ export async function review(
     ctx.abortSignal?.aborted
   )
     return;
-  await current.change(
-    { ...next, date: new Date().toISOString(), revision: crypto.randomUUID() },
-    ctx,
-  );
+  await current.change({ ...next, ...stamp() }, ctx);
 }

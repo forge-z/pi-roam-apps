@@ -11,6 +11,8 @@ import {
   type Static,
 } from "@earendil-works/pi-roam/v1";
 import { memory } from "./plugin.ts";
+import { workerRemote } from "./contract.ts";
+import { textLimit } from "./core.ts";
 export const manage = obj({
   action: oneOf(
     "get",
@@ -49,7 +51,7 @@ export const access = obj({
   pause: opt(bool()),
   expected: opt(str({ max: 64 })),
   note: opt(
-    obj({ key: str({ max: 64 }), text: str({ max: 500 }), entry: int() }),
+    obj({ key: str({ max: 64 }), text: str({ max: textLimit }), entry: int() }),
   ),
 });
 export const result = obj({
@@ -60,9 +62,6 @@ export const result = obj({
   message: str(),
 });
 export const BotAccess = memory.remote("bot-access", {
-  version: 1,
-  params: {},
-  hostAddress: () => Server(),
-  admission: obj({ session: SessionId }),
+  ...workerRemote,
   methods: { use: method(access, result) },
 });

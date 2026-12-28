@@ -3,6 +3,9 @@ import {
   contribute,
   ThingsList,
   type SessionId,
+  type Tx,
+  type Static,
+  until,
   untilAborted,
   type Ctx,
   type PiRoamPrincipal,
@@ -35,6 +38,7 @@ import {
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
   Availability,
+  visible,
   Account,
   Logins,
   metadata,
@@ -81,19 +85,28 @@ function extra(record: { urls: string } | undefined): string[] {
 function matches(url: string, urls: readonly string[], origin: string) {
   return [url, ...urls].some((value) => new URL(value).origin === origin);
 }
-function sealedFor(
-  item: { origin?: string; origins?: string[] },
-  origin: string,
-) {
-  return (
-    item.origin === origin ||
-    (Array.isArray(item.origins) && item.origins.includes(origin))
-  );
+// Unseal only inside the Vault callback, for the same origin as the index lookup.
+function credentials(bytes: Uint8Array, origin: string) {
+  const item = JSON.parse(new TextDecoder().decode(bytes));
+  const { username, password, origins } = item;
+  if (
+    (item.origin === origin ||
+      (Array.isArray(origins) && origins.includes(origin))) &&
+    typeof username === "string" &&
+    typeof password === "string"
+  )
+    return { username, password };
 }
 const Staged = plugin.table("staged", {
   version: 1,
   columns: { person: str(), handle: str() },
   key: ["person", "handle"],
+});
+const lookup = obj({
+  person: str(),
+  id: str(),
+  revision: str(),
+  origin: str(),
 });
 export const Index = plugin.local("index", {
   version: 5,
@@ -105,10 +118,7 @@ export const Index = plugin.local("index", {
     permit: method(obj(scope), obj({ url: str(), shape: str(), nonce: str() })),
     authorized: method(obj({ ...scope, nonce: str() }), str()),
     list: method(obj({ person: str() }), arr(obj(metadata))),
-    matching: method(
-      obj({ person: str(), id: str(), revision: str(), origin: str() }),
-      str(),
-    ),
+    matching: method(lookup, str()),
     pending: method(obj({ person: str() }), arr(str())),
     forget: method(obj({ person: str(), handle: str() }), str()),
     change: method(
@@ -168,12 +178,8 @@ export default defineFacet((host) => {
           kind: Availability.name,
           from: "",
         });
-        const watch = await list.list.watch(ctx);
-        const allowed = watch.value.rows.some(
-          (r) => r.available && r.letIn && !r.hidden && !r.blocked,
-        );
-        await watch.stop();
-        return allowed && !ctx.abortSignal?.aborted;
+        const { rows } = await until(list.list, () => true, ctx);
+        return rows.some(visible) && !ctx.abortSignal?.aborted;
       } catch {
         return false;
       }
@@ -268,13 +274,8 @@ export default defineFacet((host) => {
           vault,
           { thing, token },
           async (bytes) => {
-            const item = JSON.parse(new TextDecoder().decode(bytes));
-            if (
-              !sealedFor(item, origin) ||
-              typeof item.username !== "string" ||
-              typeof item.password !== "string"
-            )
-              return false;
+            const item = credentials(bytes, origin);
+            if (!item) return false;
             const valid = async () =>
               !ctx.abortSignal?.aborted && (await check()) === token;
             return (
@@ -309,13 +310,8 @@ export default defineFacet((host) => {
               : "",
           (token, deliver) => withSecret(vault, { thing, token }, deliver, ctx),
           async (bytes) => {
-            const item = JSON.parse(new TextDecoder().decode(bytes));
-            if (
-              !sealedFor(item, origin) ||
-              typeof item.username !== "string" ||
-              typeof item.password !== "string"
-            )
-              return false;
+            const item = credentials(bytes, origin);
+            if (!item) return false;
             ctx.abortSignal?.throwIfAborted();
             return apply(item.username, item.password);
           },
@@ -345,31 +341,22 @@ export default defineFacet((host) => {
         sites = self.table(Sites),
         grants = self.table(Grants);
 
+      // Always read the revision and the site's allowlist in the caller's transaction.
+      async function matching(tx: Tx, binding: Static<typeof lookup>) {
+        const { person, id, revision, origin } = binding;
+        const key = { person, id };
+        const row = await tx.get(rows, key);
+        if (!row || row.revision !== revision) return;
+        if (matches(row.url, extra(await tx.get(sites, key)), origin))
+          return row;
+      }
+
       return {
-        grant: (
-          { person, session, origin, id, revision, url, shape, days },
-          ctx,
-        ) =>
+        grant: ({ days, ...binding }, ctx) =>
           self.tx(async (tx) => {
-            const row = await tx.get(rows, { person, id });
-            if (
-              !row ||
-              row.revision !== revision ||
-              !matches(
-                row.url,
-                extra(await tx.get(sites, { person, id })),
-                origin,
-              )
-            )
-              return stale;
+            if (!(await matching(tx, binding))) return stale;
             tx.put(grants, {
-              person,
-              session,
-              origin,
-              id,
-              revision,
-              url,
-              shape,
+              ...binding,
               nonce: randomUUID(),
               expires: String(Date.now() + days * 86400000),
             });
@@ -401,20 +388,7 @@ export default defineFacet((host) => {
               !(Number(grant.expires) > Date.now())
             )
               return "";
-            const row = await tx.get(rows, {
-              person: key.person,
-              id: grant.id,
-            });
-            return row?.revision === grant.revision &&
-              matches(
-                row.url,
-                extra(
-                  await tx.get(sites, { person: key.person, id: grant.id }),
-                ),
-                key.origin,
-              )
-              ? row.handle
-              : "";
+            return (await matching(tx, grant))?.handle ?? "";
           }, ctx),
         list: ({ person }, ctx) =>
           self.tx(async (tx) => {
@@ -434,19 +408,11 @@ export default defineFacet((host) => {
             }
             return list.sort((a, b) => a.name.localeCompare(b.name));
           }, ctx),
-        matching: ({ person, id, revision, origin }, ctx) =>
-          self.tx(async (tx) => {
-            const row = await tx.get(rows, { person, id });
-            return row &&
-              row.revision === revision &&
-              matches(
-                row.url,
-                extra(await tx.get(sites, { person, id })),
-                origin,
-              )
-              ? row.handle
-              : "";
-          }, ctx),
+        matching: (binding, ctx) =>
+          self.tx(
+            async (tx) => (await matching(tx, binding))?.handle ?? "",
+            ctx,
+          ),
         stage: (row, ctx) =>
           self.tx(async (tx) => {
             tx.put(staged, row);

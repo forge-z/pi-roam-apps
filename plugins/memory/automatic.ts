@@ -1,21 +1,20 @@
+import { fold } from "./concepts.ts";
 import { search } from "./ranking.ts";
 import { parse, type Note } from "./core.ts";
 
 // A local, finite vocabulary: never copy arbitrary message text into automatic notes.
 export const AUTO = "memory.auto";
-const fold = (s: string) =>
-  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-const style = new Map([
-  ["curtas", "curtas"],
-  ["curtas e diretas", "curtas e diretas"],
-  ["simples e diretas", "simples e diretas"],
-  ["diretas", "diretas"],
-  ["concisas", "concisas"],
-  ["detalhadas", "detalhadas"],
-  ["longas", "longas"],
-  ["brief", "brief"],
-  ["short", "short"],
-  ["detailed", "detailed"],
+const style = new Set([
+  "curtas",
+  "curtas e diretas",
+  "simples e diretas",
+  "diretas",
+  "concisas",
+  "detalhadas",
+  "longas",
+  "brief",
+  "short",
+  "detailed",
 ]);
 const language = new Map([
   ["portugues", "Português"],
@@ -27,23 +26,12 @@ const language = new Map([
   ["portuguese", "Português"],
   ["spanish", "Español"],
 ]);
-const tech = [
-  "TypeScript",
-  "JavaScript",
-  "Python",
-  "Go",
-  "Rust",
-  "Java",
-  "Bun",
-  "Node.js",
-  "Deno",
-  "VS Code",
-  "Neovim",
-  "Vim",
-  "Linux",
-  "macOS",
-  "Windows",
-];
+const tech = {
+  programming: ["TypeScript", "JavaScript", "Python", "Go", "Rust", "Java"],
+  runtime: ["Bun", "Node.js", "Deno"],
+  editor: ["VS Code", "Neovim", "Vim"],
+  os: ["Linux", "macOS", "Windows"],
+};
 export function extract(input: string) {
   if (input.length > 120 || /[\r\n]/.test(input)) return;
   const sentence = fold(input.trim())
@@ -69,8 +57,8 @@ export function extract(input: string) {
     /^(?:agora |now )?(?:(?:eu )?prefiro respostas (.+)|i prefer (\w+) (?:answers|replies))$/.exec(
       sentence,
     );
-  const tone = m && style.get(m[1] ?? m[2]);
-  if (tone)
+  const tone = m && (m[1] ?? m[2]);
+  if (tone && style.has(tone))
     return {
       key: "auto.style",
       text: `Preferred reply style / estilo de resposta: ${tone}`,
@@ -90,7 +78,6 @@ export function extract(input: string) {
       sentence,
     );
   if (!m) return;
-  const i = tech.findIndex((t) => fold(t) === m[1]);
   const category = sentence.includes("editor ")
     ? "editor"
     : sentence.includes("runtime ")
@@ -98,13 +85,8 @@ export function extract(input: string) {
       : /operating system |sistema operacional /.test(sentence)
         ? "os"
         : "programming";
-  if (
-    i < 0 ||
-    category !==
-      (i < 6 ? "programming" : i < 9 ? "runtime" : i < 12 ? "editor" : "os")
-  )
-    return;
-  return { key: `auto.${category}`, text: `${category}: ${tech[i]}` };
+  const name = tech[category].find((t) => fold(t) === m[1]);
+  if (name) return { key: `auto.${category}`, text: `${category}: ${name}` };
 }
 export function enabled(data: string, person: string) {
   return (
@@ -171,28 +153,23 @@ export function rank(notes: Note[], person: string, input: string) {
     /^(?:onde paramos|vamos retomar|o que decidimos|where did we leave off|what did we decide)[?.!]?$/u.test(
       fold(input.trim()),
     );
-  if (resume) {
-    const recent = visible
-      .filter((n) => n.key.startsWith("episode.") && distinct(n))
-      .slice(0, 3);
-    if (recent.length)
-      return [
-        ...recent,
-        ...visible.filter((n) =>
-          ["auto.language", "auto.style"].includes(n.key),
-        ),
-      ]
-        .slice(0, 4)
-        .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
-  }
-  return search(visible, input.slice(0, 1800), (key, query) => {
-    const aliases = Object.hasOwn(subjects, key) ? subjects[key] : [];
-    return (
-      (["auto.style", "auto.language"].includes(key) ? 0.5 : 0) +
-      (query.some((q) => aliases.includes(q)) ? 2 : 0)
-    );
-  })
-    .filter(distinct)
+  const recent = resume
+    ? visible
+        .filter((n) => n.key.startsWith("episode.") && distinct(n))
+        .slice(0, 3)
+    : [];
+  const preference = (key: string) =>
+    key === "auto.style" || key === "auto.language";
+  const hits = recent.length
+    ? [...recent, ...visible.filter((n) => preference(n.key))]
+    : search(visible, input.slice(0, 1800), (key, query) => {
+        const aliases = Object.hasOwn(subjects, key) ? subjects[key] : [];
+        return (
+          (preference(key) ? 0.5 : 0) +
+          (query.some((q) => aliases.includes(q)) ? 2 : 0)
+        );
+      }).filter(distinct);
+  return hits
     .slice(0, 4)
     .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
 }

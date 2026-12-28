@@ -1,22 +1,20 @@
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
-import { tool } from "./tools.tsx";
+import { tool, type ShortcutProps } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
-  ThingsList,
   Translations,
   type SessionId,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   plugin,
   CheckRow,
   DescriptionIcon,
   useAction,
   useHeld,
-  usePageView,
+  useThings,
   useLinks,
   command,
   useCommand,
@@ -82,32 +80,15 @@ export default defineFacet((_, self) => {
   ]);
   command(self, show);
 });
-function useAvailable(workspace: WorkspaceId | undefined) {
-  const hold = useHeld(
-    ThingsList,
-    workspace ? { workspace, kind: Tools.name, from: "" } : undefined,
-    ["list"],
-  );
-  return hold.kind === "ready" && hold.held.data.list.rows.some(available);
+function useAvailable(workspace: WorkspaceId) {
+  const list = useThings(workspace, { kind: Tools });
+  return list.kind === "ready" && list.rows.some(available);
 }
-function Shortcut() {
-  const page = usePageView(),
-    links = useLinks();
-  const here = page.kind === "app" ? page.path.at(-1) : undefined;
-  if (
-    !useAvailable(here?.workspace) ||
-    here?.kind !== SessionWorkspace.name ||
-    page.kind !== "app" ||
-    page.focus?.kind !== "workspace"
-  )
-    return null;
-  const place = page.focus;
-  const open = () =>
-    links.open(place, {
-      kind: "app",
-      app: CodingApp,
-      piece: ["~side", pane.part],
-    });
+const piece = ["~side", pane.part];
+function Shortcut({ session, focus }: ShortcutProps) {
+  const links = useLinks();
+  if (!useAvailable(session) || focus?.kind !== "workspace") return null;
+  const open = () => links.open(focus, { kind: "app", app: CodingApp, piece });
   return (
     <Button hierarchy="tertiary" iconStart={<DescriptionIcon />} onClick={open}>
       Office

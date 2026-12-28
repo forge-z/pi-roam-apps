@@ -1,4 +1,4 @@
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   allow,
   constant,
@@ -11,7 +11,11 @@ import {
   json,
   opt,
   str,
+  type Api,
+  type Ctx,
+  type Model,
   type Static,
+  type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import {
   thingServer,
@@ -23,12 +27,12 @@ import {
 import {
   ModelRows,
   modelRows,
+  modelInfo,
   ModelDefinitions,
 } from "@earendil-works/pi-roam/v1/server/providers";
 import {
   SessionModels,
   ProviderId,
-  type ModelId,
   type ProviderTypeId,
 } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
@@ -45,13 +49,32 @@ import {
 } from "./route.ts";
 import { fallback, available } from "./plugin.ts";
 import { requirePrivate } from "./private.ts";
+import { fingerprint } from "./core.ts";
+
+export async function selection(session: SessionId, thing: ThingId, ctx: Ctx) {
+  const agent = await ctx.get(AgentKind.contract, {
+    workspace: session,
+    thing,
+  });
+  const main = await until(agent.main, (v) => v !== undefined, ctx);
+  const current = await until(agent.model, (v) => v !== undefined, ctx);
+  if (!main || !current) throw Error();
+  return { main, current };
+}
+
+export async function catalog(workspace: SessionId, root: Ctx) {
+  const models = await root.get(SessionModels, { workspace, agents: "own" });
+  await until(models.complete, (v) => v === true, root);
+  return models.list!({}, root);
+}
+
 const rows = fallback.local("rows", {
   version: 1,
   params: {},
   members: { rows: ModelRows },
 });
 const model = {
-  id: auto as ModelId,
+  id: auto,
   api: auto,
   provider: auto as ProviderTypeId,
   name: "Pi Fallback • Auto",
@@ -61,7 +84,7 @@ const model = {
   maxTokens: 8192,
   input: ["text"],
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-};
+} satisfies Model<Api>;
 const config = obj({
   plan,
   provider: ProviderId,
@@ -110,19 +133,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
     };
   });
   host.serve(rows, (_, self) => ({
-    rows: modelRows(
-      self,
-      constant([
-        {
-          model: model.id,
-          name: model.name,
-          reasoning: model.reasoning,
-          thinkingLevels: Array.of<"off">("off"),
-          contextWindow: model.contextWindow,
-          cost: model.cost,
-        },
-      ]),
-    ),
+    rows: modelRows(self, constant([modelInfo(model)])),
   }));
   thingServer(host, Router, {
     implement: ({ self, workspace }) => ({
@@ -200,27 +211,17 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
         runtime = self.registry(ServerRuntime);
       return {
         change: async (input, ctx): Promise<Status> => {
-          const access = await requirePrivate(session, ctx, input.op);
-          if (
-            !access.ticks.includes("configure") ||
-            !access.ticks.includes("send")
-          )
+          const { agentThing, ticks } = await requirePrivate(
+            session,
+            ctx,
+            input.op,
+          );
+          if (!ticks.includes("configure") || !ticks.includes("send"))
             throw Error();
-          const agent = await ctx.get(AgentKind.contract, {
-            workspace: session,
-            thing: access.agentThing,
-          });
-          const main = await until(agent.main, (x) => x !== undefined, ctx),
-            current = await until(agent.model, (x) => x !== undefined, ctx);
-          if (!main || !current) throw Error();
+          const { main, current } = await selection(session, agentThing, ctx);
           const cfg = (await db.read({ session }, ctx)).value;
           return runtime.value.host.root(async (root) => {
-            const catalog = await root.get(SessionModels, {
-              workspace: session,
-              agents: "own",
-            });
-            await until(catalog.complete, (v) => v === true, root);
-            const entries = (await catalog.list!({}, root)).flatMap((g) =>
+            const entries = (await catalog(session, root)).flatMap((g) =>
               g.models
                 .filter(
                   (m) =>
@@ -250,9 +251,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
                 !!c &&
                 current.provider === c.provider &&
                 current.model === auto,
-              revision: createHash("sha256")
-                .update(JSON.stringify([main, current, entries, c]))
-                .digest("hex"),
+              revision: fingerprint(main, current, entries, c),
             });
             if (input.op === "get") return view(cfg);
             if (busy.has(session) || input.expected !== view(cfg).revision)
@@ -324,7 +323,7 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
               }
               const fresh = await requirePrivate(session, ctx, input.op);
               if (
-                fresh.agentThing !== access.agentThing ||
+                fresh.agentThing !== agentThing ||
                 !fresh.ticks.includes("configure") ||
                 !fresh.ticks.includes("send")
               )

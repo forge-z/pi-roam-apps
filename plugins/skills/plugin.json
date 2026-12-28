@@ -1,7 +1,7 @@
 {
   "name": "forge.skills",
   "title": "Pi Skills",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Private skill drafts, trigger checks and versioned review without installation.",
   "requires": ["pi.coding", "pi.transcript"]
 }

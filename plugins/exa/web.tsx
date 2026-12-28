@@ -1,10 +1,6 @@
-import { tool } from "./tools.tsx";
+import { tool, type ShortcutProps } from "./tools.tsx";
 import { ButtonLink } from "@earendil-works/elanor-react";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import {
-  CodingRailSections,
-  type RailModel,
-} from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { exa, Availability, visible, labels } from "./plugin.ts";
 import type { Feed } from "./monitor.ts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -19,7 +15,6 @@ import {
 import {
   useHeld,
   useLinks,
-  usePageView,
   thingPage,
   type ThingViewProps,
   useAction,
@@ -79,31 +74,13 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return found.kind === "ready" && found.held.data.list.rows.some(visible);
 }
-function Shortcut({ model }: { model: RailModel }) {
-  const page = usePageView();
-  if (
-    !useAvailable(
-      page.kind === "app" ? page.path.at(-1)?.workspace : undefined,
-    ) ||
-    page.kind !== "app" ||
-    page.path.at(-1)?.kind !== SessionWorkspace.name
-  )
-    return null;
-  return (
-    <SessionShortcut model={model} path={page.path.map((p) => p.workspace)} />
-  );
+function Shortcut(props: ShortcutProps) {
+  return useAvailable(props.session) ? <SessionShortcut {...props} /> : null;
 }
-function SessionShortcut({
-  model,
-  path,
-}: {
-  model: RailModel;
-  path: Parameters<RailModel["sessionThings"]>[1];
-}) {
-  const session = path.at(-1)!;
+function SessionShortcut({ model, session, path }: ShortcutProps) {
   const level = model.sessionThings(
     session,
-    path,
+    path.map((p) => p.workspace),
     model.source.useThings(session),
     model.source.useGrouping(),
   );

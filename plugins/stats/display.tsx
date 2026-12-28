@@ -17,17 +17,19 @@ type Choice<T extends string> = Preference<{
   base: T;
   overrides: { workspace: WorkspaceId; value: T }[];
 }>;
+const all = { workspace: undefined, name: "All chats" };
 function useScope<T extends string>(preference: Choice<T>) {
   const page = usePageView();
-  const path =
-    page.kind === "app" || page.kind === "target"
-      ? page.path.slice(1).filter((row) => row.present)
-      : [];
   const [{ base, overrides }, set] = usePreference(preference);
+  const path = page.kind === "app" || page.kind === "target" ? page.path : [];
   const local = (id: WorkspaceId) =>
     overrides.find((r) => r.workspace === id)?.value;
-  const value = path.reduce((v, row) => local(row.workspace) ?? v, base);
-  return { value, path, local, base, overrides, set };
+  let value: T | undefined;
+  for (let i = path.length - 1; i > 0 && overrides.length; i--) {
+    if (path[i].present) value = local(path[i].workspace);
+    if (value !== undefined) break;
+  }
+  return { value: value ?? base, path, local, base, overrides, set };
 }
 export function useDisplay<T extends string>(pref: Choice<T>) {
   return useScope(pref).value;
@@ -47,18 +49,15 @@ export function display<T extends string>(
     group,
     title,
     component: function Picker({ label }) {
-      const [open, toggle] = useState(false);
+      const [open, setOpen] = useState(false);
       const { value, path, local, base, overrides, set } = useScope(preference);
-      const all = { workspace: undefined, name: "All chats" };
+      const rows = open && path.filter((row, i) => i > 0 && row.present);
+      const toggle = () => setOpen(!open);
       return (
         <>
-          <ValueRow
-            label={label}
-            value={format(value)}
-            onChoose={() => toggle(!open)}
-          />
-          {open &&
-            [all, ...path].map(({ workspace, name }) => (
+          <ValueRow label={label} value={format(value)} onChoose={toggle} />
+          {rows &&
+            [all, ...rows].map(({ workspace, name }) => (
               <PreferenceChoice<T | "">
                 key={workspace ?? "all"}
                 label={name}

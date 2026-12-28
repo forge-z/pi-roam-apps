@@ -9,7 +9,7 @@ import {
   str,
   type Static,
 } from "@earendil-works/pi-roam/v1";
-import { book } from "./contract.ts";
+import { book, workerRemote } from "./contract.ts";
 import { sensitive } from "./core.ts";
 import { memory } from "./plugin.ts";
 
@@ -20,6 +20,7 @@ export const limits = {
   rejected: 120,
   source: 120,
 };
+export const fields = Object.keys(limits) as (keyof typeof limits)[];
 const field = (max: number) => str({ min: 1, max });
 const key = field(36);
 const draft = obj({
@@ -52,18 +53,13 @@ export const DecisionControls = memory.remote("decision-controls", {
 export const lookupFields = { book, person: field(64), main: field(100), key };
 export const lookup = obj(lookupFields);
 export const DecisionLookup = memory.remote("decision-lookup", {
-  version: 1,
-  params: {},
-  hostAddress: () => Server(),
-  admission: obj({ session: SessionId }),
+  ...workerRemote,
   methods: { read: method(lookup, str()) },
 });
 export const validKey = /^[a-z0-9][a-z0-9_-]{0,35}$/;
 export function valid(d: Draft) {
   if (!validKey.test(d.key) || JSON.stringify(d).length > 1000) return false;
-  const values = (Object.keys(limits) as (keyof typeof limits)[]).map((k) =>
-    d[k].length <= limits[k] ? d[k] : "",
-  );
+  const values = fields.map((k) => (d[k].length <= limits[k] ? d[k] : ""));
   return (
     values.every(
       (v) => v && v === v.trim() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(v),

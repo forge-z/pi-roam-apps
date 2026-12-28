@@ -1,5 +1,4 @@
 import { routerWorker } from "./router-worker.ts";
-import { createHash } from "node:crypto";
 import {
   allow,
   constant,
@@ -32,11 +31,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Gate, type Signal } from "./contract.ts";
 import { fallback, available } from "./plugin.ts";
-import { exhausted, interactive } from "./core.ts";
-const target = (provider: string, model: string) =>
-  createHash("sha256")
-    .update(JSON.stringify([provider, model]))
-    .digest("hex");
+import { exhausted, fingerprint, interactive } from "./core.ts";
 const Recovery = defineDoc<{ id: number; target: string }>({
   kind: fallback.id("recovery"),
   scope: "conversation",
@@ -69,7 +64,7 @@ const guard: Parameters<typeof routerWorker>[2] = (runtime, open) => {
           // provider request in 1.12. Abort only this recovery generation.
           if (
             !model ||
-            mark.target !== target(model.provider, model.modelId) ||
+            mark.target !== fingerprint(model.provider, model.modelId) ||
             !(await enabled(ctx))
           ) {
             await open()?.durable.abortTask(api.taskId, ctx);
@@ -236,15 +231,19 @@ export default defineFacet((host, part) => {
             const source = error.model;
             if (source === choice.model)
               return { ...none, source, status: "switch" };
-            const revision = createHash("sha256")
-              .update(JSON.stringify([main, last.id, f.taskId, choice, agent]))
-              .digest("hex");
+            const revision = fingerprint(
+              main,
+              last.id,
+              f.taskId,
+              choice,
+              agent,
+            );
             if (expected === undefined)
               return { status: "ready", source, revision };
             if (expected !== revision || !expires || !(expires > Date.now()))
               return none;
             const mark = await tx.doc(Recovery, conv.id);
-            mark.target = target(choice.provider, choice.model);
+            mark.target = fingerprint(choice.provider, choice.model);
             mark.id = await conv.admit(tx, {
               type: "continue",
               requestId: "forge.fallback:" + f.taskId,

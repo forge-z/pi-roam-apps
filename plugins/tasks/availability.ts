@@ -10,10 +10,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Availability, visible } from "./contract.ts";
 
-function params(workspace: WorkspaceId) {
-  return { workspace, kind: Availability.name, from: "" } as const;
-}
-
 // A worker can open a thing at its origin as well as through its own session.
 export function access(
   self: Self<PiRoamPrincipal>,
@@ -21,27 +17,27 @@ export function access(
   caller: Caller,
 ) {
   // Plain state members cannot depend on a list. Follow the corresponding live grants.
-  function granted(at: WorkspaceId) {
-    return self.derive([givesTo(self, at, caller)], ([answers]) =>
+  const grants = [givesTo(self, workspace, caller)];
+  if (caller.kind === "agent" && caller.session !== workspace)
+    grants.push(givesTo(self, caller.session, caller));
+  return self.derive(grants, (places) =>
+    places.every((answers) =>
       Object.values(answers).some(
         (r) => r.kind === Availability.name && r.ticks.includes("read"),
       ),
-    );
-  }
-  const at = granted(workspace);
-  return caller.kind === "agent" && caller.session !== workspace
-    ? self.derive(
-        [at, granted(caller.session)],
-        ([there, here]) => there && here,
-      )
-    : at;
+    ),
+  );
 }
 
 export async function requireAccess(
   workspace: WorkspaceId,
   ctx: Ctx<PiRoamPrincipal>,
 ) {
-  const list = await ctx.get(ThingsList, params(workspace));
+  const list = await ctx.get(ThingsList, {
+    workspace,
+    kind: Availability.name,
+    from: "",
+  });
   const w = await list.list.watch(ctx);
   const allowed = w.value.rows.some(visible);
   await w.stop();

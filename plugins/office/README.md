@@ -1,10 +1,10 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.9 · Pi Roam 1.12.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.10 · Pi Roam 1.12.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
-## Agent tools · 0.4.9
+## Agent tools · 0.4.10
 
 Install once in **Global**. Existing and new chats and projects inherit Office unless **Inherit things** is off. To turn it off for one chat (including a bot’s session) or project and its inheriting chats, open that place’s **Settings → Agent tools → Office** and choose **Disable here** on the inherited entry. Choose **Enable** there to restore it. Other places are unchanged. The panel and document tool stop here. Save drafts first. Files and the current control lock are kept; enabling Office does not give control back.
 

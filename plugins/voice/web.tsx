@@ -1,6 +1,6 @@
 import { display, useDisplay } from "./display.tsx";
 // Session rail and side-part pattern adapted from Pi Browser (MIT, LICENSE.jan).
-import { tool } from "./tools.tsx";
+import { tool, type ShortcutProps } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
@@ -10,12 +10,10 @@ import {
   Translations,
 } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   thingPage,
   useAction,
   useHeld,
-  usePageView,
   useLinks,
   command,
   useCommand,
@@ -97,24 +95,11 @@ function useAvailable(workspace: WorkspaceId | undefined) {
   );
   return found.kind === "ready" && found.held.data.list.rows.some(available);
 }
-function Shortcut() {
-  const page = usePageView(),
-    links = useLinks();
-  const here = page.kind === "app" ? page.path.at(-1) : undefined;
-  if (
-    !useAvailable(here?.workspace) ||
-    here?.kind !== SessionWorkspace.name ||
-    page.kind !== "app" ||
-    page.focus?.kind !== "workspace"
-  )
-    return null;
-  const place = page.focus;
-  const open = () =>
-    links.open(place, {
-      kind: "app",
-      app: CodingApp,
-      piece: ["~side", pane.part],
-    });
+const piece = ["~side", pane.part];
+function Shortcut({ session, focus }: ShortcutProps) {
+  const links = useLinks();
+  if (!useAvailable(session) || focus?.kind !== "workspace") return null;
+  const open = () => links.open(focus, { kind: "app", app: CodingApp, piece });
   return (
     <Button hierarchy="tertiary" iconStart={<MicIcon />} onClick={open}>
       Voice

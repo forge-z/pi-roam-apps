@@ -1,9 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  allow,
-  constant,
-  deny,
   eq,
   obj,
   str,
@@ -15,7 +12,7 @@ import {
   type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
-import { requireAccess } from "./availability.ts";
+import { requireAccess, workersOnly } from "./availability.ts";
 import { memory } from "./plugin.ts";
 import {
   BotAccess,
@@ -264,14 +261,6 @@ export function botServer(host: FacetHost<PiRoamPrincipal>) {
         },
       };
     },
-    {
-      admit: (_, p) =>
-        constant(
-          p.kind === "worker"
-            ? allow({ session: p.session })
-            : deny("Workers only"),
-        ),
-      untraced: true,
-    },
+    workersOnly,
   );
 }

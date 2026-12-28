@@ -5,7 +5,7 @@ import { readReports, taskTick } from "./tasks.ts";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
-import { quiet } from "./options.ts";
+import { quiet, offersFor } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
 const bus = channel("forge.scheduler.telegram.v1");
 function bindingScope(c: BridgeConfig) {
@@ -128,17 +128,10 @@ export async function reminders(
     };
   };
   const accounts = channel("forge.telegram.private-memory.v1");
-  const account = (q: any) => {
+  const account = (q: unknown) => {
     const linked = () => c.memory && live();
-    if (
-      !linked() ||
-      !pi.privateMain ||
-      q?.session !== c.session ||
-      q.person !== c.person ||
-      !Array.isArray(q.offers)
-    )
-      return;
-    q.offers.push({
+    if (!linked() || !pi.privateMain) return;
+    offersFor(c, q)?.push({
       pin: pin(),
       binding: String(c.topic ?? 0),
       check: async () => {
@@ -150,31 +143,17 @@ export async function reminders(
   accounts.subscribe(account);
   const reports = channel("forge.telegram.reports.v1");
   const reader = (q: any) => {
-    if (
-      signal.aborted ||
-      !verified() ||
-      !c.memory ||
-      q?.session !== c.session ||
-      q.person !== c.person ||
-      q.pin !== pin() ||
-      !Array.isArray(q.offers)
-    )
-      return;
-    q.offers.push(() => readReports(q, pi, query, live));
+    if (signal.aborted || !verified() || !c.memory) return;
+    const offers = offersFor(c, q);
+    if (!offers || q.pin !== pin()) return;
+    offers.push(() => readReports(q, pi, query, live));
   };
   reports.subscribe(reader);
   const alerts = channel("forge.exa.telegram.v1");
   const target = createHash("sha256").update(bindingScope(c)).digest("hex");
-  const offer = (q: any) => {
-    if (
-      signal.aborted ||
-      !verified() ||
-      q?.person !== c.person ||
-      q.session !== c.session ||
-      !Array.isArray(q.offers)
-    )
-      return;
-    q.offers.push({
+  const offer = (q: unknown) => {
+    if (signal.aborted || !verified()) return;
+    offersFor(c, q)?.push({
       target,
       send: async (count: number, failed: boolean) => {
         await pi.main();

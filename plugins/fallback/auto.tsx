@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { modelLine, useReview } from "./editor.tsx";
 import { useHeld, useAction } from "@earendil-works/pi-roam/v1/web";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { Setup, type Status, type Action } from "./route.ts";
@@ -8,53 +9,29 @@ export function Automatic({ session }: { session: SessionId }) {
   const hold = useHeld(Setup, { session }, none),
     api = hold.kind === "ready" ? hold.held.plain : undefined;
   const act = useAction(api);
-  const [status, set] = useState<Status>(),
-    [pick, select] = useState(""),
-    [pending, busy] = useState(false),
-    [error, warn] = useState(false);
-  const lock = useRef(false);
+  const { state: status, run, pending, error } = useReview<Status>();
+  const [pick, select] = useState("");
   const backup = status?.choices.find((c) => JSON.stringify(c.ref) === pick);
-  async function change(op: Action["op"] = "get") {
-    if (!api || lock.current) return;
-    if (
-      op === "prepare" &&
-      (!backup ||
-        !window.confirm(
-          `Prepare ${status?.primary} with ${backup.label} as reserve? Create one private virtual provider and two empty archived subagent slots for model selection (no tools or tasks). No sign-in or model switch. The pair is fixed for this session.`,
-        ))
-    )
-      return;
-    if (
-      op === "enable" &&
-      !window.confirm(
-        `Enable automatic fallback for future eligible main chat requests in this session? After an explicit usage limit on ${status?.primary}, send the conversation, memory context and tool results to ${status?.reserve}. That model may continue using your tools and incur charges. Approval persists until paused.`,
-      )
-    )
-      return;
-    lock.current = true;
-    busy(true);
-    warn(false);
-    try {
-      const r = await act.overlap((ctx) =>
-        api.change(
-          {
-            op,
-            expected: status?.revision,
-            reserve: op === "prepare" ? backup?.ref : undefined,
-          },
-          ctx,
-        ),
-      );
-      if (r.kind !== "done") throw Error();
-      set(r.value);
-      select("");
-    } catch {
-      set(undefined);
-      warn(true);
-    } finally {
-      busy(false);
-      lock.current = false;
+  function change(op: Action["op"] = "get") {
+    if (!api) return;
+    let question: string | undefined;
+    if (op === "prepare") {
+      if (!backup) return;
+      question = `Prepare ${status?.primary} with ${backup.label} as reserve? Create one private virtual provider and two empty archived subagent slots for model selection (no tools or tasks). No sign-in or model switch. The pair is fixed for this session.`;
+    } else if (op === "enable") {
+      question = `Enable automatic fallback for future eligible main chat requests in this session? After an explicit usage limit on ${status?.primary}, send the conversation, memory context and tool results to ${status?.reserve}. That model may continue using your tools and incur charges. Approval persists until paused.`;
     }
+    return run(async () => {
+      const request = {
+        op,
+        expected: status?.revision,
+        reserve: op === "prepare" ? backup?.ref : undefined,
+      };
+      const r = await act.overlap((ctx) => api.change(request, ctx));
+      if (r.kind !== "done") throw Error();
+      select("");
+      return r.value;
+    }, question);
   }
   useEffect(() => {
     if (api) void change();
@@ -73,21 +50,14 @@ export function Automatic({ session }: { session: SessionId }) {
               : "Off"}{" "}
             · Private main chat
           </p>
-          <p>
-            Primary
-            <br />
-            <bdi>
-              {status.primary ||
-                "Choose a standard model with at least 128k context first."}
-            </bdi>
-          </p>
+          {modelLine(
+            "Primary",
+            status.primary ||
+              "Choose a standard model with at least 128k context first.",
+          )}
           {status.configured ? (
             <>
-              <p>
-                Reserve
-                <br />
-                <bdi>{status.reserve || "Unavailable"}</bdi>
-              </p>
+              {modelLine("Reserve", status.reserve || "Unavailable")}
               {!status.selected && (
                 <p>
                   To use this pair, select Pi Fallback • Auto in the main model
@@ -95,26 +65,18 @@ export function Automatic({ session }: { session: SessionId }) {
                   switching.
                 </p>
               )}
-              {status.enabled ? (
-                <button
-                  disabled={pending}
-                  onClick={() => void change("disable")}
-                >
-                  Pause fallback
-                </button>
-              ) : (
-                <button
-                  disabled={
-                    pending ||
-                    !status.selected ||
-                    !status.primary ||
-                    !status.reserve
-                  }
-                  onClick={() => void change("enable")}
-                >
-                  Review &amp; enable
-                </button>
-              )}
+              <button
+                disabled={
+                  pending ||
+                  (!status.enabled &&
+                    (!status.selected || !status.primary || !status.reserve))
+                }
+                onClick={() =>
+                  void change(status.enabled ? "disable" : "enable")
+                }
+              >
+                {status.enabled ? "Pause fallback" : "Review & enable"}
+              </button>
             </>
           ) : (
             <>

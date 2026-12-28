@@ -1,40 +1,48 @@
 import { useState, useEffect, useRef } from "react";
 import type { State, Command } from "./contract.ts";
 import css from "./web.module.css";
-export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
-  const [state, set] = useState<State>(),
-    [pending, busy] = useState(false),
-    [error, warn] = useState(false),
-    lock = useRef(false);
-  async function act(resume = false) {
-    if (lock.current) return;
-    if (
-      resume &&
-      (!state ||
-        state.status !== "ready" ||
-        !window.confirm(
-          `Send the current conversation, including previous tool results, to ${state.target}? Charges may apply. Continue for an answer only. This does not restore your previous model.`,
-        ))
-    )
+
+export function useReview<T>() {
+  const [state, set] = useState<T>();
+  const [phase, show] = useState<"idle" | "pending" | "error">("idle");
+  const lock = useRef(false);
+  async function run(send: () => Promise<T>, question?: string) {
+    if (lock.current || (question !== undefined && !window.confirm(question)))
       return;
     lock.current = true;
-    busy(true);
-    warn(false);
+    show("pending");
     try {
-      set(
-        await send(
-          resume
-            ? { action: "resume", revision: state!.revision }
-            : { action: "get" },
-        ),
-      );
+      set(await send());
+      show("idle");
     } catch {
       set(undefined);
-      warn(true);
+      show("error");
     } finally {
       lock.current = false;
-      busy(false);
     }
+  }
+  return { state, run, pending: phase === "pending", error: phase === "error" };
+}
+
+export function modelLine(label: string, value: string) {
+  return (
+    <p>
+      {label}
+      <br />
+      <bdi>{value}</bdi>
+    </p>
+  );
+}
+
+export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
+  const { state, run, pending, error } = useReview<State>();
+  function act(resume = false) {
+    if (!resume) return run(() => send({ action: "get" }));
+    if (state?.status !== "ready") return;
+    return run(
+      () => send({ action: "resume", revision: state.revision }),
+      `Send the current conversation, including previous tool results, to ${state.target}? Charges may apply. Continue for an answer only. This does not restore your previous model.`,
+    );
   }
   useEffect(() => {
     void act();
@@ -45,18 +53,8 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
       <p>Private main conversation · Manual only</p>
       {state && (
         <>
-          <p>
-            Current model
-            <br />
-            <bdi>{state.target}</bdi>
-          </p>
-          {state.source && (
-            <p>
-              Interrupted model
-              <br />
-              <bdi>{state.source}</bdi>
-            </p>
-          )}
+          {modelLine("Current model", state.target)}
+          {state.source && modelLine("Interrupted model", state.source)}
           <p role="status">
             {
               {

@@ -1,9 +1,12 @@
 import { useState, useMemo } from "react";
-import { parse, type Note } from "./core.ts";
+import { parse, textLimit, type Note } from "./core.ts";
 import { audit, stale, suggestion } from "./curate.ts";
 import type { Report } from "./dream.ts";
 export type Decision = { keep: Note; drop: Note; text: string };
 
+export function pairKey(a: Note, b: Note) {
+  return JSON.stringify([a.key, a.revision, b.key, b.revision]);
+}
 type Apply = (decision: Decision) => Promise<string>;
 function Pair({
   a,
@@ -24,6 +27,7 @@ function Pair({
     [status, say] = useState("");
   const [keep, drop] = reverse ? [b, a] : [a, b];
   const final = text.trim();
+  const invalid = !final || /[\r\n]/.test(final);
   const label =
     reason === "possible conflict"
       ? "Possible conflict"
@@ -33,8 +37,7 @@ function Pair({
           ? "Related topics"
           : "Similar wording";
   async function submit() {
-    if (!apply || busy || !final || final.length > 500 || /[\r\n]/.test(final))
-      return;
+    if (!apply || busy || invalid || final.length > textLimit) return;
     if (
       !confirm(
         `Keep ${keep.key} with this exact text and permanently delete ${drop.key} and its history?` +
@@ -80,20 +83,17 @@ function Pair({
             Final text
             <textarea
               rows={3}
-              maxLength={500}
+              maxLength={textLimit}
               value={text}
               onChange={(e) => set(e.target.value)}
             />
           </label>
           <small>
-            {text.length}/500 · A merge permanently removes this key and its
-            history: {drop.key}
+            {text.length}/{textLimit} · A merge permanently removes this key and
+            its history: {drop.key}
           </small>
           <br />
-          <button
-            disabled={!final || /[\r\n]/.test(final)}
-            onClick={() => void submit()}
-          >
+          <button disabled={invalid} onClick={() => void submit()}>
             Review merge…
           </button>{" "}
           <span role="status">{status}</span>
@@ -141,14 +141,11 @@ export function DreamPanel({
     <section>
       <div className="line">
         <b>Notebook review · {last ? "On" : "Off"}</b>
-        {run &&
-          (last ? (
-            <button onClick={() => void run("run")}>Review now</button>
-          ) : (
-            <button onClick={() => void run("enable")}>
-              Enable &amp; review
-            </button>
-          ))}
+        {run && (
+          <button onClick={() => void run(last ? "run" : "enable")}>
+            {last ? "Review now" : "Enable & review"}
+          </button>
+        )}
       </div>
       <p>Manual notes only. No chat history, bot memory or automatic edits.</p>
       {last && (
@@ -168,14 +165,12 @@ export function DreamPanel({
                   : live.pairs.length + " pairs to review"}
             </b>
             {!!live.pairs.length && (
-              <p>
-                <small>
-                  Check both notes before merging. Drafts are temporary.
-                </small>
-              </p>
-            )}
-            {!!live.pairs.length && (
               <>
+                <p>
+                  <small>
+                    Check both notes before merging. Drafts are temporary.
+                  </small>
+                </p>
                 <div className="line">
                   <label>
                     Show{" "}
@@ -204,12 +199,7 @@ export function DreamPanel({
                     b = live.notes.get(p.drop)!;
                   return (
                     <Pair
-                      key={JSON.stringify([
-                        a.key,
-                        a.revision,
-                        b.key,
-                        b.revision,
-                      ])}
+                      key={pairKey(a, b)}
                       a={a}
                       b={b}
                       reason={p.reason}

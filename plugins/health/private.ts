@@ -17,30 +17,6 @@ import {
   Things,
 } from "@earendil-works/pi-roam/v1/server";
 
-const denied = () => forbidden("Health requires an owner-only session.");
-
-/** A continuous watch also follows the references between checks. Its root's
- * cancellation releases all watches. Never rely on a dead reference's last value. */
-async function check<T>(
-  source: NativeWatchable<T>,
-  valid: (v: T) => boolean,
-  ctx: Ctx<PiRoamPrincipal>,
-  revoke?: () => void,
-) {
-  if (!revoke) {
-    const value = await until(source, (v) => v !== undefined, ctx);
-    if (!valid(value)) throw denied();
-    return value;
-  }
-  const watch = await source.watch(ctx);
-  if (!valid(watch.value)) throw denied();
-  watch.start(async (call) => {
-    if (call.kind !== "value" || !valid(call.value)) revoke();
-  });
-  void watch.closed.then(revoke);
-  return watch.value;
-}
-
 /** Private inheritance alone isn't enough: check direct grants on both objects as well. */
 export async function requirePrivate(
   session: SessionId,
@@ -48,6 +24,28 @@ export async function requirePrivate(
   revoke?: () => void,
   stopOnly = false,
 ) {
+  const denied = () => forbidden("Health requires an owner-only session.");
+
+  /** A continuous watch also follows the references between checks. Its root's
+   * cancellation releases all watches. Never rely on a dead reference's last value. */
+  async function check<T>(
+    source: NativeWatchable<T>,
+    valid: (v: T) => boolean,
+  ) {
+    if (!revoke) {
+      const value = await until(source, (v) => v !== undefined, ctx);
+      if (!valid(value)) throw denied();
+      return value;
+    }
+    const watch = await source.watch(ctx);
+    if (!valid(watch.value)) throw denied();
+    watch.start(async (call) => {
+      if (call.kind !== "value" || !valid(call.value)) revoke();
+    });
+    void watch.closed.then(revoke);
+    return watch.value;
+  }
+
   const principal = ctx.principal;
   if (principal?.kind !== "person") throw denied();
   const owner = await (await ctx.get(Things, {})).owner({}, ctx);
@@ -58,44 +56,32 @@ export async function requirePrivate(
       kind: Availability.name,
       from: "",
     });
-    await check(marker.list, (v) => v.rows.some(available), ctx, revoke);
+    await check(marker.list, (v) => v.rows.some(available));
   }
   const access = await ctx.get(SessionAccess, {
     session,
     callerKey: callerKey(principal),
   });
-  await check(access.state, (v) => v.kind === "live", ctx, revoke);
+  await check(access.state, (v) => v.kind === "live");
   const expected = access.answer.value?.agentThing;
   const answer = await check(
     access.answer,
     (v) => !!v?.ticks.includes("read") && v.agentThing === expected,
-    ctx,
-    revoke,
   );
   if (!answer) throw denied();
   for (const thing of [NO_THING, answer.agentThing]) {
     const share = await ctx.get(ShareList, { workspace: session, thing });
-    await check(share.state, (v) => v.kind === "live", ctx, revoke);
-    await check(
-      share.list,
-      (value) => {
-        if (!value || value.moreAfter) return false;
-        const { rows } = value;
-        return (
-          rows.some(
-            ({ party, owner: flag }) =>
-              flag && party.kind === "person" && party.person === owner,
-          ) &&
-          rows.every(
-            ({ party }) =>
-              (party.kind === "person" && party.person === owner) ||
-              (party.kind === "agent" && party.session === session),
-          )
-        );
-      },
-      ctx,
-      revoke,
-    );
+    await check(share.state, (v) => v.kind === "live");
+    await check(share.list, (value) => {
+      if (!value || value.moreAfter) return false;
+      let hasOwner = false;
+      for (const { party, owner: isOwner } of value.rows) {
+        if (party.kind === "agent" && party.session === session) continue;
+        if (party.kind !== "person" || party.person !== owner) return false;
+        if (isOwner) hasOwner = true;
+      }
+      return hasOwner;
+    });
   }
   ctx.abortSignal?.throwIfAborted();
   return answer;

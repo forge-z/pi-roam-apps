@@ -1,18 +1,12 @@
 import type { Note } from "./core.ts";
-import { concepts, similarity } from "./concepts.ts";
+import { concepts, fold, similarity } from "./concepts.ts";
 const ignored = new Set(
   "que para com por uma dos das como meu minha qual what the for and this you are your can use".split(
     " ",
   ),
 );
 function terms(s: string) {
-  return (
-    s
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .match(/[a-z0-9]{3,}/g) ?? []
-  ).filter((t) => !ignored.has(t));
+  return (fold(s).match(/[a-z0-9]{3,}/g) ?? []).filter((t) => !ignored.has(t));
 }
 // One insertion, deletion, substitution or adjacent transposition. Avoid fuzzy IDs.
 function close(a: string, b: string) {

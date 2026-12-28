@@ -11,14 +11,19 @@ import {
   obj,
   method,
   type IdOf,
+  type Static,
 } from "@earendil-works/pi-roam/v1";
+import { textLimit } from "./core.ts";
 import { transferLimit } from "./transfer.ts";
 import { memory } from "./plugin.ts";
-export const Reports = memory.remote("recent-reports", {
+export const workerRemote = {
   version: 1,
   params: {},
   hostAddress: () => Server(),
   admission: obj({ session: SessionId }),
+} as const;
+export const Reports = memory.remote("recent-reports", {
+  ...workerRemote,
   methods: {
     context: method(
       obj({
@@ -58,23 +63,24 @@ export const labels = memory.messages({
   },
 });
 export const key = str({ min: 1, max: 64 });
+const version = { revision: key, date: str({ max: 32 }) };
 export const change = {
   key,
   expected: str({ max: 64 }),
-  text: str({ max: 500 }),
+  text: str({ max: textLimit }),
   source: str({ max: 150 }),
-  revision: str({ min: 1, max: 64 }),
-  date: str({ max: 32 }),
+  ...version,
 };
-export const merge = {
+export const mergeFields = {
   keep: key,
   drop: key,
   keepRevision: str(),
   dropRevision: str(),
-  text: str({ min: 1, max: 500 }),
-  revision: str({ min: 1, max: 64 }),
-  date: str({ max: 32 }),
+  text: str({ min: 1, max: textLimit }),
 };
+export const merge = { ...mergeFields, ...version };
+const mergeInput = obj(merge);
+export type Merge = Static<typeof mergeInput>;
 // A presence marker only: no content, settings or extra permissions.
 export const Availability = memory.thing("availability", {
   version: 1,
@@ -100,7 +106,7 @@ export const Book = memory.thing("book", {
       str(),
     ),
     loadNotes: method(obj({ json: str({ max: transferLimit }) }), str()),
-    merge: method(obj(merge), str()),
+    merge: method(mergeInput, str()),
     change: method(obj(change), str()),
   },
   events: {},

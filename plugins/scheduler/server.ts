@@ -2,7 +2,6 @@ import {
   BACKGROUND_CONTEXT,
   ThingsList,
   until,
-  withAbortSignal,
   type Ctx,
   type SessionId,
   allow,
@@ -18,9 +17,6 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { mkdir, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { scheduler } from "./plugin.ts";
-import { DatabaseSync } from "node:sqlite";
-import { inboxWatch, type Inbox } from "./inbox.ts";
-import { inboxSource } from "./source.ts";
 import { openAgenda } from "./core.ts";
 const switches = scheduler.thingValue(Tools, "switches", switchesValue(names));
 async function available(session: SessionId, ctx: Ctx) {
@@ -79,37 +75,6 @@ export default defineFacet((host) => {
             BACKGROUND_CONTEXT,
           ),
         );
-        // Separate state and private menu only. No access through the agenda
-        // tool. Owner review can list tools, but never reads the inbox.
-        const inbox = channel("forge.scheduler.inbox.v1");
-        const lifetime = new AbortController();
-        let db: DatabaseSync | undefined, service: Inbox;
-        const offer = (q: unknown) => {
-          const offers = (q as { offers?: Inbox[] } | null)?.offers;
-          if (Array.isArray(offers)) offers.push(service);
-        };
-        try {
-          db = new DatabaseSync(join(dir, "inbox.sqlite"));
-          service = inboxWatch(db, (link, request, signal, key, ready) => {
-            const id = link.session as SessionId;
-            const abort = AbortSignal.any([signal, lifetime.signal]);
-            const ctx = withAbortSignal(abort, BACKGROUND_CONTEXT);
-            return runtime.value.host.root(async (root) => {
-              const enabled = () => available(id, root);
-              if (!(await enabled())) throw Error();
-              const current =
-                ready &&
-                (async (login?: string) => (await enabled()) && ready(login));
-              return inboxSource(id, root, request, key, current);
-            }, ctx);
-          });
-          inbox.subscribe(offer);
-        } catch {
-          // An unavailable optional store must not bring down the ordinary agenda.
-          db?.close();
-          db = undefined;
-          console.warn("Scheduler: Bot Inbox unavailable");
-        }
         // A data-free local clock for optional maintenance, independent of Telegram and model turns.
         const clock = channel("forge.scheduler.maintenance.v1");
         const timer = setInterval(() => {
@@ -119,9 +84,6 @@ export default defineFacet((host) => {
         return {
           close() {
             clearInterval(timer);
-            lifetime.abort();
-            inbox.unsubscribe(offer);
-            db?.close();
             agenda.close();
           },
         };

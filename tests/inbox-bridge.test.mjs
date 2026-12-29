@@ -1,12 +1,13 @@
+import { message } from "../plugins/bot-inbox/message.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
-import { reminders } from "./agenda.ts";
-import { step } from "./bridge.ts";
-import { bindInbox } from "./inbox.ts";
-import { panel } from "./menu.ts";
-import { taskTick } from "./tasks.ts";
+import { reminders } from "../plugins/telegram/agenda.ts";
+import { step } from "../plugins/telegram/bridge.ts";
+import { bindInbox } from "../plugins/telegram/inbox.ts";
+import { panel } from "../plugins/telegram/menu.ts";
+import { taskTick } from "../plugins/telegram/tasks.ts";
 
 const thread = "01234567-89ab-4cde-8abc-0123456789ab";
 const ids = ["t_" + thread, `r_${thread}_8`];
@@ -57,6 +58,8 @@ function fixture(t) {
     send: async (...args) => f.sent.push(args),
   };
   f.service = {
+    message,
+    available: async () => f.allowed,
     review: async (link) => {
       f.link = link;
       f.reviews++;
@@ -89,7 +92,7 @@ function fixture(t) {
       ...patch,
     };
   };
-  const bus = channel("forge.scheduler.inbox.v1");
+  const bus = channel("forge.bot-inbox.v1");
   const offer = (q) => {
     for (let i = 0; i < f.offers; i++) q.offers.push(f.service);
   };
@@ -117,7 +120,7 @@ function fixture(t) {
     live,
     bindInbox(f.c, target, f.pi, f.api, read, live),
   );
-  f.open = () => panel(f.c, f.pi, f.api, {}, "crons", 100);
+  f.open = () => panel(f.c, f.pi, f.api, {}, "tools", 100);
   f.button = (label) =>
     f.card.rows.flat().find((b) => b.text === label)?.callback_data;
   f.press = (label, key = f.button(label), now = 101) =>
@@ -418,4 +421,26 @@ test("one owner button starts a writable watch with the reviewed agent action", 
   assert.equal(f.button("Enable + agent"), undefined);
   await f.press("Watch & reply");
   assert.deepEqual(f.changes, [[target, "hidden", "agent"]]);
+});
+
+test("the private listener checks an approved watch without any Scheduler subscriber", async (t) => {
+  const f = fixture(t);
+  assert(!channel("forge.scheduler.telegram.v1").hasSubscribers);
+  f.queue({ kind: "notice" });
+  const loop = reminders(
+    f.c,
+    f.pi,
+    f.api,
+    async () => ({}),
+    f.stop.signal,
+    () => true,
+  );
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.checks, 1);
+    assert.equal(f.sent.length, 1);
+  } finally {
+    f.stop.abort();
+    await loop;
+  }
 });

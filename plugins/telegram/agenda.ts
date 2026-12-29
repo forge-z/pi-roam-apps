@@ -2,7 +2,7 @@ import { offerGoals } from "./goals.ts";
 import { offerReview } from "./approvals.ts";
 import { offerProactive } from "./proactive.ts";
 import { digest, readReports, taskTick } from "./tasks.ts";
-import { bindInbox } from "./inbox.ts";
+import { bindInbox, inboxBus } from "./inbox.ts";
 import { channel } from "node:diagnostics_channel";
 import { setTimeout as sleep } from "node:timers/promises";
 import { quiet, offersFor } from "./options.ts";
@@ -190,7 +190,6 @@ export async function reminders(
       api,
       read,
       () => live() && bindingScope(c) === scope,
-      () => agendaAvailable(c),
     ),
   );
   alerts.subscribe(offer);
@@ -202,7 +201,8 @@ export async function reminders(
     while (!signal.aborted) {
       try {
         await deliver(c, pi, api, read, signal, verified);
-        if (verified() && bus.hasSubscribers) await tick();
+        if (verified() && (bus.hasSubscribers || inboxBus.hasSubscribers))
+          await tick();
       } catch {
         if (!signal.aborted) console.warn("Telegram: reminder unavailable");
       }

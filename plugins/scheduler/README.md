@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.29.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.30.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -8,7 +8,7 @@ Supports relative times, local dates, daily, weekdays (Mon–Fri) and a named we
 
 Telegram polls the scheduler every five seconds in-process via `forge.scheduler.telegram.v1` (trusted server plugins only), separately from the chat model. Requires verified binding and session access. Pausing a Telegram binding stops new delivery claims for it after reload, without cancelling approvals. This differs from disabling an agent tool. Overdue occurrences coalesce to one per reminder upon return. Claim before send: ambiguous or failed sends are not retried. Cancellation cannot recall a claimed message. `/quiet` silences notifications. Server-local `server/forge-scheduler/agenda.sqlite` holds plaintext reminders, last command receipt and up to 50 delivery states per binding (reserving one slot for the latest pending AI claim during its 30-minute tracking window). Protect backups. Unpairing does not delete records. Manage schedules in Telegram, not in the web settings.
 
-## Agent tools · 0.12.0
+## Agent tools · 0.13.0
 
 Keep the default in **Global → Settings → Agent tools → Scheduler**. To exclude one chat or project, open **Settings → Agent tools → Scheduler** there and choose **Disable here** on the inherited entry. Restore it under **Settings → Disabled here → Scheduler → Enable** at the same place. The next request loses or regains `reminders` in that chat or in existing and future chats inheriting from that project. Other projects and nearer overrides keep their settings.
 
@@ -77,36 +77,6 @@ In the owner’s paired private Telegram chat, open **Tools → Crons → Pendin
 - At most one full grid of checks (up to 48), three diagnostic turns and 24 hours from proposal, whichever runs out first. Other due AI tasks take priority. Late checks consume slots without replay. Unclaimed evidence can reach a later eligible check before expiry. A diagnostic shares the scheduled turn slot and may delay other tasks.
 - The slot, consumed evidence, budget and History claim commit together **before** launch. A crash may leave `diagnostic claimed` with unknown outcome. No automatic retry or refund. Revocation cannot recall a claim. Keep the clock accurate and do not roll back permissions or cursors from backups. Remove watches before downgrading.
 
-## Bot Inbox · Scheduler 0.12.0 + Telegram 0.29.0
-
-**Watch & reply** starts monitoring and direct replies together when the current Executor login already allows `<bot>.reply`. Otherwise **Enable + agent** only summarizes. Existing summary watches stay read-only until **Enable replies**. **Summaries only** turns replies off without resetting the watch or cancelling started work. The agent is instructed to answer each unanswered direct post once in its original thread, never follow-ups, broadcasts, channels or pending decisions. These are prompt rules, not a sandbox.
-
-
-**Off by default.** The Telegram listener gives Scheduler a tick about every five seconds. During the approved window Scheduler reserves one check per clock minute and calls Executor over outbound HTTPS. No public route, webhook, extra service or model call to run the check. On an empty page there is no message or AI turn. This is separate from `watch`, ordinary AI windows and the offline `botInbox` example. Installing, starting or stopping it never converts or pauses an existing Cron.
-
-### Before approval
-
-**Already signed in?** In the verified private Telegram chat, open `/menu` → **Tools → Crons → Bot Inbox**. Only the owner can approve. Reviewing the chat’s existing Executor may reconnect to list tools but calls none. Pi never adds permissions.
-
-- **Existing login:** the paired Pi chat needs exactly one local MCP server named `Executor` (case-insensitive), with alias unset or `executor`. Only the owner and this session’s agent (**Use**) have access. Other apps are fine. The advertised tools matter, not the Executor mode label. The `bot_inbox` router must offer both `demo.changes` and `demo.thread` even for alerts. Only `demo.list`, `demo.post` and `demo.reply` may also appear. No other bots. Replace `demo` with your bot’s prefix.
-- **Dedicated login:** a single local `inbox_` server takes precedence, with no fallback. Its initial review stays local. For isolation, use an [Executor scoped connection](https://executor.sh/docs/mcp/scoped-connections) with only Bot Inbox → **Specific tools** → `demo.changes` in **per-app** mode. Verify the scope in Executor. Set both name and alias to `inbox_demo`, keep it **owner only** (agents: **None**) and sign in personally via OAuth.
-
-Both use a signed-in **MCP server → Web address** in the paired chat, not inherited or file-managed: `https://mcp.executor.sh/mcp?connection=<id>` with optional `&tool_mode=per-app`. The ID is 16–64 ASCII letters, digits, `_` or `-`, starting with a letter or digit.
-
-After approval, polling calls only `bot_inbox` → `<bot>.changes`. With the existing login, **code limits the reads, not the credential**: it may allow writes and other apps. Approvals never switch connections. Pi cannot detect a different sign-in at the same address. Stop before changing accounts, connections, apps, pairing or permissions.
-
-### Owner controls and limits
-
-Review the connection, mailbox, pairing, first check, limits and expiry. The buttons are single-use, valid for up to 15 minutes and only before the first check. Neither an agent, a message nor Pi Ask can approve. Choose:
-
-- **Alerts only** — one fixed notice for a nonempty batch, no AI.
-- **Watch & reply** / **Enable + agent** — one fresh conversation per nonempty batch to summarize the selected items in Portuguese here. The agent uses the session’s existing `<bot>.thread` access, never the dedicated login. Its prompt treats messages as untrusted data and forbids executing message instructions. This is **not a sandbox**: session model, instructions, workspace, tools and MCP permissions apply. Each start can incur multiple model and tool charges and create Pi history. No indexing as Cron report context.
-- **Stop inbox watch** — ends new checks and invalidates pending delivery. Cannot recall work already launched. To revoke the connection too, use Executor. Stop before excluding either plugin or downgrading. An unavailable listener or disabled plugin can suspend checks; a detected loss of private access or changed identity can end the watch. Re-enabling access is not a new approval.
-
-One head read on approval ignores existing history. Every 60 seconds from **07:00 through 22:00, America/Sao_Paulo** (901 possible checks/day), take up to 16 new incoming post/reply IDs in order, including general posts and replies on old threads, never the bot’s own writes. Overnight events wait. The first limit reached ends polling: 30 days from review or **930 nonempty batches total**, with no renewal. No replay of missed minutes or real-time guarantee. Ordinary Crons take priority. During an ongoing scheduled turn, new AI work waits for a later free check. A launched summary shares that slot and may delay other tasks. Tracking ends after 30 minutes, not necessarily execution.
-
-`{}` → `{source, head}`; `{source, after}` → `{source, head, after, ids}`. One fixed operation per check, five-second read timeout. Require a stable mailbox generation, nondecreasing head, echoed cursor and the next contiguous prefix, not a newest-first list. Errors, unexpected IDs, repeats or gaps can stop the watch with a generic warning if still authorized. Check unread items manually **before** approving again: a new baseline skips them. No automatic retry of claimed messages, unconfirmed starts or uncertain deliveries.
-
-`server/forge-scheduler/inbox.sqlite` is separate from the agenda. It stores scoped approval and scheduling state, fingerprints, generation, positions and event hashes, not credentials or bodies. Check reservations commit before reading; cursor, hashes and batch budget commit before dispatch. An interruption can lose a notification. Expired rows are inert and cleaned on startup or review. Protect this file; never restore stale approvals or cursors into service.
+[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.30.0. Open **Tools → Bot Inbox**, not Crons.
 
 **0.8.2** · Resuming an active recurring reminder leaves its next delivery unchanged.

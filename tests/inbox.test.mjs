@@ -143,17 +143,17 @@ function pair(t) {
   return f;
 }
 
-test("private menu → real watch → Telegram tick: 901 empty minutes, no AI or sends", async (t) => {
+test("private menu → real watch → Telegram tick: 1,440 empty minutes, no AI or sends", async (t) => {
   const f = pair(t),
     blue = f.box("blue", "1");
   await blue.press("Enable + agent");
   assert.match(blue.text, /enabled/);
-  for (let i = 0; i <= 900; i++) {
+  for (let i = 0; i <= 1439; i++) {
     await blue.tick(i);
     await blue.tick(i, 5);
   }
-  await blue.tick(901);
-  assert.equal(f.reads.length, 902);
+  await blue.tick(1439, 55);
+  assert.equal(f.reads.length, 1441);
   assert.deepEqual(f.reads[0], ["blue", undefined]);
   assert.ok(f.reads.slice(1).every(([, after]) => after === 1));
   assert.deepEqual([...blue.turns, ...blue.sent], []);

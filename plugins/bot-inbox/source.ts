@@ -53,8 +53,11 @@ function page(value: unknown, bot: string, cursor?: Cursor) {
   const outcome = execution.value;
   check(exact(outcome, "path", "ok", "value"));
   check(outcome.path === path && outcome.ok === true);
-  const { source, head, ids } = validatePage(outcome.value, bot, cursor);
-  return cursor ? { source, head, after: cursor.after, ids } : { source, head };
+  const { source, head, ids, wake } = validatePage(outcome.value, bot, cursor);
+  const base = cursor
+    ? { source, head, after: cursor.after, ids }
+    : { source, head };
+  return wake ? { ...base, wake } : base;
 }
 
 function result(raw: unknown, bot: string, cursor?: Cursor) {
@@ -125,6 +128,7 @@ export async function inboxSource(
   request?: {} | Cursor,
   expectedKey?: string,
   ready?: (shared?: string) => Promise<boolean>,
+  attention = false,
 ): Promise<InboxIdentity & { page?: unknown }> {
   try {
     const { abortSignal } = ctx;
@@ -252,7 +256,16 @@ export async function inboxSource(
       const operation = who.bot + ".changes";
       if (!fixed) cursor = readCursor(request, who.bot);
       const raw = await server
-        .call({ tool, arguments: { operation, input: { ...cursor } } }, ctx)
+        .call(
+          {
+            tool,
+            arguments: {
+              operation,
+              input: attention ? { ...cursor, attention: true } : { ...cursor },
+            },
+          },
+          ctx,
+        )
         .catch((error: unknown) => {
           if (record(error)) {
             const code = record(error.cause) ? error.cause.code : error.code;
@@ -275,7 +288,9 @@ export async function inboxSource(
         });
       if (ready) check(await ready(shared));
       wrapper();
-      return { ...who, page: result(raw, who.bot, cursor) };
+      const data = result(raw, who.bot, cursor);
+      check(Object.hasOwn(data, "wake") === attention);
+      return { ...who, page: data };
     } finally {
       await Promise.all([watch.stop(), shareWatch?.stop()]);
     }

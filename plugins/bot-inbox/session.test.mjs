@@ -119,13 +119,13 @@ test("private session Executor: owner review lists only, approval pins one mailb
   assert.deepEqual(calls, [read({})]);
   ops.reverse(); // A listing order change is not a new grant.
   now += 60000;
-  assert.equal(await watch.check(link), undefined);
+  assert.equal(await watch.dispatchCheck(link), undefined);
   assert.deepEqual(calls, [read({}), read({ source, after: 3 })]);
 
   const other = await world.workspace("other");
   await world.role(session, thing, { kind: "agent", session: other }, "viewer");
   now += 60000;
-  assert.equal(await watch.check(link), undefined);
+  assert.equal(await watch.dispatchCheck(link), undefined);
   assert.equal((await review()).token, undefined);
   assert.equal(calls.length, 2);
 });

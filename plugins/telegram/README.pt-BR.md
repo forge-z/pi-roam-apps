@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.30.0
+# Pi Telegram 0.31.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -183,7 +183,9 @@ Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram nov
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.30.0. Use **Tools → Bot Inbox**, fora de Crons.
+[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.31.0. Use **Tools → Bot Inbox**, fora de Crons.
+
+**Tools → Bot Inbox → Availability** mostra monitores privados do mesmo titular e da mesma conta do Telegram. `idle` e `busy` descrevem o último ciclo de trabalho agendado, não a disponibilidade do modelo. O menu do monitor mostra quantos inícios de agente ou avisos foram confirmados. Use Pi Bot Inbox 0.3.0.
 
 ### Retorno opcional de subagente · 0.25.2
 
@@ -207,7 +209,7 @@ Continuam valendo os 60 minutos do pedido original e as verificações de privac
 
 O registro privado guarda o horário de início do retorno pendente observado e o problema mais recente de interrupção ou entrega incerta, sem respostas nem títulos. Esses dados não permitem retomar o envio. O Pi Proactive 0.4.0 pode consultar os sinais com autorização separada. Se a interrupção ocorrer antes de a ponte identificar uma pendência, pode não haver registro.
 
-### Atualizações públicas durante o pedido · 0.30.0
+### Atualizações públicas durante o pedido · 0.31.0
 
 Desligadas por padrão. Com autorização separada do dono, use `"commentary":true` no vínculo privado com o progresso habilitado. Em um novo pedido de texto ou uma foto individual com legenda (se a mídia estiver permitida), as atualizações públicas identificadas pelo provedor podem aparecer tanto na sessão principal como no chat privado de origem. Ficam no chat como mensagens silenciosas de texto simples, separadas do contador temporário, dos marcos padronizados, da resposta final e do retorno de subagentes. `/status` mostra **Public updates** e quantos avisos do último lote o Telegram confirmou em relação às reservas. Não é confirmação de leitura.
 

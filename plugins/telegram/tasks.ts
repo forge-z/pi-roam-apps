@@ -101,7 +101,12 @@ export function taskTick(
   async function launch(request: Request, text: string) {
     if (!pi.launch) throw Error();
     request.lane = await pi.launch({ ...request, text });
-    if (!request.lane || request.lane === request.conversation) throw Error();
+    if (
+      typeof request.lane !== "string" ||
+      !request.lane.trim() ||
+      request.lane.trim() === request.conversation
+    )
+      throw Error();
   }
   async function tick(now: number) {
     if (!live() || !pi.taskState) return;
@@ -140,12 +145,15 @@ export function taskTick(
       const hit = await inbox();
       if (!hit || !live()) return;
       const request = task(hit.main, "Bot Inbox", now);
+      // Never await between the durable claim and the external effect.
+      if (!pi.launch || !hit.claim()) return;
       running = { request, send: hit.send, current: hit.current };
       try {
         await launch(request, hit.text);
       } catch {
-        await finish("unconfirmed", "Start not confirmed.");
+        return finish("unconfirmed", "Start not confirmed.");
       }
+      hit.ack();
       return;
     }
     const state = await pi.taskState();

@@ -75,7 +75,7 @@ function fixture(t) {
       return "Done";
     },
     due: () => !!f.due,
-    check: async () => {
+    dispatchCheck: async () => {
       f.due = false;
       f.checks++;
       return f.hit;
@@ -89,6 +89,8 @@ function fixture(t) {
       ids,
       main: "main",
       current: async () => f.current,
+      claim: () => true,
+      ack: () => {},
       ...patch,
     };
   };
@@ -268,6 +270,27 @@ test("no work for unapproved, empty, stale or malformed checks", async (t) => {
   await f.tick();
   assert.equal(f.checks, checks);
   assert.deepEqual([...f.sent, ...f.launches, ...f.cron], []);
+});
+
+test("an older service or an incomplete dispatch protocol cannot deliver", async (t) => {
+  const f = fixture(t);
+  f.queue();
+  f.service.check = assert.fail;
+  const check = f.service.dispatchCheck;
+  delete f.service.dispatchCheck;
+  await f.tick();
+  assert.equal(f.checks, 0);
+  f.service.dispatchCheck = check;
+  for (const patch of [
+    { ack: undefined },
+    { claim: undefined },
+    { claim: () => false },
+    { kind: "notice", claim: () => false },
+  ]) {
+    f.queue(patch);
+    await f.tick();
+  }
+  assert.deepEqual([...f.sent, ...f.launches], []);
 });
 
 test("the reminder loop checks the exact live binding without opening the menu", async (t) => {

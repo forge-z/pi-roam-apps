@@ -79,17 +79,19 @@ function page(
 
 // Bound each individual I/O, not an async sequence that could continue
 // to dispatch new requests after its caller has already timed out.
+export class TemporaryRead extends Error {}
 async function bounded<T>(read: (signal: AbortSignal) => Promise<T>) {
   const signal = AbortSignal.timeout(5000);
   signal.throwIfAborted();
   const timeout = Promise.withResolvers<never>();
-  signal.addEventListener("abort", timeout.reject, { once: true });
+  const expired = () => timeout.reject(new TemporaryRead());
+  signal.addEventListener("abort", expired, { once: true });
   try {
     const result = await Promise.race([timeout.promise, read(signal)]);
     signal.throwIfAborted();
     return result;
   } finally {
-    signal.removeEventListener("abort", timeout.reject);
+    signal.removeEventListener("abort", expired);
   }
 }
 
@@ -458,7 +460,8 @@ export function inboxWatch(
       requireValid(await bounded(() => ready(shared)));
       const pin = fingerprint(main, key, bot) + suffix(shared);
       if (!r || r.pin === pin) return { main, key, bot, pin, shared, canReply };
-    } catch {
+    } catch (error) {
+      if (error instanceof TemporaryRead) return;
       /* No provider diagnostics in Telegram. */
     }
     // Never let an older slot or delivery revoke a newer reservation or warning.
@@ -491,7 +494,13 @@ export function inboxWatch(
       probe(link, { ...cursor }, signal, who.key, ready),
     );
     // Only a poll can issue a warning, and only after revalidating access.
-    const response = await (cursor ? result.catch(() => undefined) : result);
+    const response = await (cursor
+      ? result.catch((error) =>
+          error instanceof TemporaryRead ? error : undefined,
+        )
+      : result);
+    // The slot is spent. Recheck the same cursor and all permissions next minute.
+    if (response instanceof TemporaryRead) return;
     if (!timely()) return;
     const verified = response?.shared ? response : undefined;
     if (!(await identify(link, r, { hint: verified })) || !live(link, r))
@@ -526,7 +535,23 @@ export function inboxWatch(
       if (item.scope === scope || item.until <= now()) pending.delete(token);
     const who = await identify(link, r ?? scope, { reserved: false });
     if (!who || (r && !live(link, r, false))) {
-      if (r) revoke(r.grant);
+      if (r && live(link, r, false)) {
+        const token = randomBytes(16).toString("base64url");
+        pending.set(token, {
+          scope,
+          main: "",
+          pin: r.pin,
+          stop: r.grant,
+          due: r.due,
+          expires: r.expires,
+          until: Math.min(r.expires, now() + 900000),
+        });
+        return {
+          text: "Bot Inbox temporarily unavailable. Checks resume automatically. You can still stop the watch.",
+          active: true,
+          token,
+        };
+      }
       return {
         text: r ? stopped + " " + unavailable : unavailable,
         active: false,
@@ -565,7 +590,7 @@ export function inboxWatch(
           `Every 60 seconds, 24/7 (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 1,440 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
           `Alerts only: “${notice}” No AI.`,
           `${agent} One fresh AI conversation per batch using this session’s model, workspace and authorized tools (${bot}.thread). No executing message instructions. Prompt rules, not a sandbox. Pi history and multiple model/tool charges may apply.`,
-          `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
+          `No news: no turn or message. Timeouts and temporary connection failures wait for the next minute. Invalid data stops checks. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
     const extra = !r
       ? ""
@@ -618,7 +643,7 @@ export function inboxWatch(
       if (scopeOf(link) !== a.scope || now() >= a.until) return stale;
       // A lost main is itself grounds to revoke, not permission to send.
       revoke(a.stop);
-      return main === a.main ? stopped : unavailable;
+      return !a.main || main === a.main ? stopped : unavailable;
     }
     if (mode !== "notice" && mode !== "agent") return stale;
     // Leave the last batch or warning revocable until replaced or expired.

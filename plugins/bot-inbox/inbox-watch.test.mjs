@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { inboxWatch } from "./inbox.ts";
+import { inboxWatch, TemporaryRead } from "./inbox.ts";
 
 const minute = 60000,
   day = 1440 * minute;
@@ -173,7 +173,7 @@ test("invalid baseline never arms a watch or echoes provider data", async (t) =>
   }
 });
 
-test("invalid pages or transport failures stop with one revocable generic warning and no cursor/budget advance", async (t) => {
+test("invalid pages or unclassified failures stop with one revocable generic warning and no cursor/budget advance", async (t) => {
   for (const patch of [
     null,
     { source: source.replace(/a$/, "d") },
@@ -327,8 +327,12 @@ test("a hung read is bounded even if the provider ignores cancellation", async (
     return new Promise(() => {});
   };
   const hit = await f.check(1);
-  assert.equal(hit.kind, "failure");
-  assert.equal(await f.check(2), undefined);
+  assert.equal(hit, undefined);
+  assert.equal(f.row().failed, 0);
+  assert.equal(await f.check(1), undefined);
+  f.during = undefined;
+  f.events.push(reply(1));
+  assert.deepEqual((await f.check(2)).ids, [reply(1)]);
 });
 
 test("a late result cannot start after its minute or lose the unread item overnight", async (t) => {
@@ -460,4 +464,38 @@ test("all-day watches receive once at 22:03, midnight and before 07:00 across re
       0,
     );
   }
+});
+
+test("transport interruption waits for the next slot, keeps cursor and never repeats a claimed batch", async (t) => {
+  const f = fixture(t);
+  await f.enable("agent");
+  f.events.push(reply(1));
+  f.during = () => {
+    throw new TemporaryRead();
+  };
+  for (const slot of [1, 2]) {
+    assert.equal(await f.check(slot), undefined);
+    assert.equal(f.row().cursor, 1);
+    assert.equal(f.row().budget, 930);
+    assert.equal(await f.check(slot), undefined);
+  }
+  f.watch = f.open();
+  f.during = undefined;
+  assert.deepEqual((await f.check(3)).ids, [reply(1)]);
+  assert.equal(await f.check(4), undefined);
+  assert.equal(f.row().budget, 929);
+  assert.equal(f.reads.length, 5);
+});
+test("temporary loss during identity check permits stop but not a new approval", async (t) => {
+  const f = fixture(t);
+  await f.enable();
+  f.link.main = async () => {
+    throw new TemporaryRead();
+  };
+  assert.equal(await f.check(1), undefined);
+  const card = await f.review();
+  assert(card.active);
+  assert.equal(card.toggle, undefined);
+  assert.match(await f.change(card.token, "off"), /stopped/);
+  assert.equal(f.row(), undefined);
 });

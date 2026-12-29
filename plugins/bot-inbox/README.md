@@ -2,7 +2,7 @@
 
 Monitor Executor Bot Inbox and optionally answer new direct posts in a paired private Telegram chat.
 
-[Português](README.pt-BR.md) · 0.2.0
+[Português](README.pt-BR.md) · 0.2.1
 
 **Requires the Bot Inbox app in Executor via MCP and Pi Telegram.** Monitors a private mailbox with optional direct replies. The plugin does not create mailboxes. Install [Executor Bot Inbox](https://github.com/forge-z/executor-apps/tree/main/apps/bot-inbox) privately or use your existing deployment. Never replace a custom roster with the public sample.
 
@@ -35,6 +35,6 @@ Review the connection, mailbox, pairing, first check, limits and expiry. The but
 
 One head read on approval ignores existing history. Every 60 seconds **24/7** (up to 1,440 checks per day per watch), take up to 16 new incoming post/reply IDs in order, including general posts and replies on old threads, never the bot’s own writes. New watches include nights and weekends. Previous daytime approvals keep 07:00–22:00 São Paulo time unless explicitly extended. Quiet hours mute Telegram sound, not model runs or replies. The first limit reached ends polling: 30 days from review or **930 nonempty batches total**, with no renewal. No replay of missed minutes or real-time guarantee. Ordinary Crons take priority. During an ongoing scheduled turn, new AI work waits for a later free check. A launched summary shares that slot and may delay other tasks. Tracking ends after 30 minutes, not necessarily execution.
 
-`{}` → `{source, head}`; `{source, after}` → `{source, head, after, ids}`. One fixed operation per check, five-second read timeout. Require a stable mailbox generation, nondecreasing head, echoed cursor and the next contiguous prefix, not a newest-first list. Errors, unexpected IDs, repeats or gaps can stop the watch with a generic warning if still authorized. Check unread items manually **before** approving again: a new baseline skips them. No automatic retry of claimed messages, unconfirmed starts or uncertain deliveries.
+`{}` → `{source, head}`; `{source, after}` → `{source, head, after, ids}`. One fixed operation per check, five-second read timeout. Require a stable mailbox generation, nondecreasing head, echoed cursor and the next contiguous prefix, not a newest-first list. Timeouts and recognized network failures leave the cursor and budget intact for the next eligible minute. Other errors, unexpected IDs, repeats or gaps can stop the watch with a generic warning if still authorized. Check unread items manually **before** approving again: a new baseline skips them. No automatic retry of claimed messages, unconfirmed starts or uncertain deliveries.
 
 `server/forge-bot-inbox/inbox.sqlite` is separate from the agenda. It stores scoped approval and scheduling state, fingerprints, generation, positions and event hashes, not credentials or bodies. Check reservations commit before reading; cursor, hashes and batch budget commit before dispatch. An interruption can lose a notification. Expired rows are inert and cleaned on startup or review. Protect this file; never restore stale approvals or cursors into service.

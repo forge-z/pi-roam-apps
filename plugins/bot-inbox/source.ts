@@ -10,6 +10,7 @@ import {
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ThingBlocks } from "@earendil-works/pi-roam/v1/server";
 import {
+  TemporaryRead,
   type Cursor,
   type InboxIdentity,
   validatePage,
@@ -218,7 +219,16 @@ export async function inboxSource(
         );
       const wrapper = () => {
         const server = identity();
-        check(server.status.value.kind === "connected");
+        const status = server.status.value;
+        if (
+          status.kind === "connecting" ||
+          (status.kind === "failed" &&
+            /^(fetch failed|ECONNRESET|ETIMEDOUT|socket hang up)$/.test(
+              status.problem.details,
+            ))
+        )
+          throw new TemporaryRead();
+        check(status.kind === "connected");
         const names = server.tools.value.map((t) => t.name);
         check(new Set(names).size === names.length);
         check(server.alias.value === approvedAlias && names.includes(tool));
@@ -241,17 +251,36 @@ export async function inboxSource(
       if (request === undefined) return who;
       const operation = who.bot + ".changes";
       if (!fixed) cursor = readCursor(request, who.bot);
-      const raw = await server.call(
-        { tool, arguments: { operation, input: { ...cursor } } },
-        ctx,
-      );
+      const raw = await server
+        .call({ tool, arguments: { operation, input: { ...cursor } } }, ctx)
+        .catch((error: unknown) => {
+          if (record(error)) {
+            const code = record(error.cause) ? error.cause.code : error.code;
+            if (
+              typeof code === "string" &&
+              [
+                "ECONNRESET",
+                "ECONNREFUSED",
+                "ETIMEDOUT",
+                "EAI_AGAIN",
+                "ENETUNREACH",
+                "UND_ERR_SOCKET",
+                "UND_ERR_CONNECT_TIMEOUT",
+                "UND_ERR_HEADERS_TIMEOUT",
+              ].includes(code)
+            )
+              throw new TemporaryRead();
+          }
+          throw error;
+        });
       if (ready) check(await ready(shared));
       wrapper();
       return { ...who, page: result(raw, who.bot, cursor) };
     } finally {
       await Promise.all([watch.stop(), shareWatch?.stop()]);
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof TemporaryRead) throw error;
     throw Error("Bot Inbox source unavailable");
   }
 }

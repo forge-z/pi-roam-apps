@@ -390,3 +390,21 @@ test("a scoped per-app address still needs a current grant immediately before th
   await assert.rejects(inboxSource(session, f.root, undefined, key), denied);
   assert.equal(f.calls.length, 1);
 });
+
+test("only known network errors defer a read; no retry inside the source", async () => {
+  const f = fake();
+  let calls = 0;
+  f.ref.call = async () => {
+    calls++;
+    throw new TypeError("fetch failed", {
+      cause: Object.assign(Error(), { code: "ECONNRESET" }),
+    });
+  };
+  const { TemporaryRead } = await import("./inbox.ts");
+  await assert.rejects(f.read(cursor), TemporaryRead);
+  assert.equal(calls, 1);
+  f.ref.call = async () => {
+    throw Object.assign(Error(), { code: 403 });
+  };
+  await assert.rejects(f.read(cursor), denied);
+});

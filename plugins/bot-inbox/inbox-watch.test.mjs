@@ -54,9 +54,15 @@ function fixture(t) {
     assert.ok(token && !active);
     assert.match(await f.change(token, mode), /enabled/);
   };
-  f.check = (m) => {
-    f.at = start + m * minute;
-    return f.watch.check(f.link);
+  f.check = async (m, seconds = 0) => {
+    f.at = start + m * minute + seconds * 1000;
+    const hit = await f.watch.dispatchCheck(f.link);
+    if (hit && hit.kind !== "failure") {
+      assert.ok(await hit.current(true));
+      assert.ok(hit.claim());
+      hit.ack();
+    }
+    return hit;
   };
   f.due = () => f.watch.due(f.link);
   f.row = () => db.prepare("SELECT * FROM inbox_watch").get();
@@ -73,8 +79,8 @@ test("local review only; exact private one-use approval before first slot and 15
     "fixture_box.changes",
     "America/Sao_Paulo",
     "24/7",
-    "1,440",
-    "60 seconds",
+    "5,760",
+    "15 seconds",
     "930",
     "30 days",
     "authorized tools",
@@ -105,6 +111,7 @@ test("local review only; exact private one-use approval before first slot and 15
   await f.change(changed.token);
   assert.deepEqual(f.reads, []);
   const { token } = await f.review();
+  f.at += 30000; // Reading the review can take longer than a poll interval.
   await Promise.all([f.change(token), f.change(token, "agent")]);
   assert.deepEqual(f.reads, [{ q: {}, expected: f.key, aborted: false }]);
   assert.equal(f.row().mode, "notice");
@@ -119,15 +126,17 @@ test("local review only; exact private one-use approval before first slot and 15
 test("baseline excludes history; civil minute bounds, restart, overnight events and one prefix per check", async (t) => {
   const f = fixture(t);
   await f.enable("agent");
-  // Simulate a watch approved before 24/7 was available.
-  f.db.exec("DROP TABLE inbox_all_day");
+  // Simulate a watch approved before 24/7 or 15-second checks were available.
+  f.db.exec("DROP TABLE inbox_all_day; DROP TABLE inbox_15s");
   f.watch = f.open();
-  assert.match((await f.review()).text, /07:00–22:00/);
+  assert.match((await f.review()).text, /60 seconds.*07:00–22:00/);
   const local = f.local;
   f.at += minute;
   assert.ok(f.due());
   assert.equal(f.local, local);
   assert.equal(await f.check(1), undefined);
+  assert.equal(await f.check(1, 15), undefined);
+  assert.equal(f.due(), false);
   assert.equal(f.row().budget, 930);
   const ids = Array.from({ length: 17 }, (_, i) => reply(i + 1));
   f.events.push(...ids);
@@ -155,6 +164,31 @@ test("baseline excludes history; civil minute bounds, restart, overnight events 
   assert.equal(await first.current(), false);
   assert.equal(await f.check(30 * 1440 + 1), undefined);
   assert.equal(f.reads.length, 4);
+});
+
+test("legacy 24/7 grants stay on minute slots until a fresh approval", async (t) => {
+  const f = fixture(t);
+  await f.enable();
+  f.db.exec("DROP TABLE inbox_15s");
+  f.watch = f.open();
+  const card = await f.review();
+  assert.match(card.text, /60 seconds.*24\/7/);
+  f.events.push(reply(1));
+  f.during = () => (f.at += 15000);
+  assert.deepEqual((await f.check(904)).ids, [reply(1)]); // 22:03
+  f.during = undefined;
+  f.watch = f.open();
+  assert.equal(f.due(), false);
+  assert.equal(await f.check(904, 45), undefined);
+  assert.equal(f.reads.length, 2);
+  await f.change((await f.review()).token, "off");
+  await f.enable();
+  assert.match((await f.review()).text, /15 seconds.*24\/7/);
+  assert.equal(await f.check(905, 29), undefined);
+  assert.equal(f.due(), false);
+  f.events.push(reply(2));
+  assert.deepEqual((await f.check(905, 30)).ids, [reply(2)]);
+  assert.equal(f.row().due, start + 905 * minute + 45000);
 });
 
 test("invalid baseline never arms a watch or echoes provider data", async (t) => {
@@ -232,7 +266,7 @@ test("one durable reservation; stop during baseline or poll wins; no ambient tra
     const blocked = baseline ? f.change((await f.review()).token) : f.check(1);
     await entered.promise;
     assert.equal(other.due(f.link), false);
-    assert.equal(await other.check(f.link), undefined);
+    assert.equal(await other.dispatchCheck(f.link), undefined);
     const { token } = await other.review(f.link);
     await other.change(f.link, token, "off");
     gate.resolve();
@@ -284,7 +318,7 @@ test("a superseded read cannot claim twice or cancel the newer slot", async (t) 
   const first = f.check(1);
   await entered.promise;
   f.during = undefined;
-  const second = await f.check(2);
+  const second = await f.check(1, 15);
   gate.resolve();
   assert.equal(await first, undefined);
   assert.ok(await second.current());
@@ -335,18 +369,18 @@ test("a hung read is bounded even if the provider ignores cancellation", async (
   assert.deepEqual((await f.check(2)).ids, [reply(1)]);
 });
 
-test("a late result cannot start after its minute or lose the unread item overnight", async (t) => {
+test("a late result cannot claim after its 15-second slot or lose the unread item", async (t) => {
   const f = fixture(t);
   await f.enable("agent");
   f.events.push(reply(1));
   f.during = () => {
-    f.at += minute;
+    f.at += 15000;
   };
   assert.equal(await f.check(901), undefined);
   assert.equal(f.row().cursor, 1);
   assert.equal(f.row().budget, 930);
   f.during = undefined;
-  assert.deepEqual((await f.check(902)).ids, [reply(1)]);
+  assert.deepEqual((await f.check(901, 15)).ids, [reply(1)]);
 });
 
 test("direct replies require separate live approval on an existing agent watch", async (t) => {
@@ -459,10 +493,11 @@ test("all-day watches receive once at 22:03, midnight and before 07:00 across re
     }
     assert.equal(f.row().budget, 926);
     await f.change((await f.review()).token, "off");
-    assert.equal(
-      f.db.prepare("SELECT count(*) AS n FROM inbox_all_day").get().n,
-      0,
-    );
+    for (const table of ["inbox_all_day", "inbox_15s"])
+      assert.equal(
+        f.db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n,
+        0,
+      );
   }
 });
 
@@ -498,4 +533,21 @@ test("temporary loss during identity check permits stop but not a new approval",
   assert.equal(card.toggle, undefined);
   assert.match(await f.change(card.token, "off"), /stopped/);
   assert.equal(f.row(), undefined);
+});
+
+test("availability and confirmations are scoped to a live grant and recent main", async (t) => {
+  const f = fixture(t),
+    state = () => f.watch.watchState(f.link, f.main);
+  assert.equal(state().state, "off");
+  await f.enable("agent");
+  assert.equal(state().bot, f.bot);
+  assert.equal(f.watch.watchState(f.link, "different").bot, undefined);
+  f.events.push(reply(1));
+  await f.check(1);
+  assert.match((await f.review()).text, /Confirmed agent starts: 1\/1/);
+  f.at += 91000;
+  assert.equal(state().bot, undefined);
+  await f.change((await f.review()).token, "off");
+  assert.equal(state().state, "off");
+  assert.equal(f.watch.delivery(f.link), undefined);
 });

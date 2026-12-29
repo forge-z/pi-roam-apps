@@ -49,19 +49,22 @@ export default defineFacet((host) => {
         const lifetime = new AbortController();
         const db = new DatabaseSync(join(dir, "inbox.sqlite"));
         try {
-          const watch = inboxWatch(db, (link, request, signal, key, ready) => {
-            const id = link.session as SessionId;
-            const abort = AbortSignal.any([signal, lifetime.signal]);
-            const ctx = withAbortSignal(abort, BACKGROUND_CONTEXT);
-            return runtime.value.host.root(async (root) => {
-              const enabled = () => available(id, root);
-              if (!(await enabled())) throw Error();
-              const current =
-                ready &&
-                (async (login?: string) => (await enabled()) && ready(login));
-              return inboxSource(id, root, request, key, current);
-            }, ctx);
-          });
+          const watch = inboxWatch(
+            db,
+            (link, request, signal, key, ready, attention) => {
+              const id = link.session as SessionId;
+              const abort = AbortSignal.any([signal, lifetime.signal]);
+              const ctx = withAbortSignal(abort, BACKGROUND_CONTEXT);
+              return runtime.value.host.root(async (root) => {
+                const enabled = () => available(id, root);
+                if (!(await enabled())) throw Error();
+                const current =
+                  ready &&
+                  (async (login?: string) => (await enabled()) && ready(login));
+                return inboxSource(id, root, request, key, current, attention);
+              }, ctx);
+            },
+          );
           const service = {
             ...watch,
             message,

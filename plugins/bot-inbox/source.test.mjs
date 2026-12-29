@@ -408,3 +408,27 @@ test("only known network errors defer a read; no retry inside the source", async
   };
   await assert.rejects(f.read(cursor), denied);
 });
+
+test("selective reads require an ordered subset, exact transport agreement and no extra operations", async () => {
+  const f = fake(),
+    key = (await f.read()).key;
+  const read = (q) => inboxSource(session, f.root, q, key, undefined, true);
+  let value = { ...baseline, wake: [] };
+  f.ref.call = async ({ tool, arguments: args }) => {
+    assert.equal(tool, "bot_inbox");
+    assert.equal(args.operation, op);
+    assert.equal(args.input.attention, true);
+    return { structuredContent: ok(value) };
+  };
+  assert.deepEqual((await read({})).page, value);
+  const [one, two] = changes.ids;
+  value = { ...changes, wake: [one] };
+  assert.deepEqual((await read(cursor)).page, value);
+  await assert.rejects(f.read(cursor), denied);
+  for (const wake of [[one, one], [two, one], ["foreign"], null, {}, "text"]) {
+    value = { ...changes, wake };
+    await assert.rejects(read(cursor), denied);
+  }
+  value = changes;
+  await assert.rejects(read(cursor), denied);
+});

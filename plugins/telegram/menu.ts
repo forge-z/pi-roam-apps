@@ -4,6 +4,7 @@ import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
 import { agendaAvailable, ask } from "./agenda.ts";
 import { inboxBus, inboxMenu } from "./inbox.ts";
+import { availability } from "./availability.ts";
 import { quiet } from "./options.ts";
 export type Button = { text: string; callback_data: string };
 type Reminder = {
@@ -170,6 +171,7 @@ export async function panel(
           (await bot.inbox.available(c.session))
         ) {
           text = review.text;
+          reviewedMain = allowed;
           const { token, active } = review;
           if (
             typeof token === "string" &&
@@ -177,7 +179,6 @@ export async function panel(
             typeof active === "boolean"
           ) {
             snapshot = token;
-            reviewedMain = allowed;
             if (active) {
               if (review.toggle === "reply")
                 row(["Enable replies", "inbox:reply"]);
@@ -195,6 +196,21 @@ export async function panel(
                 ],
               );
           }
+          if (bot.inbox.watchState) row(["Availability", "inbox:availability"]);
+        }
+      } else if (
+        bot &&
+        allowed &&
+        previous.main === allowed &&
+        route === "inbox:availability"
+      ) {
+        const listing = await availability(bot, allowed, () =>
+          inboxMenu(c, pi, api, allowed),
+        );
+        if (listing) {
+          text = listing;
+          reviewedMain = allowed;
+          row(["Refresh", "inbox:availability"]);
         }
       } else if (
         bot &&

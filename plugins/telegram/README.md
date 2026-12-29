@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.30.0 — Optional Pi Scheduler 0.13.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.31.0 — Optional Pi Scheduler 0.13.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -187,7 +187,9 @@ Empty checks cost a slot but send nothing and use no AI. Only new failed reminde
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.30.0. Open **Tools → Bot Inbox**, not Crons.
+[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.31.0. Open **Tools → Bot Inbox**, not Crons.
+
+**Tools → Bot Inbox → Availability** lists private watches for the same owner and Telegram user. `idle` and `busy` describe the last scheduled-work tick, not model reachability. The watch menu counts confirmed agent starts or alerts. Use Pi Bot Inbox 0.3.0.
 
 ### Optional subagent follow-ups · 0.25.2
 
@@ -211,7 +213,7 @@ The original 60-minute clock, private session, access, plan, model and size guar
 
 The private journal records the start time of an observed pending return and the latest interrupted or uncertain attempt, without answers or titles. A lost live watch cannot be resumed from this metadata. Optional Pi Proactive 0.4.0 can review these signals with separate owner opt-in. If no pending work was observed before an interruption, there may be no signal.
 
-### Public in-turn updates · 0.30.0
+### Public in-turn updates · 0.31.0
 
 Off by default. With separate owner approval, set `"commentary":true` on a private bot with progress enabled. During a new single Telegram text request or one photo with a caption (when media is allowed), eligible provider-marked **commentary** can appear in both the main session and the originating private chat. It remains visible as silent plain text, separate from the temporary minute counter, fixed milestones, final reply and optional subagent returns. `/status` shows **Public updates** and the last batch's Telegram confirmations versus reserved slots. This is not a read receipt.
 

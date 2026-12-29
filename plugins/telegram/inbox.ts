@@ -1,3 +1,4 @@
+import { trackLane } from "./availability.ts";
 import { channel } from "node:diagnostics_channel";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
 import { quiet } from "./options.ts";
@@ -9,10 +10,12 @@ type Link = {
   main: () => Promise<string | undefined>;
 };
 type Hit = {
-  kind: "agent" | "notice" | "failure";
   main: string;
   current: (dispatch?: boolean) => Promise<boolean>;
-};
+} & (
+  | { kind: "failure" }
+  | { kind: "agent" | "notice"; claim: () => boolean; ack: () => void }
+);
 type Review = {
   text: string;
   active: boolean;
@@ -21,12 +24,16 @@ type Review = {
 };
 type Mode = "off" | "notice" | "agent" | "reply" | "summary";
 type Inbox = {
+  watchState?(
+    link: Link,
+    main: string,
+  ): { state: "active" | "paused" | "off"; bot?: string };
   available(session: string): Promise<boolean>;
   message(hit: Hit): string | undefined;
   review(link: Link): Promise<Review>;
   change(link: Link, token: string, mode: Mode): Promise<string>;
   due(link: Link): boolean;
-  check(link: Link, busy?: boolean): Promise<Hit | undefined>;
+  dispatchCheck(link: Link, busy?: boolean): Promise<Hit | undefined>;
 };
 export const inboxBus = channel("forge.bot-inbox.v1");
 const methods = [
@@ -35,7 +42,7 @@ const methods = [
   "review",
   "change",
   "due",
-  "check",
+  "dispatchCheck", // Never call a legacy check that consumes on read.
 ] as const;
 function service() {
   if (!inboxBus.hasSubscribers) return;
@@ -93,8 +100,10 @@ export function bindInbox(
     },
   };
   bindings.set(api, { c, pi, link });
+  const heartbeat = trackLane(c, link, live);
   return async (busy = false) => {
     if (!live() || !pi.privateMain) return;
+    heartbeat(busy);
     const inbox = service();
     if (
       !inbox ||
@@ -103,25 +112,37 @@ export function bindInbox(
       !live()
     )
       return;
-    const hit = await inbox.check(link, busy);
-    if (!hit || !live()) return;
+    const hit = await inbox.dispatchCheck(link, busy);
+    // A stopped watch gets one generic warning, even on a busy tick.
+    if (!hit || (busy && hit.kind !== "failure") || !live()) return;
+    if (
+      hit.kind !== "failure" &&
+      (typeof hit.claim !== "function" || typeof hit.ack !== "function")
+    )
+      return;
     const text = inbox.message(hit);
     if (!text) return;
     const { main, kind } = hit;
+    const active = () => live() && service() === inbox;
     const current = async (dispatch = false) =>
-      live() &&
-      service() === inbox &&
+      active() &&
       (await inbox.available(c.session)) &&
       (await hit.current(dispatch)) === true &&
       (await link.main()) === main &&
-      live();
+      active();
+    const claim = () =>
+      active() && hit.kind !== "failure" && hit.claim() === true;
     const send = async (body: string) => {
       const state = await read();
-      if (await current(true))
-        await api.send(body, !!state.muted || quiet(c, Date.now()));
+      if (!(await current(true)) || !active() || !api.send) return;
+      const silent = !!state.muted || quiet(c, Date.now());
+      // Agent summaries already claimed at launch. Only notices claim here.
+      if (kind === "notice" && !claim()) return;
+      await api.send(body, silent);
+      if (kind === "notice") hit.ack();
     };
     if (kind !== "agent") await send(text);
-    else if (!busy && pi.launch && (await current(true)))
-      return { main, text, send, current };
+    else if (pi.launch && (await current(true)))
+      return { main, text, send, current, claim, ack: hit.ack };
   };
 }

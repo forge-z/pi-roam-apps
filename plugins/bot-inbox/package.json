@@ -1,6 +1,6 @@
 {
   "name": "forge-bot-inbox",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "description": "Requires the Bot Inbox app in Executor via MCP and Pi Telegram. Monitor a private mailbox and optionally answer direct posts.",

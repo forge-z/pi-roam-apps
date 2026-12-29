@@ -17,7 +17,7 @@ const thread = "01234567-89ab-cdef-0123-456789abcdef";
 const post = `t_${thread}`;
 const reply = `r_${thread}_8`;
 const minute = 60000;
-function pair(t) {
+function pair(t, memory = false) {
   const dir = mkdtempSync(join(tmpdir(), "inbox-test-"));
   const inbox = channel("forge.bot-inbox.v1");
   const agenda = openAgenda(":memory:");
@@ -27,7 +27,7 @@ function pair(t) {
   const boxes = new Map();
   f.restart = () => {
     db?.close();
-    db = new DatabaseSync(join(dir, "inbox.sqlite"));
+    db = new DatabaseSync(memory ? ":memory:" : join(dir, "inbox.sqlite"));
     service = inboxWatch(
       db,
       async ({ session }, request, signal, expected, ready) => {
@@ -143,17 +143,15 @@ function pair(t) {
   return f;
 }
 
-test("private menu → real watch → Telegram tick: 1,440 empty minutes, no AI or sends", async (t) => {
-  const f = pair(t),
+test("private menu → real watch → Telegram tick: 5,760 empty checks/day, no AI or sends", async (t) => {
+  const f = pair(t, true),
     blue = f.box("blue", "1");
   await blue.press("Enable + agent");
   assert.match(blue.text, /enabled/);
-  for (let i = 0; i <= 1439; i++) {
-    await blue.tick(i);
-    await blue.tick(i, 5);
-  }
-  await blue.tick(1439, 55);
-  assert.equal(f.reads.length, 1441);
+  for (let i = 0; i < 1440; i++)
+    for (let seconds = 0; seconds < 60; seconds += 5)
+      await blue.tick(i, seconds);
+  assert.equal(f.reads.length, 1 + 5760); // One baseline, then one per 15s slot.
   assert.deepEqual(f.reads[0], ["blue", undefined]);
   assert.ok(f.reads.slice(1).every(([, after]) => after === 1));
   assert.deepEqual([...blue.turns, ...blue.sent], []);

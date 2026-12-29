@@ -22,7 +22,6 @@ type State = WindowState & {
   remaining: number;
   seen: string;
 };
-const minute = (at: number) => Math.floor(at / 60000);
 const limit = 16;
 const notice = "Bot Inbox: new messages. Open the inbox to review.";
 const digest = (s: string) => hash("sha256", s);
@@ -279,6 +278,8 @@ export type Hit = {
   ids: string[];
   replies?: boolean;
   current: (dispatch?: boolean) => Promise<boolean>;
+  claim?: () => boolean;
+  ack?: () => void;
 };
 type Mode = "notice" | "agent";
 export type Cursor = { source: string; after: number };
@@ -296,7 +297,12 @@ export type Inbox = {
     mode: "off" | Mode | "reply" | "summary",
   ): Promise<string>;
   due(link: Link): boolean;
-  check(link: Link, busy?: boolean): Promise<Hit | undefined>;
+  dispatchCheck(link: Link, busy?: boolean): Promise<Hit | undefined>;
+  watchState(
+    link: Link,
+    main: string,
+  ): { state: "active" | "paused" | "off"; bot?: string };
+  delivery(link: Link): { attempted: number; acked: number } | undefined;
 };
 export type InboxIdentity = {
   key: string;
@@ -310,6 +316,7 @@ export type Probe = (
   signal: AbortSignal,
   expectedKey?: string,
   ready?: (shared?: string) => Promise<boolean>,
+  attention?: boolean,
 ) => Promise<InboxIdentity & { page?: unknown }>;
 
 type Watch = WindowState & {
@@ -335,7 +342,8 @@ function daytime(at: number) {
   const t = local(at);
   return t.hour >= 7 && (t.hour < 22 || (t.hour === 22 && !t.minute));
 }
-const nextMinute = (ms: number) => (minute(ms) + 1) * 60000;
+const nextPoll = (ms: number, interval = 15000) =>
+  (Math.floor(ms / interval) + 1) * interval;
 const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const present = (s: unknown): s is string =>
   typeof s === "string" && !!s.trim();
@@ -367,8 +375,19 @@ export function validatePage(
   requireValid(record(value));
   const source = cursor?.source ?? value.source;
   requireValid(validSource(source, bot));
+  const tagged = Object.hasOwn(value, "wake");
+  const { wake, ...rest } = value;
+  if (tagged)
+    requireValid(
+      exact(
+        value,
+        ...(cursor
+          ? ["source", "head", "after", "ids", "wake"]
+          : ["source", "head", "wake"]),
+      ),
+    );
   const result = page(
-    value,
+    tagged ? rest : value,
     source,
     cursor
       ? { cursor: cursor.after, head: Math.max(previous, cursor.after) }
@@ -376,7 +395,19 @@ export function validatePage(
     eventId,
   );
   if (new Set(result.ids).size !== result.ids.length) throw Error();
-  return result;
+  if (!tagged) return { ...result, wake: undefined };
+  requireValid(
+    Array.isArray(wake) &&
+      wake.length <= result.ids.length &&
+      Reflect.ownKeys(wake).length === wake.length + 1,
+  );
+  let from = 0;
+  for (const id of wake) {
+    const i = result.ids.indexOf(id, from);
+    requireValid(i >= 0);
+    from = i + 1;
+  }
+  return { ...result, wake: wake as string[] };
 }
 
 // Private owner callbacks only. Only a review may select a session connection.
@@ -395,6 +426,8 @@ export function inboxWatch(
       failed INTEGER NOT NULL DEFAULT 0, generation TEXT, head INTEGER, cursor INTEGER) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_all_day(
       grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
+    CREATE TABLE IF NOT EXISTS inbox_15s(
+      grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_replies(
       grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_seen(
@@ -402,7 +435,9 @@ export function inboxWatch(
       hash TEXT NOT NULL, PRIMARY KEY(grant,hash)) STRICT`);
   const sql = db.createTagStore();
   sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
-  // Prior approvals covered daytime only. Never infer longer hours from a login.
+  // A login never upgrades a prior approval's hours or polling rate.
+  const fast = (grant: string) =>
+    !!sql.get`SELECT 1 FROM inbox_15s WHERE grant=${grant}`;
   const allDay = (grant: string) =>
     !!sql.get`SELECT 1 FROM inbox_all_day WHERE grant=${grant}`;
   const replies = (grant: string) =>
@@ -425,6 +460,28 @@ export function inboxWatch(
   // and after the call. Remember only how to address the next one. Never
   // use a hint for review, dispatch, a failed read or a different grant.
   const hints = new WeakMap<Link, { grant: string; who: InboxIdentity }>();
+  const names = new WeakMap<
+    Link,
+    { grant: string; main: string; bot: string; at: number }
+  >();
+  const watchState: Inbox["watchState"] = (link, main) => {
+    const row = sql.get`SELECT grant,failed,budget,generation FROM inbox_watch WHERE scope=${scopeOf(link)} AND expires>${now()}`;
+    if (!row) return { state: "off" };
+    if (row.failed || !row.budget || !row.generation)
+      return { state: "paused" };
+    const recent = names.get(link);
+    return {
+      state: "active",
+      bot:
+        recent &&
+        recent.grant === row.grant &&
+        recent.main === main &&
+        now() >= recent.at &&
+        now() - recent.at < 90000
+          ? recent.bot
+          : undefined,
+    };
+  };
   async function identify(
     link: Link,
     binding: string | Watch,
@@ -472,14 +529,17 @@ export function inboxWatch(
     }
   }
 
-  const sameMinute = (at: number) => minute(now()) === minute(at);
+  function sameSlot(at: number, due: number) {
+    const current = now();
+    return current >= at && current < due;
+  }
   async function read(
     link: Link,
     r: Watch,
     who: InboxIdentity & { main: string },
     at?: number,
   ) {
-    const timely = () => at === undefined || sameMinute(at);
+    const timely = () => at === undefined || sameSlot(at, r.due);
     const cursor =
       at === undefined
         ? undefined
@@ -491,7 +551,14 @@ export function inboxWatch(
       live(link, r) &&
       timely();
     const result = bounded((signal) =>
-      probe(link, { ...cursor }, signal, who.key, ready),
+      probe(
+        link,
+        { ...cursor },
+        signal,
+        who.key,
+        ready,
+        r.mode === "agent" && fast(r.grant),
+      ),
     );
     // Only a poll can issue a warning, and only after revalidating access.
     const response = await (cursor
@@ -499,7 +566,7 @@ export function inboxWatch(
           error instanceof TemporaryRead ? error : undefined,
         )
       : result);
-    // The slot is spent. Recheck the same cursor and all permissions next minute.
+    // The slot is spent. Recheck the same cursor and all permissions next slot.
     if (response instanceof TemporaryRead) return;
     if (!timely()) return;
     const verified = response?.shared ? response : undefined;
@@ -511,6 +578,12 @@ export function inboxWatch(
     }
     try {
       const page = validatePage(response?.page, who.bot, cursor, r.head);
+      names.set(link, {
+        grant: r.grant,
+        main: who.main,
+        bot: who.bot,
+        at: now(),
+      });
       if (verified) hints.set(link, { grant: r.grant, who });
       return page;
     } catch {
@@ -558,7 +631,7 @@ export function inboxWatch(
       };
     }
     const at = now(),
-      due = nextMinute(at + 30000),
+      due = nextPoll(at + 30000),
       expires = r?.expires ?? at + 30 * 86400000;
     const until = Math.min(at + 900000, r ? expires : due);
     // Concurrent menu opens must not leave a second usable card behind.
@@ -582,15 +655,19 @@ export function inboxWatch(
       toggle === "reply"
         ? `Watch & reply: summarize here and answer new direct posts once via ${bot}.reply in the same thread. No replies to follow-ups, broadcasts or channels.`
         : "Enable + agent: summarize here only. No replies.";
+    const counts = r && delivery(link);
+    const receipt = counts?.attempted
+      ? `\nConfirmed ${r?.mode === "agent" ? "agent starts" : "alerts"}: ${counts.acked}/${counts.attempted}.${counts.acked < counts.attempted ? " Review unconfirmed items manually." : ""}`
+      : "";
     const text = r
-      ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${allDay(r.grant) ? "24/7" : "07:00–22:00"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
+      ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · every ${fast(r.grant) ? 15 : 60} seconds · ${allDay(r.grant) ? "24/7" : "07:00–22:00"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
       : [
           title,
           "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check.",
-          `Every 60 seconds, 24/7 (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 1,440 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
+          `Every 15 seconds, 24/7 (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 5,760 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
           `Alerts only: “${notice}” No AI.`,
-          `${agent} One fresh AI conversation per batch using this session’s model, workspace and authorized tools (${bot}.thread). No executing message instructions. Prompt rules, not a sandbox. Pi history and multiple model/tool charges may apply.`,
-          `No news: no turn or message. Timeouts and temporary connection failures wait for the next minute. Invalid data stops checks. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
+          `${agent} Only direct threads and exact @${bot} mentions wake the agent. One fresh AI conversation per selected batch using this session’s model, workspace and authorized tools (${bot}.thread). No executing message instructions. Prompt rules, not a sandbox. Pi history and multiple model/tool charges may apply.`,
+          `No news: no turn or message. Timeouts and temporary connection failures wait for the next check. Invalid data stops checks. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
         ].join("\n");
     const extra = !r
       ? ""
@@ -599,7 +676,7 @@ export function inboxWatch(
         : toggle
           ? "\nDirect replies enabled. Summaries only stops future replies, not work already launched."
           : "";
-    return { text: text + extra, active: !!r, token, toggle };
+    return { text: text + receipt + extra, active: !!r, token, toggle };
   }
 
   // Reserve the approval before any baseline I/O. A crash before seeding
@@ -658,6 +735,7 @@ export function inboxWatch(
     if (!who || !live(link, r)) return unavailable;
     try {
       sql.run`INSERT INTO inbox_all_day VALUES(${grant})`;
+      sql.run`INSERT INTO inbox_15s VALUES(${grant})`;
       const respond = mode === "agent" && a.toggle === "reply";
       if (respond) {
         if (!who.shared || !who.canReply) throw Error();
@@ -679,29 +757,54 @@ export function inboxWatch(
     }
   }
 
-  // A new approval can only start in a future minute. Skip repeated ticks
+  // A new approval can only start in a future slot. Skip repeated ticks
   // after a miss or a durable claim. Never cache permission to poll.
   const empty = new WeakMap<Link, number>();
   function due(link: Link) {
     const at = now();
-    if (empty.get(link) === minute(at)) return false;
+    if (empty.get(link) === nextPoll(at)) return false;
     const row =
       sql.get`SELECT grant FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
       AND failed=0 AND budget>0 AND due<=${at} AND expires>${at}` as
         { grant: string } | undefined;
     if (row && (daytime(at) || allDay(row.grant))) return true;
-    empty.set(link, minute(at));
+    empty.set(link, nextPoll(at));
     return false;
   }
-  function commit(r: Watch, ids: string[], head: number) {
+  // One row per attempted batch. A crash after claim leaves it unconfirmed,
+  // never eligible for replay. No lane, message or raw event ID is stored.
+  db.exec(`CREATE TABLE IF NOT EXISTS inbox_dispatch(
+    grant TEXT REFERENCES inbox_watch(grant) ON DELETE CASCADE,
+    cursor INTEGER NOT NULL, acked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(grant,cursor)) STRICT`);
+  function delivery(link: Link) {
+    idle(db);
+    const row =
+      sql.get`SELECT count(d.cursor) AS attempted, coalesce(sum(d.acked),0) AS acked
+      FROM inbox_watch w LEFT JOIN inbox_dispatch d USING(grant)
+      WHERE w.scope=${scopeOf(link)} AND w.expires>${now()} GROUP BY w.grant` as
+        { attempted: number; acked: number } | undefined;
+    return row && { ...row };
+  }
+  function commit(
+    r: Watch,
+    ids: string[],
+    head: number,
+    action: "skip" | "dispatch",
+    respond = false,
+  ) {
     idle(db);
     db.exec("BEGIN IMMEDIATE");
     try {
-      const saved = sql.run`UPDATE inbox_watch SET head=${head}, cursor=cursor+${ids.length}, budget=budget-1
-        WHERE grant=${r.grant} AND due=${r.due} AND failed=0 AND expires>${now()}`;
-      if (saved.changes)
+      const saved = sql.run`UPDATE inbox_watch SET head=${head}, cursor=cursor+${ids.length}, budget=budget-${Number(action !== "skip")}
+        WHERE grant=${r.grant} AND due=${r.due} AND cursor=${r.cursor} AND failed=0 AND budget>0 AND expires>${now()}
+        AND (${Number(respond)}=0 OR grant IN (SELECT grant FROM inbox_replies))`;
+      if (saved.changes) {
         for (const id of ids)
           sql.run`INSERT INTO inbox_seen VALUES(${r.grant},${digest(id)})`;
+        if (action === "dispatch")
+          sql.run`INSERT INTO inbox_dispatch(grant,cursor) VALUES(${r.grant},${r.cursor})`;
+      }
       db.exec("COMMIT");
       return !!saved.changes;
     } catch (error) {
@@ -709,22 +812,28 @@ export function inboxWatch(
       throw error;
     }
   }
-  async function check(link: Link, busy = false): Promise<Hit | undefined> {
+  async function dispatchCheck(
+    link: Link,
+    busy = false,
+  ): Promise<Hit | undefined> {
     idle(db);
     const at = now();
     const r =
-      sql.get`UPDATE inbox_watch SET due=${nextMinute(at)} WHERE scope=${scopeOf(link)}
+      sql.get`UPDATE inbox_watch SET due=CASE WHEN grant IN (SELECT grant FROM inbox_15s)
+        THEN ${nextPoll(at)} ELSE ${nextPoll(at, 60000)} END WHERE scope=${scopeOf(link)}
       AND generation IS NOT NULL AND failed=0 AND budget>0 AND expires>${at} AND due<=${at}
       AND (${daytime(at) ? 1 : 0}=1 OR grant IN (SELECT grant FROM inbox_all_day))
       RETURNING *` as Watch | undefined;
     if (!r) return;
-    empty.set(link, minute(at));
+    empty.set(link, nextPoll(at));
     const prior = hints.get(link);
     const hint = prior?.grant === r.grant ? prior.who : undefined;
     const who = await identify(link, r, { hint });
-    if (!who || !live(link, r) || !sameMinute(at)) return;
+    if (!who || !live(link, r) || !sameSlot(at, r.due)) return;
     const page = await read(link, r, who, at);
-    if (page === undefined || !sameMinute(at) || !live(link, r)) return;
+    if (page === undefined || !sameSlot(at, r.due) || !live(link, r)) return;
+    let authorized = false,
+      dispatched = false;
     const hit = (ids: string[], respond = false): Hit => ({
       replies: respond,
       kind: r.failed ? "failure" : r.mode,
@@ -733,32 +842,62 @@ export function inboxWatch(
       bot: who.bot,
       current: async (dispatch = false) => {
         try {
+          authorized = false;
+          const reserved = !r.failed && !dispatched;
           const expected = dispatch && !r.failed ? who.key : undefined;
-          const same = await identify(link, r, { reserved: false, expected });
-          return (
+          const same = await identify(link, r, { reserved, expected });
+          const valid =
             !!same &&
-            live(link, r, false) &&
-            (!respond || (same.canReply === true && replies(r.grant)))
-          );
+            live(link, r, reserved) &&
+            (!respond || (same.canReply === true && replies(r.grant)));
+          authorized = valid && dispatch;
+          return valid;
         } catch {
           return false; // e.g. shutdown while waiting for delivery
         }
       },
     });
-    if (page) {
-      if (busy && r.mode === "agent") return;
+    // Validate repeats before returning even a tentative hit. The unique
+    // constraint in commit remains authoritative across connections.
+    if (
+      page &&
+      !page.ids.some(
+        (id) =>
+          sql.get`SELECT 1 FROM inbox_seen WHERE grant=${r.grant} AND hash=${digest(id)}`,
+      )
+    ) {
       const { ids, head } = page;
-      try {
-        if (!ids.length) return;
-        const respond =
-          r.mode === "agent" &&
-          !!who.shared &&
-          !!who.canReply &&
-          replies(r.grant);
-        return commit(r, ids, head) ? hit(ids, respond) : undefined;
-      } catch {
-        // A repeated event also invalidates the stream.
+      if (!ids.length) return;
+      const selected = r.mode === "agent" ? (page.wake ?? ids) : ids;
+      if (!selected.length) {
+        commit(r, ids, head, "skip");
+        return;
       }
+      if (busy) return;
+      const respond =
+        r.mode === "agent" &&
+        !!who.shared &&
+        !!who.canReply &&
+        replies(r.grant);
+      const batch = hit(selected, respond);
+      batch.claim = () => {
+        if (
+          !authorized ||
+          dispatched ||
+          scopeOf(link) !== r.scope ||
+          !sameSlot(at, r.due)
+        )
+          return false;
+        authorized = false;
+        dispatched = commit(r, ids, head, "dispatch", respond);
+        return dispatched;
+      };
+      batch.ack = () => {
+        if (!dispatched) return;
+        idle(db);
+        sql.run`UPDATE inbox_dispatch SET acked=1 WHERE grant=${r.grant} AND cursor=${r.cursor}`;
+      };
+      return batch;
     }
     // Preserve revocability for one generic warning, never poll or retry.
     const failed = sql.run`UPDATE inbox_watch SET failed=1
@@ -768,5 +907,5 @@ export function inboxWatch(
       return hit([]);
     }
   }
-  return { review, change, due, check };
+  return { review, change, due, dispatchCheck, delivery, watchState };
 }

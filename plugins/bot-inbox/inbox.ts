@@ -1,6 +1,5 @@
 import { hash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { advance, grid, nextSlot } from "./window.ts";
 
 // Legacy offline adapter. The host must supply both a live private owner
 // grant and a reader scoped to ONE stream.
@@ -104,6 +103,21 @@ export function botInbox(
   db: DatabaseSync,
   { owner, destination, source }: Binding,
   access: Access,
+  {
+    grid,
+    nextSlot,
+    advance,
+  }: {
+    grid(clock: string): { slots: number };
+    nextSlot(now: number, clock: string, zone: string): number;
+    advance(
+      now: number,
+      due: number,
+      left: number,
+      clock: string,
+      zone: string,
+    ): { due: number; remaining: number; skip: boolean };
+  },
   now = Date.now,
 ) {
   if (![owner, destination, source].every(handle))
@@ -496,7 +510,7 @@ export function inboxWatch(
   }
 
   const unavailable =
-    "Bot Inbox unavailable. Check private pairing and the local Executor login. It must list .changes and .thread for one mailbox. A dedicated inbox_ connection takes priority.";
+    "Requires the Bot Inbox app in Executor via MCP. Check private pairing and the local Executor login. It must list .changes and .thread for one mailbox. A dedicated inbox_ connection takes priority.";
   const stale = "Approval unavailable. Review Bot Inbox again.";
   const stopped =
     "Bot Inbox stopped. Already launched work is not cancelled. Other Crons unchanged.";
@@ -538,7 +552,7 @@ export function inboxWatch(
     const source = who.shared
       ? "existing Executor (login may allow writes; code polls only the operation above)"
       : "dedicated read-only connection";
-    const title = `Bot Inbox · ${bot}.changes · ${source} ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
+    const title = `Bot Inbox · Requires Executor Bot Inbox via MCP\n${bot}.changes · ${source} ${key.slice(0, 12)}\nOnly you (owner ${digest(link.owner).slice(0, 12)}) in this private chat · pairing ${link.target.slice(0, 12)} · session ${digest(link.session).slice(0, 12)} · main ${digest(main).slice(0, 12)}`;
     const agent =
       toggle === "reply"
         ? `Watch & reply: summarize here and answer new direct posts once via ${bot}.reply in the same thread. No replies to follow-ups, broadcasts or channels.`

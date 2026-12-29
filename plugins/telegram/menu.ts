@@ -3,7 +3,7 @@ import { usageStatus } from "./usage.ts";
 import { modelPage } from "./models.ts";
 import type { BridgeConfig, Checkpoint, Pi, Transport } from "./bridge.ts";
 import { agendaAvailable, ask } from "./agenda.ts";
-import { inboxMenu } from "./inbox.ts";
+import { inboxBus, inboxMenu } from "./inbox.ts";
 import { quiet } from "./options.ts";
 export type Button = { text: string; callback_data: string };
 type Reminder = {
@@ -28,7 +28,6 @@ const cronPages = [
   ...tabs,
   ...changes,
   "crons",
-  "inbox",
   "history",
   "detail",
   "clearReports",
@@ -122,6 +121,11 @@ export async function panel(
   } else if (page === "tools") {
     text += " · Tools";
     if (await available()) row(["Crons", "crons"]);
+    if (
+      inboxBus.hasSubscribers &&
+      (await inboxMenu(c, pi, api, await pi.main().catch(() => undefined)))
+    )
+      row(["Bot Inbox", "inbox"]);
     row(["Notifications", "notifications"]);
     row([back, "menu"]);
   } else if (page === "notifications" || page === "quiet" || page === "sound") {
@@ -151,6 +155,64 @@ export async function panel(
         ? " · File sent"
         : " · No recent reply available.";
     row(["← Tools", "tools"]);
+  } else if (page === "inbox") {
+    const allowed = await pi.main().catch(() => undefined);
+    text = "Requires Pi Bot Inbox and the Bot Inbox app in Executor via MCP.";
+    try {
+      const bot =
+        messageId !== undefined &&
+        previous &&
+        (await inboxMenu(c, pi, api, allowed));
+      if (bot && route === "inbox") {
+        const review = await bot.inbox.review(bot.link);
+        if (
+          (await bot.link.main()) === allowed &&
+          (await bot.inbox.available(c.session))
+        ) {
+          text = review.text;
+          const { token, active } = review;
+          if (
+            typeof token === "string" &&
+            token &&
+            typeof active === "boolean"
+          ) {
+            snapshot = token;
+            reviewedMain = allowed;
+            if (active) {
+              if (review.toggle === "reply")
+                row(["Enable replies", "inbox:reply"]);
+              if (review.toggle === "summary")
+                row(["Summaries only", "inbox:summary"]);
+              row(["Stop inbox watch", "inbox:off"]);
+            } else
+              row(
+                ["Alerts only", "inbox:notice"],
+                [
+                  review.toggle === "reply"
+                    ? "Watch & reply"
+                    : "Enable + agent",
+                  "inbox:agent",
+                ],
+              );
+          }
+        }
+      } else if (
+        bot &&
+        previous.snapshot &&
+        previous.main === allowed &&
+        route === "inbox:" + value &&
+        (value === "off" ||
+          value === "notice" ||
+          value === "agent" ||
+          value === "reply" ||
+          value === "summary")
+      ) {
+        text = await bot.inbox.change(bot.link, previous.snapshot, value);
+      }
+    } catch {
+      // Do not expose connector errors or review tokens.
+    }
+    row(["← Tools", "tools"]);
   } else if (cronPages.includes(page)) {
     const allowed = await pi.main().catch(() => undefined);
     const items: Reminder[] | undefined =
@@ -168,60 +230,6 @@ export async function panel(
     if (!items) {
       text += " · Crons unavailable";
       row([back, "menu"]);
-    } else if (page === "inbox") {
-      text = "Bot Inbox unavailable. Reopen Crons.";
-      try {
-        const bot =
-          messageId !== undefined &&
-          previous &&
-          (await inboxMenu(c, pi, api, allowed));
-        if (bot && route === "inbox") {
-          const review = await bot.inbox.review(bot.link);
-          if ((await bot.link.main()) === allowed && (await available())) {
-            text = review.text;
-            const { token, active } = review;
-            if (
-              typeof token === "string" &&
-              token &&
-              typeof active === "boolean"
-            ) {
-              snapshot = token;
-              reviewedMain = allowed;
-              if (active) {
-                if (review.toggle === "reply")
-                  row(["Enable replies", "inbox:reply"]);
-                if (review.toggle === "summary")
-                  row(["Summaries only", "inbox:summary"]);
-                row(["Stop inbox watch", "inbox:off"]);
-              } else
-                row(
-                  ["Alerts only", "inbox:notice"],
-                  [
-                    review.toggle === "reply"
-                      ? "Watch & reply"
-                      : "Enable + agent",
-                    "inbox:agent",
-                  ],
-                );
-            }
-          }
-        } else if (
-          bot &&
-          previous.snapshot &&
-          previous.main === allowed &&
-          route === "inbox:" + value &&
-          (value === "off" ||
-            value === "notice" ||
-            value === "agent" ||
-            value === "reply" ||
-            value === "summary")
-        ) {
-          text = await bot.inbox.change(bot.link, previous.snapshot, value);
-        }
-      } catch {
-        // Do not expose connector errors or review tokens.
-      }
-      row(["← Crons", "crons"]);
     } else if (page === "clearReports") {
       text +=
         " · Remove pending report context? This leaves Telegram and Pi history intact.";
@@ -243,7 +251,6 @@ export async function panel(
       ];
       row(tab("Active"), tab("Paused"));
       row(tab("Pending"), ["History", "history"]);
-      if (await inboxMenu(c, pi, api, allowed)) row(["Bot Inbox", "inbox"]);
       if (ask(c, { op: "due", features: true }) === "isolated-v1")
         row(["Clear report context", "clearReports"]);
       row(["← Tools", "tools"]);

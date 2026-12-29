@@ -4,8 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openAgenda } from "./core.ts";
-import { botInbox } from "./inbox.ts";
+import { openAgenda } from "../plugins/scheduler/core.ts";
+import * as slots from "../plugins/scheduler/window.ts";
+import { botInbox } from "../plugins/bot-inbox/inbox.ts";
 
 const start = Date.UTC(2030, 0, 1, 6, 55);
 const minute = 60000;
@@ -35,7 +36,8 @@ function fixture(t, file = ":memory:") {
         : { source, head, after, ids: messages.slice(after, after + limit) };
     },
   };
-  f.connect = (scope = binding) => botInbox(db, scope, f.access, () => f.at);
+  f.connect = (scope = binding) =>
+    botInbox(db, scope, f.access, slots, () => f.at);
   f.watch = f.connect();
   f.prepare = () => f.watch.prepare(clock, "UTC", 6);
   f.enable = async () => {

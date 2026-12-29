@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.29.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.30.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -8,7 +8,7 @@ Aceita intervalo relativo, data local, horário diário, dias úteis (segunda a 
 
 O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.scheduler.telegram.v1, com vínculo verificado e acesso à sessão. Pausar um vínculo no Telegram impede novas reservas de entrega para aquele bot após a releitura, sem cancelar autorizações. Isso é diferente de desativar uma ferramenta do agente. Ao retornar, disparos atrasados do mesmo lembrete são agrupados em um só. A reserva antes do envio evita repetição, mas falhas não têm reenvio automático e cancelar não recolhe um envio iniciado. `/quiet` silencia. `server/forge-scheduler/agenda.sqlite` guarda em texto claro os lembretes, a última resposta de comando e 50 estados de entrega por vínculo. Proteja backups. Desvincular não apaga os dados. Gerencie a agenda no Telegram, não nas configurações da web.
 
-## Ferramentas do agente · 0.12.0
+## Ferramentas do agente · 0.13.0
 
 Mantenha o padrão em **Global → Settings → Agent tools → Scheduler**. Para excluir um chat ou projeto, abra **Settings → Agent tools → Scheduler** nesse local e escolha **Disable here** na opção herdada. Para voltar a usar, acesse **Settings → Disabled here → Scheduler → Enable** no mesmo local. A partir do próximo pedido, `reminders` sai ou volta naquele chat ou nos chats atuais e futuros que herdam do projeto. Outros projetos e configurações locais mais próximas não mudam.
 
@@ -77,36 +77,6 @@ No Telegram privado do proprietário, abra **Tools → Crons → Pending → esc
 - No máximo uma grade diária de consultas (até 48), três diagnósticos e 24 horas a partir da proposta. Vale o primeiro limite atingido. Tarefas de IA já vencidas têm prioridade. Atrasos consomem horários sem repetição. Eventos pendentes podem entrar na próxima consulta válida. O diagnóstico ocupa a vaga de execução e pode atrasar outras tarefas.
 - Horário, eventos consumidos, saldo e histórico são gravados juntos **antes** do despacho. Uma interrupção pode deixar `diagnostic claimed` com resultado desconhecido. Sem nova tentativa ou devolução. Revogar não cancela uma reserva já feita. Mantenha o relógio correto e não restaure autorizações ou cursores antigos de cópias de segurança. Remova os monitoramentos antes de voltar de versão.
 
-## Bot Inbox · Scheduler 0.12.0 + Telegram 0.29.0
-
-**Watch & reply** monitora e responde com um toque se o login atual do Executor já permite `<bot>.reply`. Caso contrário, **Enable + agent** só resume. Monitores antigos de resumo continuam sem responder até você escolher **Enable replies**. **Summaries only** desliga as respostas sem reiniciar o monitor nem cancelar trabalho iniciado. O agente é instruído a responder uma vez por recado direto ainda sem resposta, na conversa original. Não deve responder a réplicas, avisos gerais, canais ou decisões pendentes. São instruções ao modelo, não um isolamento técnico.
-
-
-**Desligado por padrão.** A integração do Telegram já consulta o Scheduler localmente a cada cinco segundos, em média. Dentro da faixa aprovada, o Scheduler reserva uma consulta por minuto do relógio e acessa o Executor por HTTPS de saída. Não é preciso abrir uma porta pública, criar um webhook, instalar outro serviço nem chamar um modelo para consultar a caixa. Sem novidade, não há mensagem nem chamada de IA. O monitor é independente de `watch`, das faixas de IA e do exemplo local `botInbox`. Instalar, iniciar ou parar o monitor não converte nem pausa nenhum Cron.
-
-### Antes de aprovar
-
-**Já entrou no Executor?** No chat privado verificado do Telegram, abra `/menu` → **Tools → Crons → Bot Inbox**. Só o dono pode aprovar. Ao mostrar os dados da conexão do chat, o Pi pode se reconectar para listar as ferramentas, sem chamar nenhuma. O Pi não concede novos acessos.
-
-- **Login atual:** o chat vinculado no Pi precisa de exatamente um servidor MCP local chamado `Executor` (sem distinguir maiúsculas de minúsculas), com alias em branco ou `executor`. Só o dono e o agente desta sessão (**Use**) têm acesso. Pode haver outros apps. O que conta é a lista de ferramentas, não o nome do modo no Executor. O `bot_inbox` precisa oferecer `demo.changes` e `demo.thread` mesmo para avisos. Também aceita `demo.list`, `demo.post` e `demo.reply`, sem outras operações ou bots. Troque `demo` pelo prefixo do seu bot.
-- **Login exclusivo:** um único servidor local `inbox_` tem prioridade. Se falhar, o Pi não tenta outra conexão. A revisão inicial é local. Para isolar a leitura, use uma [conexão restrita do Executor](https://executor.sh/docs/mcp/scoped-connections) apenas com Bot Inbox → **Specific tools** → `demo.changes` no modo **per-app**. Confira o escopo no Executor. Use `inbox_demo` como nome e alias, mantenha o acesso **só para o dono** (agentes: **None**) e faça o login OAuth pessoalmente.
-
-Nos dois casos, use **MCP server → Web address** com login ativo no chat vinculado, sem herança nem configuração por arquivo: `https://mcp.executor.sh/mcp?connection=<id>` com sufixo opcional `&tool_mode=per-app`. O ID tem de 16 a 64 caracteres (letras ASCII, dígitos, `_` ou `-`) e começa por letra ou dígito.
-
-Após a aprovação, o monitor chama apenas `bot_inbox` → `<bot>.changes`. Com o login atual, **o código limita a leitura, não a credencial**: ela pode permitir gravações e acesso a outros apps. A aprovação nunca passa para outra conexão. O Pi não distingue uma troca de login no mesmo endereço. Pare o monitor antes de mudar conta, conexão, app, vínculo ou permissões.
-
-### Controles do dono e limites
-
-Confira a conexão, a caixa, o vínculo, o primeiro horário, os limites e a validade. Os botões valem uma única vez, por até 15 minutos e só antes da primeira consulta. Nem o agente, nem uma mensagem, nem o Pi Ask podem aprovar. Escolha:
-
-- **Alerts only** — um aviso fixo por lote com novidade, sem IA.
-- **Watch & reply** / **Enable + agent** — uma conversa nova por lote com novidade para resumir os itens selecionados em português no próprio chat. O agente usa o acesso a `<bot>.thread` já autorizado na sessão, nunca o login exclusivo. A instrução manda tratar mensagens como dados não confiáveis e proíbe executar ordens dos recados. **Não é um ambiente isolado de ferramentas**: valem modelo, instruções, workspace, ferramentas e acessos MCP da sessão. Cada início pode gerar várias chamadas pagas, custos de ferramentas e histórico no Pi. O resultado não entra no contexto de relatórios de Crons.
-- **Stop inbox watch** — encerra as consultas e invalida entregas pendentes. Não cancela um trabalho que já começou. Para revogar também a conexão, use o Executor. Pare antes de excluir qualquer um dos plugins ou voltar de versão. Se a integração ficar indisponível ou o plugin for bloqueado, as consultas podem ficar suspensas. Perda de acesso privado ou mudança de identidade detectada pode encerrar o monitor. Restaurar o acesso não equivale a uma nova aprovação.
-
-Na aprovação, uma leitura da posição atual ignora o histórico. A cada 60 segundos, **das 07h às 22h, inclusive, em America/Sao_Paulo** (até 901 consultas por dia), o monitor busca em ordem até 16 IDs novos de recados e respostas recebidos. Inclui recados gerais e respostas em conversas antigas, mas não o que o próprio bot escreveu. O que chega à noite espera até a abertura. Vale o limite que chegar primeiro: 30 dias desde a revisão ou **930 lotes com novidade no total**, sem renovação. Não há reposição de minutos perdidos nem garantia de pontualidade. Outros Crons têm prioridade. Enquanto uma tarefa agendada roda, um novo resumo aguarda uma consulta livre. Depois de iniciado, o resumo ocupa a mesma vaga e pode atrasar outras tarefas. O acompanhamento termina em 30 minutos, não necessariamente a execução.
-
-`{}` → `{source, head}`; `{source, after}` → `{source, head, after, ids}`. Uma operação fixa por consulta, com limite de cinco segundos para a leitura. A geração da caixa precisa ser estável, a posição máxima não pode recuar e a resposta deve confirmar o cursor e trazer os próximos IDs sem lacunas. Erros, IDs inválidos, repetições ou lacunas podem interromper o monitor, com aviso genérico se ainda autorizado. Confira os itens pendentes manualmente **antes** de reativar: a nova leitura inicial vai ignorá-los. Não há nova tentativa automática de um aviso já reservado, de um início não confirmado ou de uma entrega incerta.
-
-`server/forge-scheduler/inbox.sqlite` é separado da agenda. Guarda o estado da aprovação e dos horários, identificadores resumidos, geração, posições e hashes dos eventos, sem credenciais nem textos. O horário é reservado antes da leitura; cursor, hashes e saldo de lotes são gravados antes do envio. Uma interrupção pode causar a perda do aviso. Registros vencidos ficam inativos e são limpos na inicialização ou na revisão. Proteja esse arquivo e não restaure aprovações ou cursores antigos em serviço.
+[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.30.0. Use **Tools → Bot Inbox**, fora de Crons.
 
 **0.8.2** · Retomar um lembrete recorrente já ativo não altera a próxima entrega.

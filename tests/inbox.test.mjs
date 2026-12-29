@@ -5,7 +5,8 @@ import { channel } from "node:diagnostics_channel";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inboxWatch } from "../plugins/scheduler/inbox.ts";
+import { inboxWatch } from "../plugins/bot-inbox/inbox.ts";
+import { message } from "../plugins/bot-inbox/message.ts";
 import { openAgenda } from "../plugins/scheduler/core.ts";
 import { bindInbox } from "../plugins/telegram/inbox.ts";
 import { panel } from "../plugins/telegram/menu.ts";
@@ -18,7 +19,7 @@ const reply = `r_${thread}_8`;
 const minute = 60000;
 function pair(t) {
   const dir = mkdtempSync(join(tmpdir(), "inbox-test-"));
-  const inbox = channel("forge.scheduler.inbox.v1");
+  const inbox = channel("forge.bot-inbox.v1");
   const agenda = openAgenda(":memory:");
   const scope = JSON.stringify(["blue", "owner", "fixture", "1", 0]);
   const f = { now: first - minute, reads: [], signedIn: true };
@@ -48,7 +49,10 @@ function pair(t) {
       () => f.now,
     );
   };
-  const offer = ({ offers }) => offers.push(service);
+  const offer = ({ offers }) =>
+    offers.push(
+      Object.assign(service, { message, available: async () => true }),
+    );
   f.restart();
   inbox.subscribe(offer);
   t.after(() => {
@@ -127,7 +131,7 @@ function pair(t) {
       await tick(f.now);
     };
     box.press = async (label) => {
-      await panel(c, pi, api, {}, "crons", f.now);
+      await panel(c, pi, api, {}, "tools", f.now);
       for (const button of ["Bot Inbox", label]) {
         const token = box.buttons.find((b) => b.text === button)?.callback_data;
         assert.ok(token, button);

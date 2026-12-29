@@ -1,0 +1,6 @@
+{
+  "name": "forge.inbox",
+  "version": "0.1.0",
+  "title": "Pi Bot Inbox",
+  "description": "Requires the Bot Inbox app in Executor via MCP and Pi Telegram. Monitor a private mailbox and optionally answer direct posts."
+}

@@ -72,8 +72,8 @@ test("local review only; exact private one-use approval before first slot and 15
   for (const word of [
     "fixture_box.changes",
     "America/Sao_Paulo",
-    "07:00",
-    "22:00",
+    "24/7",
+    "1,440",
     "60 seconds",
     "930",
     "30 days",
@@ -119,6 +119,10 @@ test("local review only; exact private one-use approval before first slot and 15
 test("baseline excludes history; civil minute bounds, restart, overnight events and one prefix per check", async (t) => {
   const f = fixture(t);
   await f.enable("agent");
+  // Simulate a watch approved before 24/7 was available.
+  f.db.exec("DROP TABLE inbox_all_day");
+  f.watch = f.open();
+  assert.match((await f.review()).text, /07:00–22:00/);
   const local = f.local;
   f.at += minute;
   assert.ok(f.due());
@@ -327,7 +331,7 @@ test("a hung read is bounded even if the provider ignores cancellation", async (
   assert.equal(await f.check(2), undefined);
 });
 
-test("a late result cannot start after the closing minute or lose the unread item", async (t) => {
+test("a late result cannot start after its minute or lose the unread item overnight", async (t) => {
   const f = fixture(t);
   await f.enable("agent");
   f.events.push(reply(1));
@@ -338,7 +342,7 @@ test("a late result cannot start after the closing minute or lose the unread ite
   assert.equal(f.row().cursor, 1);
   assert.equal(f.row().budget, 930);
   f.during = undefined;
-  assert.deepEqual((await f.check(1441)).ids, [reply(1)]);
+  assert.deepEqual((await f.check(902)).ids, [reply(1)]);
 });
 
 test("direct replies require separate live approval on an existing agent watch", async (t) => {
@@ -431,6 +435,29 @@ test("one approval starts direct replies only for a reviewed writable agent mail
     assert.equal(
       (await f.review()).toggle,
       mode === "agent" ? "summary" : undefined,
+    );
+  }
+});
+
+test("all-day watches receive once at 22:03, midnight and before 07:00 across restarts", async (t) => {
+  for (const mode of ["agent", "notice"]) {
+    const f = fixture(t);
+    await f.enable(mode);
+    for (const slot of [904, 1021, 1440, 1441]) {
+      f.watch = f.open();
+      f.at = start + slot * minute;
+      f.events.push(reply(slot));
+      assert(f.due());
+      const hit = await f.check(slot);
+      assert.equal(hit.kind, mode);
+      assert.deepEqual(hit.ids, [reply(slot)]);
+      assert.equal(await f.check(slot), undefined);
+    }
+    assert.equal(f.row().budget, 926);
+    await f.change((await f.review()).token, "off");
+    assert.equal(
+      f.db.prepare("SELECT count(*) AS n FROM inbox_all_day").get().n,
+      0,
     );
   }
 });

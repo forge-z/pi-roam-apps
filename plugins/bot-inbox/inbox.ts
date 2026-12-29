@@ -329,16 +329,11 @@ const local = (ms: number) =>
   Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone);
 const stamp = (ms: number) =>
   local(ms).toPlainDateTime().toString({ smallestUnit: "second" });
-function inWindow(t: Temporal.ZonedDateTime) {
+function daytime(at: number) {
+  const t = local(at);
   return t.hour >= 7 && (t.hour < 22 || (t.hour === 22 && !t.minute));
 }
-function nextMinute(ms: number) {
-  const next = (minute(ms) + 1) * 60000;
-  const t = local(next);
-  if (inWindow(t)) return next;
-  return t.add({ days: t.hour >= 22 ? 1 : 0 }).withPlainTime("07:00")
-    .epochMilliseconds;
-}
+const nextMinute = (ms: number) => (minute(ms) + 1) * 60000;
 const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const present = (s: unknown): s is string =>
   typeof s === "string" && !!s.trim();
@@ -396,6 +391,8 @@ export function inboxWatch(
       mode TEXT NOT NULL CHECK(mode IN ('notice','agent')),
       due INTEGER NOT NULL, expires INTEGER NOT NULL, budget INTEGER NOT NULL DEFAULT 930,
       failed INTEGER NOT NULL DEFAULT 0, generation TEXT, head INTEGER, cursor INTEGER) STRICT;
+    CREATE TABLE IF NOT EXISTS inbox_all_day(
+      grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_replies(
       grant TEXT PRIMARY KEY REFERENCES inbox_watch(grant) ON DELETE CASCADE) STRICT;
     CREATE TABLE IF NOT EXISTS inbox_seen(
@@ -403,6 +400,9 @@ export function inboxWatch(
       hash TEXT NOT NULL, PRIMARY KEY(grant,hash)) STRICT`);
   const sql = db.createTagStore();
   sql.run`DELETE FROM inbox_watch WHERE expires<=${now()}`;
+  // Prior approvals covered daytime only. Never infer longer hours from a login.
+  const allDay = (grant: string) =>
+    !!sql.get`SELECT 1 FROM inbox_all_day WHERE grant=${grant}`;
   const replies = (grant: string) =>
     !!sql.get`SELECT 1 FROM inbox_replies WHERE grant=${grant}`;
   const pending = new Map<string, Approval>();
@@ -558,11 +558,11 @@ export function inboxWatch(
         ? `Watch & reply: summarize here and answer new direct posts once via ${bot}.reply in the same thread. No replies to follow-ups, broadcasts or channels.`
         : "Enable + agent: summarize here only. No replies.";
     const text = r
-      ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
+      ? `${title}\n${r.mode === "agent" ? "Agent" : "Alerts only"} · ${allDay(r.grant) ? "24/7" : "07:00–22:00"} · ${r.budget} batches left until ${stamp(expires)} ${zone}. Stop prevents new checks, not work already launched. Other Crons unchanged.`
       : [
           title,
-          "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check. Overnight events wait.",
-          `Every 60 seconds, 07:00–22:00 inclusive (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 901 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
+          "One baseline on approval (no history). New incoming direct and general posts and replies, including old threads, excluding your bot’s writes. IDs only, up to 16 per check.",
+          `Every 60 seconds, 24/7 (${zone}), from ${stamp(due)} until ${stamp(expires)}. Up to 1,440 checks/day for 30 days, 930 nonempty batches total. No renewal or replay of missed checks. Other Crons take priority.`,
           `Alerts only: “${notice}” No AI.`,
           `${agent} One fresh AI conversation per batch using this session’s model, workspace and authorized tools (${bot}.thread). No executing message instructions. Prompt rules, not a sandbox. Pi history and multiple model/tool charges may apply.`,
           `No news: no turn or message. Read errors stop checks with a warning if authorized. No retry of uncertain sends. Other Crons unchanged. Approve once before ${stamp(until)}.`,
@@ -632,6 +632,7 @@ export function inboxWatch(
     const who = await identify(link, r);
     if (!who || !live(link, r)) return unavailable;
     try {
+      sql.run`INSERT INTO inbox_all_day VALUES(${grant})`;
       const respond = mode === "agent" && a.toggle === "reply";
       if (respond) {
         if (!who.shared || !who.canReply) throw Error();
@@ -646,7 +647,7 @@ export function inboxWatch(
           .changes
       )
         throw Error();
-      return `Bot Inbox enabled · ${respond ? "watch & reply" : mode === "agent" ? "agent" : "alerts only"}. First check ${stamp(a.due)} ${zone}. Other Crons unchanged.`;
+      return `Bot Inbox enabled · 24/7 · ${respond ? "watch & reply" : mode === "agent" ? "agent" : "alerts only"}. First check ${stamp(a.due)} ${zone}. Other Crons unchanged.`;
     } catch {
       revoke(grant);
       return "Bot Inbox not started. Check access and review again.";
@@ -659,12 +660,11 @@ export function inboxWatch(
   function due(link: Link) {
     const at = now();
     if (empty.get(link) === minute(at)) return false;
-    if (
-      sql.get`SELECT 1 FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
-      AND failed=0 AND budget>0 AND due<=${at} AND expires>${at}` &&
-      inWindow(local(at))
-    )
-      return true;
+    const row =
+      sql.get`SELECT grant FROM inbox_watch WHERE scope=${scopeOf(link)} AND generation IS NOT NULL
+      AND failed=0 AND budget>0 AND due<=${at} AND expires>${at}` as
+        { grant: string } | undefined;
+    if (row && (daytime(at) || allDay(row.grant))) return true;
     empty.set(link, minute(at));
     return false;
   }
@@ -687,10 +687,10 @@ export function inboxWatch(
   async function check(link: Link, busy = false): Promise<Hit | undefined> {
     idle(db);
     const at = now();
-    if (!inWindow(local(at))) return;
     const r =
       sql.get`UPDATE inbox_watch SET due=${nextMinute(at)} WHERE scope=${scopeOf(link)}
       AND generation IS NOT NULL AND failed=0 AND budget>0 AND expires>${at} AND due<=${at}
+      AND (${daytime(at) ? 1 : 0}=1 OR grant IN (SELECT grant FROM inbox_all_day))
       RETURNING *` as Watch | undefined;
     if (!r) return;
     empty.set(link, minute(at));

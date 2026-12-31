@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { inboxWatch, TemporaryRead } from "./inbox.ts";
+import { inboxWatch, recentBatches, TemporaryRead } from "./inbox.ts";
 
 const minute = 60000,
   day = 1440 * minute;
@@ -66,6 +66,8 @@ function fixture(t) {
   };
   f.due = () => f.watch.due(f.link);
   f.row = () => db.prepare("SELECT * FROM inbox_watch").get();
+  f.history = (link = f.link) =>
+    recentBatches(db, link, f.at).map((row) => ({ ...row }));
   return f;
 }
 
@@ -418,6 +420,10 @@ test("direct replies require separate live approval on an existing agent watch",
   f.events.push("t_" + thread.replace("1234", "2234"));
   const hit = await f.check(1);
   assert.equal(hit.replies, true);
+  assert.deepEqual(f.history(), [
+    { at: f.at, kind: "reply", status: "started" },
+  ]);
+  hit.settle("answered");
   assert.equal(await hit.current(true), true);
   const stop = await f.review();
   assert.equal(stop.toggle, "summary");
@@ -426,6 +432,16 @@ test("direct replies require separate live approval on an existing agent watch",
   f.events.push(reply(2));
   assert.equal((await f.check(2)).replies, false);
   await f.change((await f.review()).token, "reply");
+  f.events.push(reply(3));
+  assert.equal((await f.check(3)).replies, true);
+  assert.deepEqual(
+    f.history().map((row) => [row.kind, row.status]),
+    [
+      ["summary", "started"],
+      ["summary", "started"],
+      ["reply", "completed"],
+    ],
+  );
   await f.change((await f.review()).token, "off");
   assert.equal(
     f.db.prepare("SELECT COUNT(*) AS n FROM inbox_replies").get().n,
@@ -550,4 +566,92 @@ test("availability and confirmations are scoped to a live grant and recent main"
   await f.change((await f.review()).token, "off");
   assert.equal(state().state, "off");
   assert.equal(f.watch.delivery(f.link), undefined);
+});
+
+test("history contains only claimed batches, separating dispatch, launch and observed completion", async (t) => {
+  const f = fixture(t);
+  await f.enable("agent");
+  await f.check(1);
+  f.events.push(reply(1));
+  f.patch = { wake: [] };
+  await f.check(2);
+  f.patch = undefined;
+  f.events.push(reply(2));
+  f.at += minute;
+  await f.watch.dispatchCheck(f.link, true);
+  f.at += minute;
+  const hit = await f.watch.dispatchCheck(f.link);
+  assert.deepEqual(f.history(), []);
+  assert.ok(await hit.current(true));
+  assert.ok(hit.claim());
+  hit.settle("answered"); // No ACK yet.
+  const first = { at: f.at, kind: "summary", status: "dispatched" };
+  assert.deepEqual(f.history(), [first]);
+  hit.ack();
+  hit.settle("synthetic payload");
+  assert.deepEqual(f.history(), [{ ...first, status: "started" }]);
+  hit.settle("answered");
+  hit.settle("unconfirmed");
+  f.watch = f.open();
+  f.events.push(reply(3));
+  const next = await f.check(5);
+  next.settle("unconfirmed");
+  next.settle("answered");
+  assert.deepEqual(f.history(), [
+    { at: f.at, kind: "summary", status: "unconfirmed" },
+    { ...first, status: "completed" },
+  ]);
+  assert.deepEqual(f.watch.delivery(f.link), { attempted: 2, acked: 2 });
+  for (const field of ["session", "owner", "target"])
+    assert.deepEqual(f.history({ ...f.link, [field]: "d".repeat(64) }), []);
+  const stored = f.db.prepare("SELECT * FROM inbox_history").all();
+  assert.equal(stored.length, 2);
+  assert.doesNotMatch(
+    JSON.stringify(stored),
+    /fixture|synthetic|12345678-1234|a{64}/,
+  );
+  await f.change((await f.review()).token, "off");
+  assert.deepEqual(f.history(), []);
+  assert.deepEqual(f.db.prepare("SELECT * FROM inbox_history").all(), []);
+});
+
+test("legacy ACKs and reservations survive additive history migration; alerts never imply a completed run", async (t) => {
+  const f = fixture(t);
+  await f.enable("notice");
+  f.events.push(reply(1));
+  await f.check(1);
+  const before = f.row();
+  f.db.exec("DROP TABLE inbox_history"); // 0.3.0 schema
+  f.watch = f.open();
+  assert.deepEqual(f.row(), before);
+  assert.deepEqual(f.watch.delivery(f.link), { attempted: 1, acked: 1 });
+  assert.deepEqual(f.history(), []);
+  f.events.push(reply(2));
+  f.at += minute;
+  const hit = await f.watch.dispatchCheck(f.link);
+  assert.ok(await hit.current(true));
+  assert.ok(hit.claim());
+  assert.equal(hit.settle, undefined);
+  const dispatched = { at: f.at, kind: "alert", status: "dispatched" };
+  assert.deepEqual(f.history(), [dispatched]);
+  hit.ack();
+  f.watch = f.open();
+  assert.deepEqual(f.history(), [{ ...dispatched, status: "accepted" }]);
+  assert.deepEqual(f.watch.delivery(f.link), { attempted: 2, acked: 2 });
+  f.at = before.expires;
+  assert.deepEqual(f.history(), []);
+});
+
+test("only the 100 latest dispatches are browsable, without truncating watch receipts", async (t) => {
+  const f = fixture(t);
+  await f.enable("notice");
+  for (let n = 1; n <= 101; n++) {
+    f.events.push(reply(n));
+    await f.check(n);
+  }
+  const rows = f.history();
+  assert.equal(rows.length, 100);
+  assert.equal(rows[0].at, f.at);
+  assert.equal(rows.at(-1).at, start + 2 * minute);
+  assert.deepEqual(f.watch.delivery(f.link), { attempted: 101, acked: 101 });
 });

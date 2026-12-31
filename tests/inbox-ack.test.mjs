@@ -4,7 +4,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { inboxWatch, TemporaryRead } from "../plugins/bot-inbox/inbox.ts";
+import {
+  inboxWatch,
+  TemporaryRead,
+  recentBatches,
+} from "../plugins/bot-inbox/inbox.ts";
 import { message } from "../plugins/bot-inbox/message.ts";
 import { bindInbox, inboxBus } from "../plugins/telegram/inbox.ts";
 import { taskTick } from "../plugins/telegram/tasks.ts";
@@ -66,6 +70,7 @@ async function fixture(t, mode) {
   const pi = {
     privateMain: link.main,
     taskState: assert.fail,
+    inspect: async () => ({ kind: "reply", text: "Synthetic response" }),
     launch: async ({ text }) => {
       effect(text);
       return f.lane;
@@ -226,4 +231,24 @@ test("agent skips quiet pages free, launches only selected items and consumes th
   assert.match(f.effects[0].text, /"seq":3/);
   assert.doesNotMatch(f.effects[0].text, /"seq":2/);
   assert.deepEqual(f.state(), [3, 929, 3, { attempted: 1, acked: 1 }]);
+});
+
+test("Inbox history follows actual Telegram bridge settlement, not just ACK", async (t) => {
+  const f = await fixture(t, "agent");
+  const read = () =>
+    recentBatches(f.db, f.link, f.at).map((row) => ({ ...row }));
+  const entry = { at: f.at, kind: "summary", status: "started" };
+  await f.tick(f.at);
+  assert.deepEqual(read(), [entry]);
+  await f.tick(f.at + 1);
+  assert.deepEqual(read(), [{ ...entry, status: "completed" }]);
+  assert.deepEqual(
+    recentBatches(f.db, { ...f.link, target: "c".repeat(64) }, f.at),
+    [],
+  );
+  f.restart();
+  f.at += slot;
+  await f.tick(f.at);
+  assert.deepEqual(read(), [{ ...entry, status: "completed" }]);
+  assert.deepEqual(f.status(), { attempted: 1, acked: 1 });
 });

@@ -328,3 +328,24 @@ test("all AI schedules accept silent checks without sending or retaining reports
       );
     }
 });
+
+test("isolated history separates launch and a matched reply without retaining its text", async (t) => {
+  const db = openAgenda(":memory:");
+  t.after(() => db.close());
+  const now = Date.now(),
+    f = fixture(db, "a", now);
+  f.queue();
+  await f.tick(now);
+  const entry = {
+    kind: "isolated",
+    at: now,
+    dispatched: true,
+    status: "claimed",
+  };
+  assert.deepEqual(db.recent("a"), [entry]);
+  assert.deepEqual(db.recent("b"), []);
+  await f.tick(now + 1);
+  assert.deepEqual(db.recent("a"), [{ ...entry, status: "answered" }]);
+  assert.equal(f.answers.size, 1);
+  assert.equal(f.messages.length, 1);
+});

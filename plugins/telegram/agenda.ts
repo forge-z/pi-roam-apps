@@ -90,6 +90,23 @@ export async function reminders(
   const bindings = channel("forge.telegram.scheduler.v1");
   const bind = (q: any) => {
     if (q.session !== c.session || !live()) return;
+    if (q.op === "history") {
+      // Only the live private pairing, never management or delivery authority.
+      if (pi.privateMain)
+        offersFor(c, q)?.push({
+          scope,
+          check: async () => {
+            const current = () =>
+              live() && !c.disabled && bindingScope(c) === scope;
+            return (
+              current() &&
+              !!(await pi.privateMain?.().catch(() => undefined)) &&
+              current()
+            );
+          },
+        });
+      return;
+    }
     q.call = async (input: { action?: string; language?: string }) => {
       let main: string;
       try {

@@ -1,0 +1,47 @@
+.panel {
+  box-sizing: border-box;
+  margin: auto;
+  max-width: 38rem;
+  max-height: 100%;
+  padding: 16px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.panel :is(header, label, li div) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.panel :is(button, select) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  max-width: 100%;
+  cursor: pointer;
+}
+.panel button:disabled {
+  opacity: 0.6;
+}
+.panel small {
+  display: block;
+  margin: 12px 0;
+}
+.panel time {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.panel ol {
+  list-style: none;
+  padding: 0;
+}
+.panel li {
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}

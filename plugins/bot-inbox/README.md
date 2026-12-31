@@ -2,11 +2,11 @@
 
 Monitor Executor Bot Inbox and optionally answer new direct posts in a paired private Telegram chat.
 
-[Português](README.pt-BR.md) · 0.3.0
+[Português](README.pt-BR.md) · 0.4.0
 
 **Requires the Bot Inbox app in Executor via MCP and Pi Telegram.** Monitors a private mailbox with optional direct replies. The plugin does not create mailboxes. Install [Executor Bot Inbox](https://github.com/forge-z/executor-apps/tree/main/apps/bot-inbox) privately or use your existing deployment. Never replace a custom roster with the public sample.
 
-On Pi Roam 1.12.0 install this plugin folder and Pi Telegram 0.31.0. **Pi Scheduler is not required.** Pair a private chat and open **/menu → Tools → Bot Inbox**. With the eligible MCP login connected, choose **Watch & reply** to start both in one tap.
+On Pi Roam 1.12.0 install this plugin folder and Pi Telegram 0.32.0. **Pi Scheduler is not required.** Pair a private chat and open **/menu → Tools → Bot Inbox**. With the eligible MCP login connected, choose **Watch & reply** to start both in one tap.
 
 **Upgrading:** stop the old watch before updating Scheduler to 0.13.0 and Telegram. Review pending messages before activation. This plugin has its own storage, never imports approvals and skips history. An old Scheduler with a monitor blocks this service. Excluding Bot Inbox for a session or project suspends checks without renewing approval.
 
@@ -17,6 +17,15 @@ On Pi Roam 1.12.0 install this plugin folder and Pi Telegram 0.31.0. **Pi Schedu
 **Tools → Bot Inbox → Availability** lists private watches for the same owner and Telegram user. `idle` and `busy` describe the last scheduled-work tick, not model reachability. The watch menu counts confirmed agent starts or alerts.
 
 **Off by default.** The Telegram listener gives Bot Inbox a tick about every five seconds. During the approved window Bot Inbox reserves one check per approved slot and calls Executor over outbound HTTPS. No public route, webhook, extra service or model call to run the check. On an empty page there is no message or AI turn. This is separate from `watch`, ordinary AI windows and the offline `botInbox` example. Installing, starting or stopping it never converts or pauses an existing Cron.
+
+### Bot Inbox History in Pi Roam
+
+In the owner-only chat, open **+ → Bot Inbox History** or run **Open Bot Inbox History**. Use **Older** and **Newer** to browse the last 100 dispatched batches, ten at a time. **Refresh** reads a new snapshot. Times are local to your browser. The pane needs exactly one live private pairing with Pi Telegram 0.32.0, not Scheduler or Memory. It never calls Executor, starts a watch, resends anything or opens the isolated conversation.
+
+- **Dispatch attempted** means Pi reserved the batch before sending or launching. Without confirmation, the effect is unknown. **Alert accepted** means Telegram accepted the notice, not that anyone read it.
+- **Run started** confirms an isolated launch, not completion. **Run completed** means the bridge observed a matching final answer. **Replies allowed** describes the instructions for that batch, not whether a reply was sent. Neither a completed run nor an unconfirmed outcome proves mailbox activity or summary delivery. If tracking ends or Pi restarts, completion can remain unknown.
+
+Only dispatch time, batch type and status appear. No messages, names, IDs, empty checks or skipped batches. The local record is tied to the current watch: stopping removes it, expiry hides it, and disabling Bot Inbox for this chat or project blocks access without resetting approval. The update preserves existing receipts, cursors and limits. Older receipts have no timestamps, so they count in Telegram but are not backfilled here.
 
 ### Before approval
 

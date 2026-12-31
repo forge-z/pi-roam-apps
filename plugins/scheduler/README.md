@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Local persistent reminders for Pi Telegram 0.30.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
+Local persistent reminders for Pi Telegram 0.32.0 on Pi Roam 1.12.0 (Linux, Node 26.15). No model for literal reminders, command execution, external scheduler or extra bot token. [Português](README.pt-BR.md)
 
 Install both folders separately. In the paired Telegram chat or Pi session, ask “Remind me in 15 minutes to take a break” or “Every Monday at 09:00 remind me to review the plan”. The model uses `forge__scheduler__tools__reminders` to create, inspect, update, pause, resume or delete literal reminders. All agents with this tool in the linked session can manage that chat’s reminders; only pair trusted sessions. Use `/menu` → Tools → Crons to view details, pause, resume, confirm deletion or check History. Legacy `/agenda` commands remain available.
 
@@ -8,7 +8,15 @@ Supports relative times, local dates, daily, weekdays (Mon–Fri) and a named we
 
 Telegram polls the scheduler every five seconds in-process via `forge.scheduler.telegram.v1` (trusted server plugins only), separately from the chat model. Requires verified binding and session access. Pausing a Telegram binding stops new delivery claims for it after reload, without cancelling approvals. This differs from disabling an agent tool. Overdue occurrences coalesce to one per reminder upon return. Claim before send: ambiguous or failed sends are not retried. Cancellation cannot recall a claimed message. `/quiet` silences notifications. Server-local `server/forge-scheduler/agenda.sqlite` holds plaintext reminders, last command receipt and up to 50 delivery states per binding (reserving one slot for the latest pending AI claim during its 30-minute tracking window). Protect backups. Unpairing does not delete records. Manage schedules in Telegram, not in the web settings.
 
-## Agent tools · 0.13.0
+## Cron history · Scheduler 0.14.0 + Telegram 0.32.0
+
+In Pi Roam 1.12.0, open **+ → Cron history** in the owner’s private session. Filter by type, choose **Show more** for older entries or **Refresh** for a new snapshot. The pane refreshes every 15 seconds while visible. It shows up to 50 records for the current verified pairing, newest first, with claim or check times in your browser’s local time. No messages, prompts, results, error details or IDs are sent to the pane.
+
+- **Claimed** means Scheduler reserved the run. **Dispatched** means the bridge confirmed submission to the main chat or an isolated conversation, not that the task completed. A missing confirmation is not proof that a run didn’t start. **Final answer received** and **Silent final answer** record a matching final reply, not successful work or confirmed delivery. Older records may lack the mode and dispatch confirmation.
+- This is a read-only view of the existing history. The local agenda now keeps mode and dispatch metadata until each record rotates out. No retries, links to isolated chats or copies of their content. Use Telegram for management.
+- The pane requires one active verified pairing, owner-only access to the session and agent, and both plugins enabled here. An older bridge, a shared session or **Disable here** on Scheduler or Telegram blocks new reads. Switching off the individual agent tool does not disable the owner’s pane or cancel approved work.
+
+## Agent tools · 0.14.0
 
 Keep the default in **Global → Settings → Agent tools → Scheduler**. To exclude one chat or project, open **Settings → Agent tools → Scheduler** there and choose **Disable here** on the inherited entry. Restore it under **Settings → Disabled here → Scheduler → Enable** at the same place. The next request loses or regains `reminders` in that chat or in existing and future chats inheriting from that project. Other projects and nearer overrides keep their settings.
 
@@ -77,6 +85,6 @@ In the owner’s paired private Telegram chat, open **Tools → Crons → Pendin
 - At most one full grid of checks (up to 48), three diagnostic turns and 24 hours from proposal, whichever runs out first. Other due AI tasks take priority. Late checks consume slots without replay. Unclaimed evidence can reach a later eligible check before expiry. A diagnostic shares the scheduled turn slot and may delay other tasks.
 - The slot, consumed evidence, budget and History claim commit together **before** launch. A crash may leave `diagnostic claimed` with unknown outcome. No automatic retry or refund. Revocation cannot recall a claim. Keep the clock accurate and do not roll back permissions or cursors from backups. Remove watches before downgrading.
 
-[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.30.0. Open **Tools → Bot Inbox**, not Crons.
+[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.32.0. Open **Tools → Bot Inbox**, not Crons.
 
 **0.8.2** · Resuming an active recurring reminder leaves its next delivery unchanged.

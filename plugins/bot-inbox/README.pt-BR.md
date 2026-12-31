@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Bot Inbox 0.3.0
+# Pi Bot Inbox 0.4.0
 
 **Exige o app Bot Inbox do Executor via MCP e Pi Telegram.** Monitora uma caixa privada e pode responder a recados diretos. O plugin não cria a caixa. Instale o [Bot Inbox do Executor](https://github.com/forge-z/executor-apps/tree/main/apps/bot-inbox) como app privado ou use a instalação existente. Não substitua um cadastro personalizado pelo exemplo público.
 
-No Pi Roam 1.12.0, instale apenas a pasta deste plugin e o Pi Telegram 0.31.0. **Pi Scheduler não é necessário.** Vincule um chat privado e abra **/menu → Tools → Bot Inbox**. Com o MCP já conectado, escolha **Watch & reply** para monitorar e responder em um toque.
+No Pi Roam 1.12.0, instale apenas a pasta deste plugin e o Pi Telegram 0.32.0. **Pi Scheduler não é necessário.** Vincule um chat privado e abra **/menu → Tools → Bot Inbox**. Com o MCP já conectado, escolha **Watch & reply** para monitorar e responder em um toque.
 
 **Atualização:** se usava o monitor antigo, pare-o antes de atualizar o Scheduler para 0.13.0 e o Telegram. Confira os itens pendentes antes de ativar aqui. Este plugin usa armazenamento próprio, não importa autorizações e não processa o histórico. Uma versão antiga do Scheduler com monitor bloqueia o novo serviço. Excluir Bot Inbox na sessão ou no projeto suspende consultas, sem renovar a aprovação.
 
@@ -15,6 +15,15 @@ No Pi Roam 1.12.0, instale apenas a pasta deste plugin e o Pi Telegram 0.31.0. *
 **Tools → Bot Inbox → Availability** mostra monitores privados do mesmo titular e da mesma conta do Telegram. `idle` e `busy` descrevem o último ciclo de trabalho agendado, não a disponibilidade do modelo. O menu do monitor mostra quantos inícios de agente ou avisos foram confirmados.
 
 **Desligado por padrão.** A integração do Telegram já consulta o Bot Inbox localmente a cada cinco segundos, em média. Dentro da faixa aprovada, o Bot Inbox reserva uma consulta por intervalo autorizado e acessa o Executor por HTTPS de saída. Não é preciso abrir uma porta pública, criar um webhook, instalar outro serviço nem chamar um modelo para consultar a caixa. Sem novidade, não há mensagem nem chamada de IA. O monitor é independente de `watch`, das faixas de IA e do exemplo local `botInbox`. Instalar, iniciar ou parar o monitor não converte nem pausa nenhum Cron.
+
+### Histórico do Bot Inbox no Pi Roam
+
+No chat de acesso exclusivo do titular, abra **+ → Bot Inbox History** ou use o comando **Open Bot Inbox History**. Consulte os últimos 100 lotes, dez por página, com **Older** e **Newer**. **Refresh** atualiza a lista. Os horários seguem o fuso do navegador. O painel exige um único vínculo privado ativo com o Pi Telegram 0.32.0. Não depende do Scheduler nem do Memory, não consulta o Executor, não ativa o monitor, não reenvia nada e não abre a conversa isolada.
+
+- **Dispatch attempted** indica que o Pi reservou o lote antes de enviar o aviso ou iniciar o agente. Sem confirmação, não se sabe se a ação ocorreu. **Alert accepted** indica que o Telegram aceitou o aviso, não que alguém o leu.
+- **Run started** confirma o início da execução isolada, não a conclusão. **Run completed** indica que a integração identificou a resposta final daquela execução. **Replies allowed** descreve a permissão para responder naquele lote. Nenhum desses estados comprova o envio de uma resposta na caixa ou a entrega do resumo. Se o acompanhamento terminar ou o Pi reiniciar, a conclusão pode ficar sem confirmação.
+
+A lista mostra apenas horário da tentativa, tipo de lote e estado. Não exibe mensagens, nomes, IDs, consultas vazias ou lotes ignorados. Ao parar o monitor, o histórico local dele é removido. Quando a aprovação vence, deixa de ficar visível. Excluir o Bot Inbox no chat ou projeto bloqueia o acesso sem alterar a aprovação. A atualização preserva confirmações, cursores e limites existentes. Os registros antigos continuam na contagem do Telegram, mas não aparecem na lista porque não têm horário.
 
 ### Antes de aprovar
 

@@ -14,7 +14,12 @@ type Hit = {
   current: (dispatch?: boolean) => Promise<boolean>;
 } & (
   | { kind: "failure" }
-  | { kind: "agent" | "notice"; claim: () => boolean; ack: () => void }
+  | {
+      kind: "agent" | "notice";
+      claim: () => boolean;
+      ack: () => void;
+      settle?: (status: "answered" | "unconfirmed") => void;
+    }
 );
 type Review = {
   text: string;
@@ -143,6 +148,14 @@ export function bindInbox(
     };
     if (kind !== "agent") await send(text);
     else if (pi.launch && (await current(true)))
-      return { main, text, send, current, claim, ack: hit.ack };
+      return {
+        main,
+        text,
+        send,
+        current,
+        claim,
+        ack: hit.ack,
+        settle: hit.settle,
+      };
   };
 }

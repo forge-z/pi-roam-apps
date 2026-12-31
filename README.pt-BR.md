@@ -52,3 +52,7 @@ Abra **Settings** no chat (inclusive na sessão de um bot) ou no projeto, não n
 Revise o código em uma versão de confiança e envie o `SKILL.md` dessa mesma versão ao agente. Cada plugin tem seu próprio manifesto, testes e controle de escopo. O guia não é necessário para o funcionamento do plugin.
 
 Este repositório contém código, não suas notas, credenciais ou dados do Pi. Os plugins rodam no seu Pi. Este é um projeto da comunidade, não uma distribuição oficial.
+
+## Integrações opcionais
+
+[Login no celular com Turnstile](integrations/turnstile/README.pt-BR.md) · Prepare o provedor experimental à parte. Desligado por padrão, sem instalação automática.

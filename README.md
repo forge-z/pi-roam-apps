@@ -52,3 +52,7 @@ Open **Settings** in the chat (including a bot's session) or project, not the in
 Choose a plugin, review its code at a revision you trust and give your Pi Roam agent the installation skill at that same revision. Each plugin has its own manifest, test instructions and scope controls. The skills guide installation; they are not runtime dependencies.
 
 This repository contains source code, not your notes, credentials or Pi state. Plugins run inside your Pi: review them before installing. This is a community project, not an official Pi Roam distribution.
+
+## Optional integrations
+
+[Mobile sign-in with Turnstile](integrations/turnstile/) · Prepare the experimental upstream provider separately. Off by default; not an automatic install.

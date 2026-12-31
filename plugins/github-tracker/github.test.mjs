@@ -16,6 +16,7 @@ const read = (response) => readPublic(repo, undefined, async () => response);
 
 test("strict public names, bounded list and no outbound calls for unsafe input", async (t) => {
   const get = t.mock.fn();
+  const add = (names, name) => edit(names, { action: "add", name });
   for (const input of [
     "",
     "-a/b",
@@ -43,15 +44,12 @@ test("strict public names, bounded list and no outbound calls for unsafe input",
     assert.equal(repository(input), undefined, input);
     assert.match(await readPublic(input, undefined, get), /Invalid/, input);
     assert.equal(get.mock.callCount(), 0, input);
-    assert.deepEqual(edit([], { action: "add", name: input }).names, [], input);
+    assert.deepEqual(add([], input).names, [], input);
   }
   assert.equal(repository("A-b/.dot_1"), "a-b/.dot_1");
-  assert.match(
-    edit([repo], { action: "add", name: repo.toUpperCase() }).message,
-    /Already/,
-  );
+  assert.match(add([repo], repo.toUpperCase()).message, /Already/);
   const names = Array.from({ length: MAX_REPOS }, (_, i) => `a/item-${i}`);
-  assert.match(edit(names, { action: "add", name: repo }).message, /Limit/);
+  assert.match(add(names, repo).message, /Limit/);
 });
 
 test("one public GET, no credentials, projected results only and explicit truncation", async (t) => {

@@ -13,6 +13,8 @@ export type Media = {
   caption?: string;
 };
 const limit = 5 * 1024 * 1024;
+const media = ["jpg", "jpeg", "png", "pdf", "txt", "md", "csv", "json", "ogg"];
+const storedExtension = new RegExp(`^(${media.join("|")}|zip)$`);
 export function isZip(m: Media) {
   return !!m.document?.file_name?.toLowerCase().endsWith(".zip");
 }
@@ -38,14 +40,7 @@ export function select(
       ? "ogg"
       : ref.file_name?.split(".").at(-1)?.toLowerCase();
   if (isZip(m)) return options.zip === true ? { ref, ext: "zip" } : undefined;
-  if (
-    !options.media ||
-    !ext ||
-    !["jpg", "jpeg", "png", "pdf", "txt", "md", "csv", "json", "ogg"].includes(
-      ext,
-    )
-  )
-    return;
+  if (!options.media || !ext || !media.includes(ext)) return;
   return { ref, ext };
 }
 export async function download(
@@ -103,7 +98,7 @@ export async function storeMedia(
   caption = "",
 ) {
   if (
-    !/^(jpg|jpeg|png|pdf|txt|md|csv|json|ogg|zip)$/.test(ext) ||
+    !storedExtension.test(ext) ||
     !bytes.length ||
     bytes.length > limit ||
     (await cleanup(dir)) >= 20

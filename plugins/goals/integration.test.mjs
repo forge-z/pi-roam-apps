@@ -45,6 +45,16 @@ async function startChecklist(h, goal, steps) {
   assert.match(h.results().at(-1).text, /Saved/, goal);
 }
 
+async function changeReview(server, h, who, input) {
+  return (await server.client(who, ctx)).root(
+    async (root) =>
+      (await root.get(Review, { session: h.session })).change(input, root),
+    ctx,
+  );
+}
+
+const control = (action, { run, revision }) => ({ action, run, revision });
+
 function record(server, key) {
   return server.host.root(
     async (root) => (await root.get(Store, {})).read(key, root),
@@ -75,12 +85,7 @@ test(
     );
     const admin = await owner(server, ctx),
       guest = await person(server, { name: "Guest" }, ctx);
-    const call = async (input, who = admin) =>
-      (await server.client(who, ctx)).root(
-        async (root) =>
-          (await root.get(Review, { session: h.session })).change(input, root),
-        ctx,
-      );
+    const call = (input, who = admin) => changeReview(server, h, who, input);
     const get = () => call({ action: "get" });
     await assert.rejects(call({ action: "get" }, guest));
     await assert.rejects(
@@ -140,13 +145,7 @@ test(
     assert.equal(s.goal, goal);
     const limits = { turns: 3, tokens: 60000, minutes: 1 };
     const act = async (action, notify = false) =>
-      (s = await call({
-        action,
-        run: s.run,
-        revision: s.revision,
-        limits,
-        notify,
-      }));
+      (s = await call({ ...control(action, s), limits, notify }));
     const attention = async (who = admin) => {
       const offers = [];
       channel("forge.goals.attention.v1").publish({ offers });
@@ -283,12 +282,7 @@ test(
       source: "Sample output",
       finding: "Two sections visible",
     };
-    const verify = {
-      action: "verify",
-      run: s.run,
-      revision: s.revision,
-      evidence,
-    };
+    const verify = { ...control("verify", s), evidence };
     await assert.rejects(call(verify, guest));
     for (const invalid of [
       { run: previous },
@@ -372,7 +366,7 @@ test(
       overdue: false,
     });
     const checked = s.review;
-    const clear = { action: "clear", run: s.run, revision: s.revision };
+    const clear = control("clear", s);
     server = await server.restart(ctx);
     s = await get();
     assert.deepEqual(s.review, checked);
@@ -416,12 +410,8 @@ test(
     });
     const admin = await owner(server, ctx);
     const guest = await person(server, { name: "Guest" }, ctx);
-    const call = async (h, input = { action: "get" }, who = admin) =>
-      (await server.client(who, ctx)).root(
-        async (root) =>
-          (await root.get(Review, { session: h.session })).change(input, root),
-        ctx,
-      );
+    const call = (h, input = { action: "get" }, who = admin) =>
+      changeReview(server, h, who, input);
     const inspect = (h, person = admin.person) =>
       record(server, { session: h.session, person });
     for (const item of ["A", "B"]) {
@@ -444,17 +434,9 @@ test(
         revision: (await call(h)).revision,
       });
     const before = await start(a, "A only");
-    const paused = await call(a, {
-      action: "pause",
-      revision: before.revision,
-      run: before.run,
-    });
+    const paused = await call(a, control("pause", before));
     assert.equal(paused.status, "Paused");
-    const staleResume = {
-      action: "resume",
-      revision: paused.revision,
-      run: paused.run,
-    };
+    const staleResume = control("resume", paused);
     assert.equal(
       (await call(a, { ...staleResume, action: "clear" })).status,
       "Paused",
@@ -492,9 +474,7 @@ test(
       assert.equal(s.review.criterion, criterion);
       for (const action of ["resume", "verify"]) {
         const denied = await call(h, {
-          action,
-          run: s.run,
-          revision: s.revision,
+          ...control(action, s),
           evidence: { source: "Test", finding: "Sample" },
         });
         assert.equal(denied.status, "Off");

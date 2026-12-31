@@ -4,6 +4,7 @@ import { tableRows, type Cell, type Sort } from "./table.ts";
 import css from "./web.module.css";
 
 const pageSize = 40;
+const sortIcon = { none: "↕", ascending: "↑", descending: "↓" };
 const emptyFilter = { query: "", column: "", kind: "all" };
 const formulaText = (cell: Cell) =>
   cell.formula ? `=${cell.formula}` : "(no expression stored in this cell)";
@@ -178,12 +179,7 @@ export function Sheet({
                         aria-label={`Sort column ${col}`}
                         onClick={() => sortBy(col)}
                       >
-                        {col}{" "}
-                        {direction === "none"
-                          ? "↕"
-                          : direction === "ascending"
-                            ? "↑"
-                            : "↓"}
+                        {col} {sortIcon[direction]}
                       </button>
                     </th>
                   );

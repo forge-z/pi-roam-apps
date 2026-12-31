@@ -54,14 +54,11 @@ export function attention(
   const o = r.objective;
   if (!o || now >= expires(o.due)) return null;
   const due = Date.parse(o.due);
-  const outcome =
-    r.status === "Verified" && o.evidence && o.verifiedAt
-      ? "Verified"
-      : r.status === "Unverified"
-        ? "Unverified"
-        : ongoing(r) && now < (r.deadline ?? 0)
-          ? "Pending"
-          : "Unknown";
+  let outcome = "Unknown";
+  if (r.status === "Verified" && o.evidence && o.verifiedAt)
+    outcome = "Verified";
+  else if (r.status === "Unverified") outcome = "Unverified";
+  else if (ongoing(r) && now < (r.deadline ?? 0)) outcome = "Pending";
   return {
     outcome,
     due: o.due,
@@ -123,8 +120,8 @@ export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
   r.spent += s.tokens;
   if (r.objective && now >= r.deadline)
     return end(r, "Limited", "Time limit. Check the final result manually.");
-  if (!next || !same(r.plan, next))
-    return end(r, "Blocked", "Checklist changed");
+  const block = (reason: string) => end(r, "Blocked", reason);
+  if (!next || !same(r.plan, next)) return block("Checklist changed");
   const delta = next.done - r.plan.done;
   if (
     next.status === "blocked" &&
@@ -133,40 +130,34 @@ export function settle(r: Run, next: Plan | null, s: Signal, now: number) {
     s.event === "stop"
   ) {
     r.plan = next;
-    return end(
-      r,
-      "Blocked",
+    return block(
       "Review the blocker in Tasks. Resolve it and resume Tasks before a new approval.",
     );
   }
   if (delta < 0 || delta > 1 || next.revision - r.plan.revision !== delta)
-    return end(r, "Blocked", "Unexpected task revision");
+    return block("Unexpected task revision");
   r.plan = next;
   if (s.event !== "stop" && s.event !== "continue")
-    return end(r, "Blocked", "Turn interrupted or unrelated input");
-  if (next.status === "completed" && next.done === next.steps.length)
-    return r.objective
-      ? delta === 1
-        ? end(
-            r,
-            "Unverified",
-            "Checklist finished. Check the result against the criterion before confirming.",
-          )
-        : end(r, "Blocked", "No matching final step")
-      : end(r, "Completed", "Tasks marked all steps complete (reported only)");
-  if (next.status !== "active" || s.event !== "continue")
+    return block("Turn interrupted or unrelated input");
+  if (next.status === "completed" && next.done === next.steps.length) {
+    if (!r.objective)
+      return end(
+        r,
+        "Completed",
+        "Tasks marked all steps complete (reported only)",
+      );
+    if (delta !== 1) return block("No matching final step");
     return end(
       r,
-      "Blocked",
-      "Review the conversation and task before restarting",
+      "Unverified",
+      "Checklist finished. Check the result against the criterion before confirming.",
     );
+  }
+  if (next.status !== "active" || s.event !== "continue")
+    return block("Review the conversation and task before restarting");
   r.strikes = delta ? 0 : r.strikes + 1;
   if (r.strikes >= 2)
-    return end(
-      r,
-      "Blocked",
-      "Two turns without progress. Review the next step in Tasks.",
-    );
+    return block("Two turns without progress. Review the next step in Tasks.");
   const why = limit(r, now);
   if (why) return end(r, "Limited", why);
   r.reason = r.status === "Paused" ? "Paused by owner" : "Ready for next turn";

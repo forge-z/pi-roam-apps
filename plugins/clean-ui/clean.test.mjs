@@ -16,12 +16,9 @@ import {
 const css = readFileSync(new URL("web.module.css", import.meta.url), "utf8");
 const rule = (suffix) => css.split(`:root.clean${suffix} {`)[1].split("}")[0];
 function pair(variable, block) {
-  const colors = block.match(
-    new RegExp(
-      `--clean-${variable}: light-dark\\((#[a-f0-9]{6}), (#[a-f0-9]{6})\\)`,
-      "i",
-    ),
-  );
+  const hex = "(#[a-f0-9]{6})";
+  const pattern = `--clean-${variable}: light-dark\\(${hex}, ${hex}\\)`;
+  const colors = block.match(new RegExp(pattern, "i"));
   assert.ok(colors, variable);
   return colors.slice(1);
 }
@@ -102,15 +99,14 @@ test("an isolated Pi serves the theme without any other catalog plugin", async (
   t.after(() => server.close(ctx));
   const client = await server.client(await owner(server, ctx), ctx);
   await client.root(async (root) => {
+    const save = (row, base, overrides = []) =>
+      row.set({ version: 1, value: { base, overrides } }, root);
     const pref = await root.get(MyPreferences, { key: prefLook.name });
     assert.deepEqual(pref.current.value?.value, {
       base: "Clean",
       overrides: [],
     });
-    await pref.set(
-      { version: 1, value: { base: "Native", overrides: [] } },
-      root,
-    );
+    await save(pref, "Native");
     await until(
       pref.current,
       (v) => v?.value.base === "Native",
@@ -123,16 +119,7 @@ test("an isolated Pi serves the theme without any other catalog plugin", async (
       const row = await root.get(MyPreferences, { key: choice.name });
       assert.deepEqual(row.current.value?.value, { base, overrides: [] });
       const choose = (value) =>
-        row.set(
-          {
-            version: 1,
-            value: {
-              base,
-              overrides: [{ workspace: crypto.randomUUID(), value }],
-            },
-          },
-          root,
-        );
+        save(row, base, [{ workspace: crypto.randomUUID(), value }]);
       await assert.rejects(choose("custom-class"));
       await choose(selected);
       await until(

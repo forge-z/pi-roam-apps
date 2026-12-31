@@ -15,8 +15,8 @@ const STOP_MS = 3_000;
 
 /** The browser to run: `setting` when given (never another in its place), else the first one found. */
 export async function findChrome(setting: string | undefined, home: string): Promise<string | undefined> {
-	if (setting !== undefined) return (await runs(setting)) ? setting : undefined;
-	for (const path of INSTALLED) if (await runs(path)) return path;
+	if (setting !== undefined) return (await canAccess(setting, constants.X_OK)) ? setting : undefined;
+	for (const path of INSTALLED) if (await canAccess(path, constants.X_OK)) return path;
 	const managed = await managedChrome(home);
 	if (managed) return managed;
 	const root = join(home, ".cache", "ms-playwright");
@@ -26,13 +26,13 @@ export async function findChrome(setting: string | undefined, home: string): Pro
 	for (const version of versions)
 		for (const folder of ["chrome-linux64", "chrome-linux"]) {
 			const path = join(root, version, folder, "chrome");
-			if (await runs(path)) return path;
+			if (await canAccess(path, constants.X_OK)) return path;
 		}
 	return undefined;
 }
 
-function runs(path: string): Promise<boolean> {
-	return access(path, constants.X_OK).then(
+function canAccess(path: string, mode: number): Promise<boolean> {
+	return access(path, mode).then(
 		() => true,
 		() => false,
 	);
@@ -154,7 +154,8 @@ type Scope = { readonly command: readonly string[]; readonly env: Readonly<Recor
 /** What starts a program in a scope of the user's systemd; `undefined` where none runs. */
 async function scopeOf(memoryMib = MEMORY_MIB): Promise<Scope | undefined> {
 	const runtime = process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}`;
-	if (!(await runs("/usr/bin/systemd-run")) || !(await exists(join(runtime, "systemd", "private")))) return undefined;
+	if (!(await canAccess("/usr/bin/systemd-run", constants.X_OK))) return undefined;
+	if (!(await canAccess(join(runtime, "systemd", "private"), constants.F_OK))) return undefined;
 	const limits = [
 		`MemoryMax=${memoryMib}M`,
 		`MemorySwapMax=${Math.min(SWAP_MIB, memoryMib)}M`,
@@ -180,13 +181,6 @@ async function scopeOf(memoryMib = MEMORY_MIB): Promise<Scope | undefined> {
 				: { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS }),
 		},
 	};
-}
-
-function exists(path: string): Promise<boolean> {
-	return access(path).then(
-		() => true,
-		() => false,
-	);
 }
 
 /** Removes profiles a killed server left. Only one server runs on a home, so none is in use at its start. */

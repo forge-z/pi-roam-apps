@@ -115,8 +115,9 @@ async function raster(
   rx.on("data", (part: string) => {
     buf += part;
     if (buf.length > 4500000) return stop();
-    while (buf.includes("\0")) {
+    for (;;) {
       const i = buf.indexOf("\0");
+      if (i < 0) break;
       const packet = buf.slice(0, i);
       buf = buf.slice(i + 1);
       try {
@@ -192,19 +193,17 @@ async function raster(
       nodeId: doc.nodeId,
       selector,
     });
-    const nodeId = nodeIds[page - 1];
+    let nodeId = nodeIds[page - 1];
     if (!nodeId) throw Error("Page unavailable");
-    const target =
-      format === "xlsx"
-        ? (
-            await call("DOM.querySelector", {
-              nodeId,
-              selector: ".table-wrapper table",
-            })
-          ).nodeId
-        : nodeId;
-    if (!target) throw Error("Missing content");
-    const { model } = await call("DOM.getBoxModel", { nodeId: target });
+    if (format === "xlsx") {
+      const table = await call("DOM.querySelector", {
+        nodeId,
+        selector: ".table-wrapper table",
+      });
+      nodeId = table.nodeId;
+      if (!nodeId) throw Error("Missing content");
+    }
+    const { model } = await call("DOM.getBoxModel", { nodeId });
     const [x, y] = model.border;
     if (
       ![x, y, model.width, model.height].every(Number.isFinite) ||

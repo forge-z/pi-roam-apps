@@ -18,6 +18,9 @@ export function socketOptions(key: string) {
 export function liveSession(key: string, reply?: string, Socket = WebSocket) {
   const rendering = reply !== undefined;
   if (rendering && (!reply.trim() || reply.length > 240)) throw Error();
+  const transcriptType = rendering
+    ? "session.output_transcript.delta"
+    : "session.input_transcript.delta";
   const ws = new Socket(
     "wss://api.openai.com/v1/live/sessions",
     socketOptions(key),
@@ -137,12 +140,7 @@ export function liveSession(key: string, reply?: string, Socket = WebSocket) {
         }
         return close();
       }
-      if (
-        e.type ===
-        (rendering
-          ? "session.output_transcript.delta"
-          : "session.input_transcript.delta")
-      ) {
+      if (e.type === transcriptType) {
         if (
           typeof e.delta !== "string" ||
           !Number.isSafeInteger(e.start_ms) ||

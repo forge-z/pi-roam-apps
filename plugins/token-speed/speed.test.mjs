@@ -8,30 +8,28 @@ const assistant = {
   usage: { input: 5000, output: 120, reasoning: 40 },
   stopReason: "stop",
 };
+const speedWithHistory = (latest) => lastSpeed([entry(assistant), latest]);
 test("only output is counted, including reasoning exactly once", () => {
-  assert.equal(
-    lastSpeed([entry(assistant), entry({ role: "toolResult" })]),
-    48,
-  );
-  assert.equal(
-    lastSpeed([entry(assistant, { ...assistant, durationMs: 1000 })]),
-    120,
-  );
+  assert.equal(speedWithHistory(entry({ role: "toolResult" })), 48);
+  const faster = { ...assistant, durationMs: 1000 };
+  assert.equal(lastSpeed([entry(assistant, faster)]), 120);
 });
 test("no stale value across gaps, aborts or missing measurements", () => {
   assert.equal(lastSpeed([]), undefined);
-  assert.equal(lastSpeed([entry(assistant), { kind: "gap" }]), undefined);
+  assert.equal(speedWithHistory({ kind: "gap" }), undefined);
   for (const override of [
     { durationMs: 0 },
     { durationMs: undefined },
     { durationMs: -1 },
     { durationMs: Infinity },
     { usage: { output: 0 } },
+    { usage: { output: Infinity } },
+    { usage: undefined },
     { stopReason: "error" },
     { stopReason: "aborted" },
-  ])
-    assert.equal(
-      lastSpeed([entry(assistant), entry({ ...assistant, ...override })]),
-      undefined,
-    );
+    { stopReason: "deferred" },
+  ]) {
+    const latest = entry({ ...assistant, ...override });
+    assert.equal(speedWithHistory(latest), undefined);
+  }
 });

@@ -133,10 +133,7 @@ export function Editor({
     say("");
     try {
       const next = await send(input);
-      if (next.message) {
-        say(next.message);
-        return;
-      }
+      if (next.message) return say(next.message);
       set(next);
       edit(undefined);
       if (input.action === "save" || input.action === "create")
@@ -190,6 +187,10 @@ export function Editor({
   function restore(target: number) {
     if (window.confirm(`Restore v${target} as a new revision?`))
       void run({ action: "restore", target, ...ref });
+  }
+  function remove(name: string) {
+    if (window.confirm(`Permanently delete ${name} and all its versions?`))
+      void run({ action: "delete", ...ref });
   }
   function back() {
     if (
@@ -349,14 +350,7 @@ export function Editor({
                   <summary>Remove draft</summary>
                   <button
                     disabled={!!changes}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Permanently delete ${head.draft.name} and all its versions?`,
-                        )
-                      )
-                        void run({ action: "delete", ...ref });
-                    }}
+                    onClick={() => remove(head.draft.name)}
                   >
                     Delete draft and history
                   </button>

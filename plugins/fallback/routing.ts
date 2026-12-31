@@ -8,7 +8,7 @@ import {
   type ToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
 import { isDeepStrictEqual } from "node:util";
-import { auto, type Plan, type Ref } from "./route.ts";
+import { auto, sameModel, type Plan, type Ref } from "./route.ts";
 import { exhausted, limitEvent } from "./core.ts";
 
 // Only for one live generation, never a stored request or a copy of credentials.
@@ -104,12 +104,7 @@ export function routed(
       )
         return first;
     }
-    if (
-      !plan.enabled ||
-      (plan.primary.provider === plan.reserve.provider &&
-        plan.primary.model === plan.reserve.model)
-    )
-      throw Error();
+    if (!plan.enabled || sameModel(plan.primary, plan.reserve)) throw Error();
     const completed = await eligible(plan);
     if (!completed) {
       if (first) return first;
@@ -129,19 +124,17 @@ export function routed(
     // tool request even if the alternate minted another call ID.
     if (answer.stopReason === "error" || answer.stopReason === "pending")
       return { ...failure(false), usage: answer.usage };
-    for (const call of answer.content)
-      if (call.type === "toolCall") {
-        if (
-          completed.some(
-            (c) =>
-              c.id === call.id ||
-              (c.name === call.name &&
-                isDeepStrictEqual(c.arguments, call.arguments)),
-          )
-        )
-          return { ...failure(false), usage: answer.usage };
-        completed.push(call);
-      }
+    for (const call of answer.content) {
+      if (call.type !== "toolCall") continue;
+      const replay = completed.some(
+        (c) =>
+          c.id === call.id ||
+          (c.name === call.name &&
+            isDeepStrictEqual(c.arguments, call.arguments)),
+      );
+      if (replay) return { ...failure(false), usage: answer.usage };
+      completed.push(call);
+    }
     return answer;
   }
   function finish(message: AssistantMessage) {

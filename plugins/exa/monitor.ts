@@ -21,12 +21,7 @@ export type Entry = {
   summary: string;
   items: { title: string; url: string; excerpt: string }[];
 };
-export type Feed = {
-  id: string;
-  name: string;
-  status: string;
-  period: string;
-  next: string;
+export type Feed = ReturnType<typeof details> & {
   updated: number;
   seen: string[];
   runs: Entry[];

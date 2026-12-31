@@ -15,14 +15,9 @@ import {
   draftOf,
   metrics,
 } from "./core.ts";
+import { firstOptions } from "./plugin.ts";
 import css from "./web.module.css";
-const tabs = [
-  "Pipeline",
-  "Follow-ups",
-  "Companies",
-  "Contacts",
-  "CSV",
-] as const;
+const tabs = [...firstOptions, "CSV"] as const;
 type Tab = (typeof tabs)[number];
 type Edit = { draft: Draft; old?: Entry };
 const amount = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })

@@ -93,9 +93,12 @@ export class Pane implements Watcher {
 		if (this.#open) this.#socket.send(JSON.stringify(message));
 	}
 
-	#refused({ message }: Refused): void {
+	readonly #refused = (error: unknown): void => {
+		// A page that went away meanwhile is no news: the state says so.
+		if (!(error instanceof Refused)) return;
+		const { message } = error;
 		this.#send({ type: "refused", why: `${message[0]?.toUpperCase()}${message.slice(1)}.`.replace(/\.\.$/, ".") });
-	}
+	};
 
 	#received(text: string, binary: boolean): void {
 		// A socket that began to close carries no access any more: what was on its way is not done.
@@ -115,20 +118,16 @@ export class Pane implements Watcher {
 
 	#queue(message: PaneMessage): void {
 		// A release queued behind other input must not unlock a newer takeover.
-		const release = message.type === "control" && !message.take ? this.#browser : undefined;
+		const givingBack = message.type === "control" && !message.take;
+		const release = givingBack ? this.#browser : undefined;
 		const generation = release?.generation;
 		this.#waiting++;
 		this.#turn = this.#turn
 			.then(() => {
-				if (message.type === "control" && !message.take) {
-					if (!release || release !== this.#browser || release.generation !== generation) return;
-				}
+				if (givingBack && (!release || release !== this.#browser || release.generation !== generation)) return;
 				return this.#do(message);
 			})
-			.catch((error: unknown) => {
-				// A page that went away meanwhile is no news: the state says so.
-				if (error instanceof Refused) this.#refused(error);
-			})
+			.catch(this.#refused)
 			.finally(() => {
 				this.#waiting--;
 			});
@@ -162,7 +161,7 @@ export class Pane implements Watcher {
 			if (!this.#open || browser !== this.#browser || browser.filling) return;
 			browser.personActs();
 			// Not waited for: a slow page must not hold the person's next click.
-			if (url !== undefined) this.#going(tab.go(url));
+			if (url !== undefined) void tab.go(url).catch(this.#refused);
 			return;
 		}
 		const browser = this.#browser;
@@ -201,14 +200,12 @@ export class Pane implements Watcher {
 		if (message.type !== "probe" && !(message.type === "mouse" && message.kind === "move" && !message.held))
 			browser.personActs();
 		switch (message.type) {
-			case "show": {
-				const shown = browser.tabs.get(message.tab);
-				if (shown !== undefined) browser.show(shown);
-				return;
-			}
+			case "show":
 			case "close": {
-				const closed = browser.tabs.get(message.tab);
-				if (closed !== undefined) await browser.close(closed);
+				const target = browser.tabs.get(message.tab);
+				if (target === undefined) return;
+				if (message.type === "show") browser.show(target);
+				else await browser.close(target);
 				return;
 			}
 			case "viewport":
@@ -219,9 +216,9 @@ export class Pane implements Watcher {
 			"x" in message ? { x: message.x * browser.size.width, y: message.y * browser.size.height } : { x: 0, y: 0 };
 		switch (message.type) {
 			case "go":
-				return this.#going(tab.go(typedAddress(message.url)));
+				return void tab.go(typedAddress(message.url)).catch(this.#refused);
 			case "move":
-				if (message.to === "reload") this.#going(tab.move(message.to));
+				if (message.to === "reload") void tab.move(message.to).catch(this.#refused);
 				else await tab.move(message.to);
 				return;
 			case "mouse": {
@@ -258,12 +255,6 @@ export class Pane implements Watcher {
 			case "shot":
 				return this.#picked(browser, tab, { what: "page" }, undefined);
 		}
-	}
-
-	#going(work: Promise<void | boolean>): void {
-		work.catch((error: unknown) => {
-			if (error instanceof Refused) this.#refused(error);
-		});
 	}
 
 	async #picked(

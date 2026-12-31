@@ -66,6 +66,9 @@ test(
     const client = await server.client(admin, ctx);
     const example = "sample/project";
     const list = { action: "list" };
+    const add = { action: "add", name: example };
+    const remove = { action: "remove", name: example };
+    const clear = { action: "clear" };
     const refresh = { action: "refresh", name: example };
     await client.root(async (root) => {
       const here = await root.get(Tracker, { session: one });
@@ -104,28 +107,23 @@ test(
       assert.deepEqual(await run(list), { names: [example], message: "" });
       for (const workspace of [one, parent]) {
         await change(workspace, false);
-        for (const action of [list, refresh, { action: "clear" }])
+        for (const action of [list, refresh, clear])
           await assert.rejects(run(action));
-        if (workspace === parent)
-          await assert.rejects(
-            run(
-              list,
-              await root.get(Tracker, { session: await session(parent) }),
-            ),
-          );
+        if (workspace === parent) {
+          const child = await session(parent);
+          const ref = await root.get(Tracker, { session: child });
+          await assert.rejects(run(list, ref));
+        }
         assert.deepEqual((await run(list, sibling)).names, []);
         await change(workspace, true);
         assert.deepEqual((await run(list)).names, [example]);
       }
       assert.equal(request.mock.callCount(), 1);
-      await run({ action: "add", name: example }, sibling);
-      assert.deepEqual(
-        (await run({ action: "remove", name: example }, sibling)).names,
-        [],
-      );
-      await run({ action: "add", name: example }, sibling);
-      assert.deepEqual((await run({ action: "clear" }, sibling)).names, []);
-      await run({ action: "add", name: example }, sibling);
+      for (const action of [remove, clear]) {
+        await run(add, sibling);
+        assert.deepEqual((await run(action, sibling)).names, []);
+      }
+      await run(add, sibling);
       // Even a transient revocation invalidates the in-flight response.
       const revokeDuringRefresh = async (change) => {
         const start = Promise.withResolvers(),

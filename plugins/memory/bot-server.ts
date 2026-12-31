@@ -21,6 +21,7 @@ import {
   access,
   result,
   status,
+  validPin,
 } from "./bots.ts";
 import { parse, stamp, stored, update } from "./core.ts";
 // No notebook grants or synthetic pairing notes. A policy is per owner and Telegram account,
@@ -64,7 +65,7 @@ async function verified(session: string, person: string, main?: string) {
   });
   if (offers.length !== 1) return;
   const one = offers[0]!;
-  if (!/^\d{4,16}:\d{1,16}$/.test(one.pin) || !one.binding) return;
+  if (!validPin(one.pin) || !one.binding) return;
   const current = await one.check().catch(() => "");
   if (!current || (main !== undefined && main !== current)) return;
   return {

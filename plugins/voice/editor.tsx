@@ -4,6 +4,7 @@ import { microphone, player } from "./audio.ts";
 import css from "./web.module.css";
 type Send = (input: Command) => Promise<State>;
 const blank: State = { revision: "", models: [], message: "" };
+const liveModel = "gpt-live-1.2";
 function localVoice() {
   return window.speechSynthesis
     ?.getVoices()
@@ -30,7 +31,7 @@ export function Editor({ send }: { send: Send }) {
   const calling = turn !== undefined;
   const device = useRef<ReturnType<typeof player> | undefined>(undefined),
     localTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const native = model === "gpt-live-1.2",
+  const native = model === liveModel,
     [offer, setOffer] = useState<{ play: () => void }>();
   const useCloud = native && (!available || cloud);
   const key = useRef<HTMLInputElement>(null),
@@ -191,6 +192,10 @@ export function Editor({ send }: { send: Send }) {
       stop(
         "Could not play audio. Check microphone permissions, media volume and Bluetooth.",
       );
+    const done = () =>
+      stop(
+        "Test finished. If you heard nothing, check media volume and Bluetooth.",
+      );
     try {
       const output = (device.current = player()),
         mic = microphone(output.context);
@@ -220,16 +225,7 @@ export function Editor({ send }: { send: Send }) {
             "No clear microphone signal. Try again closer to the microphone.",
           );
         status("Playing your recording");
-        void output
-          .play(
-            btoa(data),
-            () =>
-              stop(
-                "Test finished. If you heard nothing, check media volume and Bluetooth.",
-              ),
-            blocked,
-          )
-          .catch(blocked);
+        void output.play(btoa(data), done, blocked).catch(blocked);
       }, 3000);
     } catch {
       blocked();
@@ -496,14 +492,14 @@ export function Editor({ send }: { send: Send }) {
                   onChange={(e) => pick(e.target.value)}
                   disabled={!!stage || !model}
                 >
-                  {state.models.includes("gpt-live-1.2") && (
+                  {state.models.includes(liveModel) && (
                     <optgroup label="Realtime Voice">
-                      <option value="gpt-live-1.2">gpt-live-1.2</option>
+                      <option value={liveModel}>{liveModel}</option>
                     </optgroup>
                   )}
                   <optgroup label="Transcription">
                     {state.models
-                      .filter((m) => m !== "gpt-live-1.2")
+                      .filter((m) => m !== liveModel)
                       .map((m) => (
                         <option key={m}>{m}</option>
                       ))}

@@ -5,12 +5,13 @@ import { processDocument, plan } from "./document.ts";
 import { inspect } from "./archive.ts";
 import { check } from "./engine.ts";
 const engine = process.env.OFFICE_TEST_BINARY;
-const edit = {
+const editCell = (target, value) => ({
   action: "edit",
   file: "demo.xlsx",
   format: "xlsx",
-  changes: [{ target: "/Inputs/A1", value: "10" }],
-};
+  changes: [{ target, value }],
+});
+const edit = editCell("/Inputs/A1", "10");
 test("no arbitrary paths, formulas, executable commands, duplicate edits or invalid cells", () => {
   for (const file of [
     "../demo.xlsx",
@@ -26,11 +27,9 @@ test("no arbitrary paths, formulas, executable commands, duplicate edits or inva
     "../../A1",
     "/Sheet/A1:A2",
   ])
-    assert.throws(() => plan({ ...edit, changes: [{ target, value: "1" }] }));
+    assert.throws(() => plan(editCell(target, "1")));
   for (const value of ["=1+1", " +3", "-cmd", "@demo", "x\n"])
-    assert.throws(() =>
-      plan({ ...edit, changes: [{ target: "/Inputs/A1", value }] }),
-    );
+    assert.throws(() => plan(editCell("/Inputs/A1", value)));
   assert.throws(() =>
     plan({ ...edit, changes: [...edit.changes, ...edit.changes] }),
   );
@@ -103,9 +102,7 @@ test(
     assert.match(warning, /1 formula/);
     assert.equal(inspect(output, "xlsx").merges.length, 1);
     assert.match((await preview("xlsx", output)).content, /A1=10/);
-    await assert.rejects(
-      call({ ...edit, changes: [{ target: "/Summary/A1", value: "7" }] }, data),
-    );
+    await assert.rejects(call(editCell("/Summary/A1", "7"), data));
   },
 );
 test(
@@ -175,22 +172,19 @@ test("shared formulas, attributes, references and sheet bindings are structural;
     ['<f t="shared" si="4"/>', ""],
   ])
     assert.notDeepEqual(change(from, to).formulas, data.formulas);
-  assert.notDeepEqual(
-    change(
-      "Inputs!$B$1",
-      "Inputs!$B$2",
-      "xl/workbook.xml",
-    ).workbook.structure(),
-    data.workbook.structure(),
-  );
-  assert.notDeepEqual(
-    change(
+  for (const [from, to, part] of [
+    ["Inputs!$B$1", "Inputs!$B$2", "xl/workbook.xml"],
+    [
       "worksheets/totals.xml",
       "worksheets/raw-data.xml",
       "xl/_rels/workbook.xml.rels",
-    ).workbook.structure(),
-    data.workbook.structure(),
-  );
+    ],
+  ])
+    assert.notDeepEqual(
+      change(from, to, part).workbook.structure(),
+      data.workbook.structure(),
+      part,
+    );
   assert.throws(
     () => change("C1:C2", "C1:C8").workbook.editable("/Line Items/C7"),
     /Formula cell/,
@@ -198,16 +192,13 @@ test("shared formulas, attributes, references and sheet bindings are structural;
 });
 
 test("reject direct edits to masters, followers and downstream formulas before invoking the engine", async () => {
-  for (const target of ["/Line Items/C1", "/Line Items/C2", "/Report/A1"])
+  for (const target of ["/Line Items/C1", "/Line Items/C2", "/Report/A1"]) {
+    const request = editCell(target, "42");
     await assert.rejects(
-      processDocument(
-        { ...edit, changes: [{ target, value: "42" }] },
-        complex(),
-        undefined,
-        "not-an-engine",
-      ),
+      processDocument(request, complex(), undefined, "not-an-engine"),
       /Formula cell/,
     );
+  }
 });
 test(
   "independent multi-hop workbook preserves shared formulas and named inputs on a literal edit",

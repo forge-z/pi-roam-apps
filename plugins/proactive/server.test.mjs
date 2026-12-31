@@ -167,6 +167,7 @@ test(
       call(i, { action, revision: state.revision });
     const choice = (i, s, action, source, mode, who) =>
       call(i, setting(s, action, source, mode), who);
+    const sources = (state) => state.settings.rows.map((r) => r.source);
     for (const i of [0, 1]) {
       const state = await enable(i);
       await act(i, state, "alertsOn");
@@ -199,10 +200,7 @@ test(
     const future = await enable(2);
     assert.equal(future.alerts, false);
     assert.equal(future.returns, false);
-    assert.deepEqual(
-      future.settings.rows.map((r) => r.source),
-      ["tasks", "goals"],
-    );
+    assert.deepEqual(sources(future), ["tasks", "goals"]);
     const paired = await act(2, future, "alertsOn");
     assert.equal(paired.returns, true);
     assert.equal(paired.goals, true);
@@ -214,10 +212,7 @@ test(
     assert.ok(bypass.message);
     assert.equal(bypass.returns, true);
     const off = await act(1, bypass, "alertsOff");
-    assert.deepEqual(
-      off.settings.rows.map((r) => r.source),
-      ["tasks", "goals"],
-    );
+    assert.deepEqual(sources(off), ["tasks", "goals"]);
     assert.equal(off.returns, false);
     assert.equal(off.goals, false);
     const beforeOff = await get(0);

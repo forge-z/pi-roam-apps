@@ -4,25 +4,28 @@ import { setImmediate as tick } from "node:timers/promises";
 import test from "node:test";
 import { Pane } from "./pane.ts";
 import { SessionBrowser } from "./session-browser.ts";
-function fixture(t, act = true, notify = async () => {}) {
+function fixture(t, act = true) {
+	const events = [];
 	const socket = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, send: () => {} });
 	const browser = new SessionBrowser({ context: "fixture", send: async () => ({}), guard: {} }, new Set());
 	const host = { find: () => browser, state: () => browser.state(), watch: () => () => {} };
-	new Pane(socket, host, "test", act, notify);
+	new Pane(socket, host, "test", act, async (current) => events.push(current));
 	t.after(() => socket.emit("close"));
 	t.after(() => browser.end());
+	const post = async (message) => {
+		socket.emit("message", Buffer.from(JSON.stringify(message)), false);
+		await tick();
+	};
 	return {
 		browser,
 		socket,
-		send: async (take) => {
-			socket.emit("message", Buffer.from(JSON.stringify({ type: "control", take })), false);
-			await tick();
-		},
+		events,
+		send: (take) => post({ type: "control", take }),
+		shot: () => post({ type: "shot" }),
 	};
 }
 test("only an explicit successful handback notifies; duplicate clicks, failed releases and timers stay silent", async (t) => {
-	const events = [];
-	const { browser, send } = fixture(t, true, async (current) => events.push(current));
+	const { browser, send, events } = fixture(t);
 	await send(false);
 	await send(true);
 	await send(true);
@@ -44,14 +47,11 @@ test("only an explicit successful handback notifies; duplicate clicks, failed re
 	assert.equal(events.length, 1);
 });
 test("viewer cannot trigger an agent turn", async (t) => {
-	let count = 0;
-	const { browser, send } = fixture(t, false, async () => {
-		count++;
-	});
+	const { browser, send, events } = fixture(t, false);
 	browser.control(true);
 	await send(false);
 	assert.ok(browser.taken);
-	assert.equal(count, 0);
+	assert.equal(events.length, 0);
 });
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -101,7 +101,7 @@ test("private session receives a plugin input, never a person message", { timeou
 });
 
 test("a pending attachment is discarded even if another pane already returned control", async (t) => {
-	const { browser, socket } = fixture(t);
+	const { browser, socket, shot } = fixture(t);
 	const picks = [];
 	socket.send = (text) => {
 		const message = JSON.parse(text);
@@ -109,10 +109,6 @@ test("a pending attachment is discarded even if another pane already returned co
 	};
 	const pending = Promise.withResolvers();
 	browser.show({ url: "https://example.org/", picture: () => pending.promise });
-	const shot = async () => {
-		socket.emit("message", Buffer.from(JSON.stringify({ type: "shot" })), false);
-		await tick();
-	};
 	await shot();
 	browser.control(true);
 	browser.control(false);
@@ -126,8 +122,7 @@ test("a pending attachment is discarded even if another pane already returned co
 
 test("closing a pane during protected handback leaves control with the person", async (t) => {
 	const check = Promise.withResolvers();
-	let notices = 0;
-	const { browser, socket, send } = fixture(t, true, async () => notices++);
+	const { browser, socket, send, events } = fixture(t);
 	await send(true);
 	const tab = { prepareHandback: () => check.promise };
 	browser.show(tab);
@@ -138,7 +133,7 @@ test("closing a pane during protected handback leaves control with the person", 
 	check.resolve(true);
 	await tick();
 	assert.ok(browser.taken && !browser.filling && browser.protectedTabs.has(tab));
-	assert.equal(notices, 0);
+	assert.equal(events.length, 0);
 });
 
 test("a queued release cannot undo another pane's new takeover", async (t) => {

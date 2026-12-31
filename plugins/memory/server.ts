@@ -1,6 +1,7 @@
 import { access, requireAccess, workersOnly } from "./availability.ts";
 import { Decisions, decisionServer } from "./decision-server.ts";
 import { botServer } from "./bot-server.ts";
+import { validPin } from "./bots.ts";
 import { due, summarize } from "./dream.ts";
 import { contribute, untilAborted } from "@earendil-works/pi-roam/v1";
 import { channel } from "node:diagnostics_channel";
@@ -234,7 +235,7 @@ export default defineFacet((host) => {
               person,
               matches,
             });
-            if (matches.length !== 1 || !/^\d{4,16}:\d{1,16}$/.test(matches[0]))
+            if (matches.length !== 1 || !validPin(matches[0]))
               return "unavailable";
             input = { ...input, text: matches[0] };
           }

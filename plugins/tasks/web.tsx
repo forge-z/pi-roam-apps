@@ -31,7 +31,7 @@ import {
   type Move,
 } from "./contract.ts";
 import { tasks, prefProgress, progressOptions } from "./plugin.ts";
-import { ongoing } from "./core.ts";
+import { lane, ongoing } from "./core.ts";
 import { Kanban, titles } from "./kanban.tsx";
 import css from "./web.module.css";
 
@@ -168,20 +168,29 @@ function Steps({
       />
       {children ?? (
         <ol>
-          {p.steps.map((step, i) => (
-            <li
-              key={i}
-              aria-current={i === p.done && ongoing(p) ? "step" : undefined}
-            >
-              {i < p.done ? <s>✓ {step}</s> : step}
-            </li>
-          ))}
+          {p.steps.map((step, i) => {
+            const position = lane(p, i);
+            return (
+              <li
+                key={i}
+                aria-current={position === "doing" ? "step" : undefined}
+              >
+                {position === "done" ? <s>✓ {step}</s> : step}
+              </li>
+            );
+          })}
         </ol>
       )}
       {p.note && <p>{p.note}</p>}
     </>
   );
 }
+const trackingLabels = {
+  pause: "Pause tracking",
+  resume: "Resume tracking",
+  cancel: "Cancel tracking",
+};
+type TrackingAction = keyof typeof trackingLabels;
 type Props = ThingViewProps<typeof Board, ["plan"], Layout>;
 function Page(props: Props) {
   return useAvailable(props.workspace) ? <PlanPage {...props} /> : null;
@@ -199,11 +208,11 @@ function PlanPage({ held, route }: Props) {
       </section>
     );
   const board = route.value === "kanban";
-  const update = async (op: "pause" | "resume" | "cancel" | Move) => {
+  const update = async (op: TrackingAction | Move) => {
     if (!write || action.pending) return;
     if (typeof op === "string") {
-      const verb = { pause: "Pause", cancel: "Cancel", resume: "Resume" }[op];
-      if (!confirm(`${verb} tracking? This does not start or stop an agent.`))
+      const label = trackingLabels[op];
+      if (!confirm(`${label}? This does not start or stop an agent.`))
         return;
     } else if (
       op.to === "done" &&
@@ -228,6 +237,15 @@ function PlanPage({ held, route }: Props) {
       report(`Moved to ${titles[op.to]}. Now step ${index + 1}.`);
     } else report(r.value.message);
   };
+  const trackingButton = (op: TrackingAction) => (
+    <button
+      type="button"
+      disabled={action.pending}
+      onClick={() => update(op)}
+    >
+      {trackingLabels[op]}
+    </button>
+  );
   return (
     <section className={css.page} data-board={board}>
       <small>
@@ -267,30 +285,8 @@ function PlanPage({ held, route }: Props) {
       </Steps>
       {ongoing(p) && write && (
         <>
-          {p.status === "active" ? (
-            <button
-              type="button"
-              disabled={action.pending}
-              onClick={() => update("pause")}
-            >
-              Pause tracking
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={action.pending}
-              onClick={() => update("resume")}
-            >
-              Resume tracking
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={action.pending}
-            onClick={() => update("cancel")}
-          >
-            Cancel tracking
-          </button>
+          {trackingButton(p.status === "active" ? "pause" : "resume")}
+          {trackingButton("cancel")}
           <p>
             Use Stop in chat to interrupt a running agent. Ask Pi to continue
             when ready.

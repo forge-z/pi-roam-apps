@@ -130,26 +130,22 @@ test(
       ctx,
     );
     const client = await server.client(admin, ctx);
-    const change = (input) =>
-      client.root(
+    const change = (input, caller = client) =>
+      caller.root(
         async (root) =>
           (await root.get(Setup, { session })).change(input, root),
         ctx,
       );
     const view = await change({ op: "get" });
     assert.equal(view.choices.length, 3);
-    await assert.rejects(
+    const prepare = (provider) =>
       change({
         op: "prepare",
         expected: view.revision,
-        reserve: { provider: primary, model: "faux-1" },
-      }),
-    );
-    const saved = await change({
-      op: "prepare",
-      expected: view.revision,
-      reserve: { provider: backup, model: "faux-1" },
-    });
+        reserve: { provider, model: "faux-1" },
+      });
+    await assert.rejects(prepare(primary));
+    const saved = await prepare(backup);
     assert.equal(saved.enabled, false);
     const router = await server.host.root(async (root) => {
       const c = await root.get(SessionModels, {
@@ -194,10 +190,7 @@ test(
     assert.equal(ready.selected, true);
     const enabled = await change({ op: "enable", expected: ready.revision });
     assert.ok(enabled.enabled);
-    const send = (
-      requestId,
-      author = { kind: "person", person: admin.person, name: "Test" },
-    ) =>
+    const send = (requestId, author = { ...by, name: "Test" }) =>
       server.host.root(async (root) => {
         const control = await root.get(SessionControl, { session });
         await control.send(
@@ -223,11 +216,7 @@ test(
     const before = ["Recovered", "Primary again"];
     assert.deepEqual(await send("second"), before);
     assert.deepEqual(
-      await send("scheduled", {
-        kind: "plugin",
-        plugin: "forge.telegram",
-        name: "Scheduled task fixture",
-      }),
+      await send("scheduled", { ...telegram, name: "Scheduled task fixture" }),
       before,
     );
     // A stale ticket must not even resolve the primary when the owner hides
@@ -296,11 +285,7 @@ test(
     }, ctx);
     const guest = await person(server, { name: "Guest" }, ctx);
     await assert.rejects(
-      (await server.client(guest, ctx)).root(
-        async (root) =>
-          (await root.get(Setup, { session })).change({ op: "get" }, root),
-        ctx,
-      ),
+      change({ op: "get" }, await server.client(guest, ctx)),
     );
   },
 );

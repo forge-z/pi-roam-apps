@@ -127,11 +127,8 @@ test("worker errors, conversation and agent changes fail closed, without retries
     assert.equal(calls.length, (i + 1) * 2);
   }
   await control("start");
-  assert.equal(
-    (await control("status", { ...target(), owner: ids.person("another") }))
-      .state,
-    "off",
-  );
+  const otherOwner = { ...target(), owner: ids.person("another") };
+  assert.equal((await control("status", otherOwner)).state, "off");
   assert.equal((await control()).state, "off");
 });
 

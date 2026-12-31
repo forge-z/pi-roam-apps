@@ -17,6 +17,7 @@ export function Kanban({ plan, pending, focus, onMove }: Props) {
   // even a card index on the system drag clipboard, or parse incoming data.
   const [drag, setDrag] = useState<Pick<Move, "revision" | "index">>();
   const editable = !!onMove && plan.status === "active";
+  const draggable = editable && !pending;
   const { revision } = plan;
   // The activating button disappears when a card changes lanes. Keep the
   // keyboard at the moved card rather than dropping focus back to the page.
@@ -39,8 +40,7 @@ export function Kanban({ plan, pending, focus, onMove }: Props) {
             lane(plan, index) === to ? [{ step, index }] : [],
           );
           const drop =
-            editable &&
-            !pending &&
+            draggable &&
             drag?.revision === revision &&
             canMove(plan, drag.index, to);
           return (
@@ -71,12 +71,9 @@ export function Kanban({ plan, pending, focus, onMove }: Props) {
                   key={index}
                   tabIndex={-1}
                   ref={index === focus ? moved : undefined}
-                  draggable={editable && !pending}
+                  draggable={draggable}
                   onDragStart={(event) => {
-                    if (!editable || pending) {
-                      event.preventDefault();
-                      return;
-                    }
+                    if (!draggable) return event.preventDefault();
                     event.dataTransfer.clearData();
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData(

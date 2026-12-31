@@ -1,17 +1,12 @@
 import { fold } from "./concepts.ts";
 import { searchPage, stored, type Note, type Snapshot } from "./core.ts";
 
-export const noteKinds = [
-  "all",
-  "manual",
-  "auto",
-  "episode",
-  "procedure",
-] as const;
+const generatedKinds = ["auto", "episode", "procedure"] as const;
+export const noteKinds = ["all", "manual", ...generatedKinds] as const;
 export type NoteKind = (typeof noteKinds)[number];
 export function noteKind(key: string) {
   if (key.startsWith("memory.")) return;
-  for (const kind of ["auto", "episode", "procedure"] as const)
+  for (const kind of generatedKinds)
     if (key.startsWith(kind + ".")) return kind;
   return "manual";
 }

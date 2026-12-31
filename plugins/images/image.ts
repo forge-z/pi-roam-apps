@@ -96,13 +96,12 @@ export async function openImage(file: Blob): Promise<Source> {
   );
   // Orientation metadata may swap the axes. Use displayed coordinates throughout.
   if (
-    !(bitmap.width === width && bitmap.height === height) &&
-    !(bitmap.width === height && bitmap.height === width)
-  ) {
-    bitmap.close();
-    throw Error("Unexpected dimensions");
-  }
-  return { format, bitmap };
+    (bitmap.width === width && bitmap.height === height) ||
+    (bitmap.width === height && bitmap.height === width)
+  )
+    return { format, bitmap };
+  bitmap.close();
+  throw Error("Unexpected dimensions");
 }
 
 export function fit({ width, height }: Size, limit = outputSide): Size {

@@ -95,13 +95,10 @@ export function Panel({ api }: { api: PlainAccess<typeof Tracker> }) {
     setNames(names);
     setMessage(message);
     if (input.action === "add" && !message) setName("");
+    const refreshed = input.action === "refresh" ? input.name : undefined;
     const next = new Map(reports);
     for (const repo of next.keys()) {
-      if (
-        !names.includes(repo) ||
-        (input.action === "refresh" && input.name === repo)
-      )
-        next.delete(repo);
+      if (!names.includes(repo) || repo === refreshed) next.delete(repo);
     }
     if (report) next.set(report.name, report);
     setReports(next);

@@ -64,25 +64,24 @@ function related(parts: Map<string, string>, part: string, kind: string) {
   const dir = posix.dirname(part);
   const rels = parts.get(`${dir}/_rels/${posix.basename(part)}.rels`) ?? "";
   if (rels.includes("<!")) throw Error("Unsupported relationships");
-  let found: string | undefined;
+  let xml: string | undefined;
   for (const { attrs } of elements(rels, "Relationship")) {
     if (!attrs.get("Type")?.endsWith("/" + kind)) continue;
     const target = attrs.get("Target");
     if (
       !target ||
-      found ||
+      xml !== undefined ||
       (attrs.get("TargetMode") ?? "Internal") !== "Internal"
     )
       throw Error("Unsupported relationship");
     const name = posix.normalize(
       target.startsWith("/") ? target.slice(1) : `${dir}/${target}`,
     );
-    if (!parts.has(name)) throw Error("Missing relationship target");
-    found = name;
+    xml = parts.get(name);
+    if (xml === undefined) throw Error("Missing relationship target");
   }
-  const xml = found ? parts.get(found)! : "";
-  if (xml.includes("<!")) throw Error("Unsupported related part");
-  return xml;
+  if (xml?.includes("<!")) throw Error("Unsupported related part");
+  return xml ?? "";
 }
 
 export function spreadsheet(input: Buffer, sheet: number): Grid {
@@ -125,11 +124,10 @@ export function spreadsheet(input: Buffer, sheet: number): Grid {
         kind === "comments"
           ? rich(body)
           : decode(elements(body, "text").next().value?.body ?? "");
-      if (note)
-        notes.set(
-          ref,
-          clip(notes.has(ref) ? `${notes.get(ref)}\n${note}` : note),
-        );
+      if (!note) continue;
+      const previous = notes.get(ref);
+      const text = previous === undefined ? note : `${previous}\n${note}`;
+      notes.set(ref, clip(text));
     }
   }
 

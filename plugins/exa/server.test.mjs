@@ -69,12 +69,13 @@ test("vault connection stays scoped and is removable", async (t) => {
     await until(ref.connected, (v) => v, within("connected", ctx));
     const call = (operation, data = {}, confirm = false) =>
       ref.call({ operation, json: JSON.stringify(data), confirm }, ctx);
-    const fixture = () => ({
+    const monitor = {
       id: "monitor-test",
       status: "active",
       name: "Synthetic",
       webhookSecret: "synthetic-signature-material",
-    });
+    };
+    const signing = monitor.webhookSecret;
     const endpoint = router.value.route("POST", hookPath);
     assert.ok(endpoint?.crossSite);
     const original = globalThis.fetch;
@@ -82,7 +83,7 @@ test("vault connection stays scoped and is removable", async (t) => {
       let request;
       globalThis.fetch = async (_, init) => {
         request = JSON.parse(init.body);
-        return Response.json(fixture());
+        return Response.json(monitor);
       };
       const data = {
         body: {
@@ -102,7 +103,7 @@ test("vault connection stays scoped and is removable", async (t) => {
       failRemove = false;
       assert.equal((await call("feed")).status, "ok");
       assert.equal(items.size, 2);
-      assert.ok(!created.json.includes("synthetic-signature-material"));
+      assert.ok(!created.json.includes(signing));
       for (const total of [0.01, 0, -1, "0.50", null]) {
         globalThis.fetch = async () =>
           Response.json({ costDollars: { total } });
@@ -121,7 +122,7 @@ test("vault connection stays scoped and is removable", async (t) => {
       createdAt: new Date().toISOString(),
       data: {
         id: "run-test",
-        monitorId: fixture().id,
+        monitorId: monitor.id,
         status: "completed",
         output: { results: [{ title: "News", url: "https://news.example/" }] },
       },
@@ -145,7 +146,6 @@ test("vault connection stays scoped and is removable", async (t) => {
       };
       return k.host.root((root) => endpoint.handler(req, root), context);
     };
-    const signing = fixture().webhookSecret;
     assert.equal((await post(raw, "wrong")).status, 401);
     assert.equal((await post(raw, signing, -500)).status, 401);
     assert.equal(
@@ -154,7 +154,7 @@ test("vault connection stays scoped and is removable", async (t) => {
     );
     for (let i = 0; i < 2; i++)
       assert.equal((await post(raw, signing)).kind, "json");
-    const history = JSON.parse((await call("feed", { id: fixture().id })).json);
+    const history = JSON.parse((await call("feed", { id: monitor.id })).json);
     assert.equal(history.monitors[0].runs.length, 1);
     assert.equal(history.monitors[0].runs[0].items[0].title, "News");
     assert.equal(history.usage.usd, 0.01);
@@ -173,28 +173,21 @@ test("vault connection stays scoped and is removable", async (t) => {
     assert.notEqual(await ref.connect({ key: "" }, ctx), "ok");
   });
   await k.holding(first, k.pi, id, async (ref, ctx) => {
+    const connect = (key) => ref.connect({ key }, ctx);
     failRemove = true;
-    assert.equal(await ref.connect({ key: "" }, ctx), "ok");
+    assert.equal(await connect(""), "ok");
     assert.equal(items.size, 2);
     failRemove = false;
-    assert.equal(
-      await ref.connect({ key: "synthetic-next-credential" }, ctx),
-      "ok",
-    );
+    assert.equal(await connect("synthetic-next-credential"), "ok");
     assert.equal(items.size, 1);
     loseReply = true;
-    assert.equal(
-      await ref.connect({ key: "synthetic-replacement" }, ctx),
-      "ok",
-    );
+    assert.equal(await connect("synthetic-replacement"), "ok");
     assert.equal(items.size, 1);
     loseReply = false;
     await ref.call({ operation: "feed" }, ctx);
     assert.equal(repeated, 1);
     const swaps = await Promise.all(
-      ["first", "second"].map((name) =>
-        ref.connect({ key: "synthetic-key-" + name }, ctx),
-      ),
+      ["first", "second"].map((name) => connect("synthetic-key-" + name)),
     );
     assert.ok(swaps.includes("ok"));
     assert.equal(items.size, 1);
@@ -202,7 +195,7 @@ test("vault connection stays scoped and is removable", async (t) => {
       JSON.parse((await ref.call({ operation: "feed" }, ctx)).json).monitors,
       [],
     );
-    assert.equal(await ref.connect({ key: "" }, ctx), "ok");
+    assert.equal(await connect(""), "ok");
     assert.equal(items.size, 0);
     await until(ref.connected, (v) => !v, within("removed", ctx));
   });

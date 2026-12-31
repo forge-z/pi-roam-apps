@@ -178,6 +178,13 @@ export default defineFacet((host, facet) => {
     clearTimeout(t.timer);
     t.timer = setTimeout(() => stop(t), seconds * 1000);
   }
+  // Keep these checks synchronous: cancellation can win at each await.
+  function checkConversation(t: Turn, main: ConversationKey) {
+    if (main !== t.main || current !== t) throw Error();
+  }
+  function checkRevision(t: Turn, revision: string) {
+    if (revision !== t.revision || current !== t) throw Error();
+  }
   contribute(host, voice.id("lifetime"), (self) => {
     self.open(
       async () => true,
@@ -362,13 +369,8 @@ export default defineFacet((host, facet) => {
                 t.link = stream(provider, model, key);
                 if (!(await t.link.ready)) throw Error();
               });
-              if (
-                (await main(ctx)) !== conversation ||
-                current !== t ||
-                (await index.read(scope, ctx)).revision !== t.revision ||
-                current !== t
-              )
-                throw Error();
+              checkConversation(t, await main(ctx));
+              checkRevision(t, (await index.read(scope, ctx)).revision);
               t.phase = "listening";
               expire(t, 75);
               return { ...state, phase: "listening", id: t.id, binding };
@@ -411,24 +413,15 @@ export default defineFacet((host, facet) => {
               expire(t, 50);
               try {
                 const clip = await use(async (key) => {
-                  if (
-                    current !== t ||
-                    (await main(ctx)) !== t.main ||
-                    current !== t ||
-                    !t.reply
-                  )
-                    throw Error();
+                  if (current !== t) throw Error();
+                  checkConversation(t, await main(ctx));
+                  if (!t.reply) throw Error();
                   t.renderer = liveSession(key, t.reply);
                   return t.renderer.result;
                 });
-                if (
-                  current !== t ||
-                  (await main(ctx)) !== t.main ||
-                  current !== t ||
-                  (await index.read(scope, ctx)).revision !== t.revision ||
-                  current !== t
-                )
-                  throw Error();
+                if (current !== t) throw Error();
+                checkConversation(t, await main(ctx));
+                checkRevision(t, (await index.read(scope, ctx)).revision);
                 // Only a still-authorized, matching turn may offer local fallback.
                 if (!clip) return { ...state, text: t.reply, phase: "reply" };
                 return { ...state, clip, phase: "reply" };
@@ -445,8 +438,8 @@ export default defineFacet((host, facet) => {
             if (action === "finish" && t.phase === "listening" && t.link) {
               t.phase = "ending";
               const text = await t.link.finish();
-              if (!text || (await main(ctx)) !== t.main || current !== t)
-                throw Error();
+              if (!text) throw Error();
+              checkConversation(t, await main(ctx));
               t.link = undefined;
               t.phase = "draft";
               expire(t, 180);
@@ -459,13 +452,12 @@ export default defineFacet((host, facet) => {
               t.phase = "sending";
               await runtime.value.host.root(async (root) => {
                 const control = await root.get(SessionControl, { session });
-                if (
-                  (await control.answer({ conversation, entries: 1 }, root))
-                    .state !== "idle" ||
-                  (await main(ctx)) !== t.main ||
-                  current !== t
-                )
-                  throw Error();
+                const latest = await control.answer(
+                  { conversation, entries: 1 },
+                  root,
+                );
+                if (latest.state !== "idle") throw Error();
+                checkConversation(t, await main(ctx));
                 await control.send(
                   {
                     conversation,
@@ -490,8 +482,7 @@ export default defineFacet((host, facet) => {
                   ),
                 ctx,
               );
-              if ((await main(ctx)) !== conversation || current !== t)
-                throw Error();
+              checkConversation(t, await main(ctx));
               const last = response.answers.at(-1);
               if (
                 response.state !== "idle" ||

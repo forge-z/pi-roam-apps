@@ -106,18 +106,10 @@ test("disposal releases late microphone grants without closing shared playback",
   const mic = microphone(output.context),
     ready = mic.prepare();
   mic.stop();
-  let stopped = false;
-  grant.resolve({
-    getTracks: () => [
-      {
-        stop() {
-          stopped = true;
-        },
-      },
-    ],
-  });
+  const stop = t.mock.fn();
+  grant.resolve({ getTracks: () => [{ stop }] });
   await assert.rejects(ready);
-  assert.equal(stopped, true);
+  assert.equal(stop.mock.callCount(), 1);
   assert.equal(ctx.state, "running");
   output.close();
 });

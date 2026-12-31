@@ -1,5 +1,7 @@
 import type { TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 
+const positiveFinite = (n: number) => n > 0 && Number.isFinite(n);
+
 // Look back through tool results, but never across a gap in the visible history.
 export function lastSpeed(
   items: readonly TranscriptItem[],
@@ -8,15 +10,12 @@ export function lastSpeed(
     const item = items[i];
     if (item.kind !== "entry") break;
     const message = item.entry.model?.findLast((m) => m.role === "assistant");
-    if (message?.role !== "assistant") continue;
+    if (!message) continue;
     const { durationMs, usage, stopReason } = message;
     if (
-      !durationMs ||
-      durationMs < 0 ||
-      !Number.isFinite(durationMs) ||
-      !usage?.output ||
-      usage.output < 0 ||
-      !Number.isFinite(usage.output) ||
+      durationMs === undefined ||
+      !positiveFinite(durationMs) ||
+      !positiveFinite(usage?.output) ||
       ["aborted", "error", "deferred"].includes(stopReason)
     )
       return;

@@ -20,6 +20,13 @@ const telegram = {
 const turn = { session: "s", conversation: "c", entry: 10, origin: telegram };
 const answer = { session: "s", conversation: "c", input: 10, final: true };
 const pending = receive(b, {}, turn);
+function webTurn() {
+  return receive(b, pending, {
+    ...turn,
+    entry: 11,
+    origin: { channel: "roam" },
+  });
+}
 test("only verified private peer, correct topic and conversation", () => {
   for (const patch of [
     { privateChat: false },
@@ -36,22 +43,13 @@ test("only verified private peer, correct topic and conversation", () => {
   assert.deepEqual(receive(b, {}, { ...turn, conversation: "other" }), {});
 });
 test("web conversation never mirrored, including delayed answers", () => {
-  const web = receive(b, pending, {
-    ...turn,
-    entry: 11,
-    origin: { channel: "roam" },
-  });
+  const web = webTurn();
   assert.equal(settle(b, web, answer).action, "ignore");
   assert.equal(settle(b, web, { ...answer, input: 11 }).action, "roam-only");
   assert.equal(receive(b, web, turn), web);
 });
 test("telegram resumes on new input; no partial, duplicate or unrelated sends", () => {
-  const web = receive(b, pending, {
-    ...turn,
-    entry: 11,
-    origin: { channel: "roam" },
-  });
-  const state = receive(b, web, { ...turn, entry: 12 });
+  const state = receive(b, webTurn(), { ...turn, entry: 12 });
   const a = { ...answer, input: 12 };
   for (const patch of [
     { final: false },

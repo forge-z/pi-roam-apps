@@ -13,6 +13,8 @@ import {
 import { memory } from "./plugin.ts";
 import { workerRemote } from "./contract.ts";
 import { textLimit } from "./core.ts";
+
+export const validPin = (pin: string) => /^\d{4,16}:\d{1,16}$/.test(pin);
 export const manage = obj({
   action: oneOf(
     "get",

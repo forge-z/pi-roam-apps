@@ -31,8 +31,7 @@ export function store(file: string) {
       return selected
         ? view("", selected)
         : view("Draft unavailable. Reload the library.");
-    const creating = action === "create";
-    if (creating) {
+    if (action === "create") {
       if (id !== undefined || revision !== undefined || docs.length >= 30)
         return view("Cannot create draft. Library limit: 30.");
     } else if (!selected || selected.versions[0]!.revision !== revision)
@@ -46,18 +45,16 @@ export function store(file: string) {
     }
     const restored =
       action === "restore"
-        ? selected?.versions.slice(1).find((v) => v.revision === target)
+        ? selected?.versions.find((v, i) => i > 0 && v.revision === target)
         : undefined;
     const draft = action === "restore" ? restored?.draft : input.draft;
     if (!draft) return view("Draft or revision unavailable.");
     const error = validate(draft);
     if (error) return view(error);
-    if (
-      docs.some(
-        (d) => d !== selected && d.versions[0]!.draft.name === draft.name,
-      )
-    )
-      return view("Name taken. Choose a different name.");
+    const nameTaken = docs.some(
+      (d) => d !== selected && d.versions[0]!.draft.name === draft.name,
+    );
+    if (nameTaken) return view("Name taken. Choose a different name.");
     if (selected && !diff(selected.versions[0]!.draft, draft))
       return view("No changes.");
     const doc = selected ?? { id: randomUUID(), versions: [] as Version[] };

@@ -18,14 +18,8 @@ test("Codex quota snapshot, zero preserved and unrelated buckets ignored", () =>
     status("ChatGPT", rows, "UTC", now),
     /5h ▱{10} 0% · resets 01 Jan.*01:00/,
   );
-  assert.deepEqual(
-    windows(
-      "ChatGPT",
-      { rateLimits: { ...rateLimits, limitId: "other" } },
-      now,
-    ),
-    [],
-  );
+  const other = { ...rateLimits, limitId: "other" };
+  assert.deepEqual(windows("ChatGPT", { rateLimits: other }, now), []);
 });
 test("Claude Code uses plan limits, never context fill or transcript metadata", () => {
   const rows = windows(
@@ -51,18 +45,12 @@ test("missing or invalid quota is not a zero", () => {
     assert.equal(status("Claude", windows("Claude", data)), "");
 });
 test("rejects non-plan buckets, expired counters and malformed percentages", () => {
-  for (const usedPercent of [NaN, Infinity, null, false, 101, -1, "1"])
-    assert.deepEqual(
-      windows("ChatGPT", { rateLimits: { primary: { usedPercent } } }),
-      [],
-    );
-  for (const resets_at of ["invalid", 0, now / 1000, Infinity])
-    assert.deepEqual(
-      windows(
-        "Claude",
-        { rate_limits: { five_hour: { used_percentage: 99, resets_at } } },
-        now,
-      ),
-      [],
-    );
+  for (const usedPercent of [NaN, Infinity, null, false, 101, -1, "1"]) {
+    const rateLimits = { primary: { usedPercent } };
+    assert.deepEqual(windows("ChatGPT", { rateLimits }), []);
+  }
+  for (const resets_at of ["invalid", 0, now / 1000, Infinity]) {
+    const rate_limits = { five_hour: { used_percentage: 99, resets_at } };
+    assert.deepEqual(windows("Claude", { rate_limits }, now), []);
+  }
 });

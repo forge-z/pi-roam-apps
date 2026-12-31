@@ -38,6 +38,12 @@ export function stream(
   if (!models[provider].includes(model)) throw Error();
   if (model === LIVE) return liveSession(key, undefined, Socket);
   const open = provider === "OpenAI";
+  const deltaType = open
+    ? "conversation.item.input_audio_transcription.delta"
+    : "transcription.text.delta";
+  const doneType = open
+    ? "conversation.item.input_audio_transcription.completed"
+    : "transcription.done";
   const socket = new Socket(
     open
       ? "wss://api.openai.com/v1/realtime?intent=transcription"
@@ -102,12 +108,7 @@ export function stream(
         ready.resolve(true);
         return;
       }
-      if (
-        e.type ===
-        (open
-          ? "conversation.item.input_audio_transcription.delta"
-          : "transcription.text.delta")
-      ) {
+      if (e.type === deltaType) {
         const text = open ? e.delta : e.text;
         if (typeof text === "string") partial = (partial + text).slice(0, 4000);
       }
@@ -116,12 +117,7 @@ export function stream(
         if (item || !e.item_id) return close();
         item = e.item_id;
       }
-      if (
-        e.type ===
-        (open
-          ? "conversation.item.input_audio_transcription.completed"
-          : "transcription.done")
-      ) {
+      if (e.type === doneType) {
         if (open && (!item || e.item_id !== item || e.content_index !== 0))
           return close();
         const result = open ? e.transcript : e.text;

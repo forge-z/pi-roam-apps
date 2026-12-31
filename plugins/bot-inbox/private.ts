@@ -18,12 +18,16 @@ import {
 
 const defined = (value: unknown) => value !== undefined;
 
-export async function available(session: SessionId, ctx: Ctx) {
-  const list = await ctx.get(ThingsList, {
+function availabilityList(session: SessionId, ctx: Ctx) {
+  return ctx.get(ThingsList, {
     workspace: session,
     kind: Availability.name,
     from: "",
   });
+}
+
+export async function available(session: SessionId, ctx: Ctx) {
+  const list = await availabilityList(session, ctx);
   const { rows } = await until(list.list, () => true, ctx);
   return !ctx.abortSignal?.aborted && rows.some(enabled);
 }
@@ -58,11 +62,7 @@ export async function requirePrivate(
     }
     if (!hasOwner) throw denied();
   }
-  const marker = await ctx.get(ThingsList, {
-    workspace: session,
-    kind: Availability.name,
-    from: "",
-  });
+  const marker = await availabilityList(session, ctx);
   const list = await until(marker.list, defined, ctx);
   if (
     marker.state.value.kind !== "live" ||

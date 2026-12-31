@@ -4,12 +4,24 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type SyntheticEvent,
 } from "react";
 import { ModelError, type Mesh } from "./geometry.ts";
 import { load } from "./mesh.ts";
 import { example } from "./sample.ts";
 import { home, keyView, magnify, renderer, turn } from "./view.ts";
 import css from "./web.module.css";
+
+const standardViews = [
+  { label: "Front", yaw: 0, pitch: 0 },
+  { label: "Right", yaw: 90, pitch: 0 },
+  { label: "Top", yaw: 0, pitch: 90 },
+];
+
+function consumeEvent(event: SyntheticEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 function Preview({ mesh }: { mesh: Mesh }) {
   const [view, setView] = useState(home);
@@ -100,8 +112,7 @@ function Preview({ mesh }: { mesh: Mesh }) {
             if (e.ctrlKey || e.metaKey || e.altKey) return;
             const next = keyView(view, e.key);
             if (!next) return;
-            e.preventDefault();
-            e.stopPropagation();
+            consumeEvent(e);
             setView(next);
           }}
         />
@@ -135,24 +146,15 @@ function Preview({ mesh }: { mesh: Mesh }) {
         </button>
       </div>
       <div className={css.row} role="group" aria-label="Standard views">
-        <button
-          type="button"
-          onClick={() => setView({ yaw: 0, pitch: 0, zoom: 1 })}
-        >
-          Front
-        </button>
-        <button
-          type="button"
-          onClick={() => setView({ yaw: 90, pitch: 0, zoom: 1 })}
-        >
-          Right
-        </button>
-        <button
-          type="button"
-          onClick={() => setView({ yaw: 0, pitch: 90, zoom: 1 })}
-        >
-          Top
-        </button>
+        {standardViews.map(({ label, yaw, pitch }) => (
+          <button
+            type="button"
+            key={label}
+            onClick={() => setView({ yaw, pitch, zoom: 1 })}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className={css.row} role="group" aria-label="Rotate">
         {[
@@ -216,14 +218,8 @@ export function Panel() {
     <section
       className={css.box}
       aria-label="3D Viewer"
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
+      onDragOver={consumeEvent}
+      onDrop={consumeEvent}
     >
       <div className={css.row}>
         <input

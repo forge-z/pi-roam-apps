@@ -32,8 +32,7 @@ export const Availability = cleanUIPlugin.thing("availability", {
 
 function choice<T extends string>(
   key: string,
-  options: readonly T[],
-  base: NoInfer<T>,
+  options: readonly [base: T, ...rest: T[]],
 ) {
   const value = oneOf(...options);
   return cleanUIPlugin.preference(key, {
@@ -42,12 +41,12 @@ function choice<T extends string>(
       base: value,
       overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
     }),
-    default: { base, overrides: [] },
+    default: { base: options[0], overrides: [] },
   });
 }
 export const looks = ["Clean", "Native"] as const;
 export const accents = ["Classic", "Blue", "Teal", "Rose"] as const;
 export const contrasts = ["Standard", "High"] as const;
-export const prefLook = choice("display-look", looks, "Clean");
-export const prefAccent = choice("display-accent", accents, "Classic");
-export const prefContrast = choice("display-contrast", contrasts, "Standard");
+export const prefLook = choice("display-look", looks);
+export const prefAccent = choice("display-accent", accents);
+export const prefContrast = choice("display-contrast", contrasts);

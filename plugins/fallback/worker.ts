@@ -325,14 +325,12 @@ export default defineFacet((host, part) => {
               (await tx.doc(LiveDoc, conversationId(main))).run
             )
               throw Error("Wait for idle");
-            const pin = async () =>
-              conversationKey(
-                (
-                  await tx.createConversation({
-                    ownership: { kind: "ownerless" },
-                  })
-                ).id,
-              );
+            const pin = async () => {
+              const { id } = await tx.createConversation({
+                ownership: { kind: "ownerless" },
+              });
+              return conversationKey(id);
+            };
             return { a: await pin(), b: await pin() };
           }, ctx);
 
@@ -425,8 +423,7 @@ export default defineFacet((host, part) => {
             let matched = false;
             for (const e of entries) {
               if (e.id === f.first) {
-                const a = inputAuthor(e);
-                matched = interactive(a, owner, input.requestId);
+                matched = interactive(inputAuthor(e), owner, input.requestId);
                 break;
               }
               const m = e.model?.[0];

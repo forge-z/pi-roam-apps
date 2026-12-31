@@ -31,13 +31,15 @@ export type Row = {
 };
 export function next(now: number, mode: string, clock: string, zone: string) {
   if (mode === "window") return nextSlot(now, clock, zone);
-  const start =
-    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone);
+  const start = Temporal.Instant.fromEpochMilliseconds(now)
+    .toZonedDateTimeISO(zone)
+    .toPlainDate();
   const time = Temporal.PlainTime.from(clock);
+  const weekday = days.indexOf(mode) + 1;
   for (let i = 0; i <= 7; i++) {
-    const day = start.toPlainDate().add({ days: i });
+    const day = start.add({ days: i });
     if (mode === "uteis" && day.dayOfWeek > 5) continue;
-    if (days.includes(mode) && days[day.dayOfWeek - 1] !== mode) continue;
+    if (weekday && day.dayOfWeek !== weekday) continue;
     const at = day.toZonedDateTime({
       timeZone: zone,
       plainTime: time,
@@ -91,7 +93,15 @@ export function openAgenda(
   function heading(r: Row) {
     if (r.mode === predicate)
       return `#${r.id} · Delivery watch · ${r.remaining} checks · up to ${r.budget} AI turns · Daily ${r.clock} ${r.zone} · ${r.paused ? "Not active" : stamp(r.due, r.zone)}`;
-    return `#${r.id} · ${r.remaining ? "AI ×" + r.remaining + " · " : ""}${r.mode === "window" ? "Daily " + r.clock + " " + r.zone : r.mode === "em" ? "Once" : r.mode === "diario" ? "Daily" : r.mode === "uteis" ? "Weekdays" : r.mode.toUpperCase()} · ${r.paused ? (r.remaining && !r.revision ? "Approval required" : "Paused") : stamp(r.due, r.zone)}`;
+    let schedule;
+    if (r.mode === "window") schedule = `Daily ${r.clock} ${r.zone}`;
+    else if (r.mode === "em") schedule = "Once";
+    else if (r.mode === "diario") schedule = "Daily";
+    else if (r.mode === "uteis") schedule = "Weekdays";
+    else schedule = r.mode.toUpperCase();
+    const paused = r.remaining && !r.revision ? "Approval required" : "Paused";
+    const task = r.remaining ? `AI ×${r.remaining} · ` : "";
+    return `#${r.id} · ${task}${schedule} · ${r.paused ? paused : stamp(r.due, r.zone)}`;
   }
   function describe(r: Row) {
     return heading(r) + "\n" + Array.from(r.body).slice(0, 90).join("");
@@ -207,13 +217,8 @@ export function openAgenda(
     )
       return "Remove control characters from the task.";
     if (!body || body.length > 1000) return "Provide 1–1000 characters.";
-    let { mode, clock, due, zone, paused } = old ?? {
-      mode: "em",
-      clock: "",
-      due: 0,
-      zone: defaultZone,
-      paused: 0,
-    };
+    let { mode = "em", clock = "", due = 0, zone = defaultZone, paused = 0 } =
+      old ?? {};
     if (input.zone && !when) return "Provide a time with the zone.";
     zone = input.zone ?? zone;
     try {
@@ -232,13 +237,11 @@ export function openAgenda(
           clock = when.slice(6);
           due = nextSlot(now, clock, zone);
         } else if (repeat) {
-          mode =
-            repeat[1] === "daily"
-              ? "diario"
-              : repeat[1] === "weekdays"
-                ? "uteis"
-                : repeat[1];
-          clock = repeat[2];
+          const [, cadence, time] = repeat;
+          if (cadence === "daily") mode = "diario";
+          else if (cadence === "weekdays") mode = "uteis";
+          else mode = cadence;
+          clock = time;
           due = next(now, mode, clock, zone);
         } else if (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(when))
           due = Temporal.PlainDateTime.from(when).toZonedDateTime(zone, {
@@ -431,22 +434,18 @@ export function openAgenda(
       }
       if (q.op === "claimTask") {
         const r = first(taskScope(scope), now, q.busy);
-        if (!r && watches && q.isolation === true) {
+        if (!r) {
+          if (!watches || q.isolation !== true) return null;
           const watch = first(watchScope(scope), now);
-          if (watch) {
-            const claim = claimWatch(watch, q.target, now, (status) =>
-              record(
-                scope,
-                watch.id,
-                now,
-                status,
-                status === "diagnostic claimed" ? "diagnostic" : "watch",
-              ),
-            );
-            return claim && log.observe(claim, scope);
-          }
+          if (!watch) return null;
+          const claim = claimWatch(watch, q.target, now, (status) => {
+            const kind =
+              status === "diagnostic claimed" ? "diagnostic" : "watch";
+            return record(scope, watch.id, now, status, kind);
+          });
+          return claim && log.observe(claim, scope);
         }
-        if (!r?.remaining || !r.target) return null;
+        if (!r.remaining || !r.target) return null;
         const isolated = r.target.startsWith("isolated:");
         if (isolated && !q.isolation) return null;
         const changed =

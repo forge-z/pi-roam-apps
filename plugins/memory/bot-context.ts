@@ -2,7 +2,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { BotAccess } from "./bots.ts";
 import { Reports } from "./contract.ts";
-import { extract, rank } from "./automatic.ts";
+import { extract, rank, scoped } from "./automatic.ts";
 import { parse } from "./core.ts";
 import { safeStatement, saveRequest } from "./intelligence.ts";
 import { contextPayload } from "./ranking.ts";
@@ -42,12 +42,7 @@ export async function inherited(
       return requested ? saveResult(saved.message || "unavailable") : "";
     }
     const payload = peer
-      ? contextPayload(
-          rank(parse(state.data), person, input).map((hit) => ({
-            ...hit,
-            scope: "bot",
-          })),
-        )
+      ? contextPayload(scoped("bot", rank(parse(state.data), person, input)))
       : undefined;
     const recent = await root.get(Reports, {});
     const { pin, since } = state;

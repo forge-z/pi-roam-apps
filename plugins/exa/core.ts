@@ -82,6 +82,8 @@ export function prepare(input: Request) {
     beta: op.path.startsWith("/batches") ? "batches-2026-06-06" : beta,
   };
 }
+const privateField =
+  /^(secret|webhookSecret|apiKey|uploadUrl|downloadUrl|resultsUrl|signedUrl|authorization|token)$/i;
 const httpErrors: Partial<Record<number, string>> = {
   400: "Check request fields",
   401: "Invalid API key",
@@ -143,12 +145,7 @@ export async function run(
     text += decoder.decode();
     const value = JSON.parse(text || "{}");
     const json = JSON.stringify(value, (k, v) =>
-      !person &&
-      /^(secret|webhookSecret|apiKey|uploadUrl|downloadUrl|resultsUrl|signedUrl|authorization|token)$/i.test(
-        k,
-      )
-        ? "[private]"
-        : v,
+      !person && privateField.test(k) ? "[private]" : v,
     ).replaceAll(key, "[redacted]");
     if (json.length > (person ? 800000 : 70000))
       return error(

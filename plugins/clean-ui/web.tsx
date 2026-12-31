@@ -36,16 +36,16 @@ function Appearance() {
   const look = useDisplay(prefLook);
   const accent = useDisplay(prefAccent);
   const contrast = useDisplay(prefContrast);
+  const requested = here?.present && look === "Clean";
   const access = useHeld(
     ThingsList,
-    here?.present && look === "Clean"
+    requested
       ? { workspace: here.workspace, kind: Availability.name, from: "" }
       : undefined,
     ["list"],
   );
   const enabled =
-    here?.present &&
-    look === "Clean" &&
+    requested &&
     access.kind === "ready" &&
     access.held.data.list.rows.some(
       (row) => row.available && row.letIn && !row.hidden && !row.blocked,

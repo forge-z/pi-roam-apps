@@ -87,7 +87,7 @@ function Notebook({ held, workspace, thing }: Props) {
   const me = useMe(),
     write = held.can.write,
     action = useAction(write);
-  const [q, query] = useState(""),
+  const [q, setQuery] = useState(""),
     [kind, setKind] = useState<NoteKind>("all"),
     [related, setRelated] = useState(true),
     [page, go] = useState(0),
@@ -99,8 +99,8 @@ function Notebook({ held, workspace, thing }: Props) {
   > | null>(null);
   const data = useMemo(() => stored(held.data.data), [held.data.data]);
   const notes = useMemo(() => parse(data), [data]);
-  const entries = notes.filter((n) => !n.key.startsWith("memory."));
   const settings = notes.filter((n) => n.key.startsWith("memory."));
+  const noteCount = notes.length - settings.length;
   const person = me?.kind === "person" ? me.person : undefined;
   const [tab, switchTab] = useState("Notes");
   const check =
@@ -130,6 +130,10 @@ function Notebook({ held, workspace, thing }: Props) {
     "memory.telegram": "Individual Telegram link",
   };
   const top = useRef<HTMLDivElement>(null);
+  function query(text: string) {
+    setQuery(text);
+    go(0);
+  }
   const startEdit = (n: NonNullable<typeof draft>) => {
     if (draft && !confirm("Discard your current note draft?")) return;
     switchTab("Notes");
@@ -352,7 +356,7 @@ function Notebook({ held, workspace, thing }: Props) {
           <h2>Memory</h2>
           <small>
             {write ? "" : "Read only · "}
-            {entries.length} {entries.length === 1 ? "note" : "notes"} · Dream{" "}
+            {noteCount} {noteCount === 1 ? "note" : "notes"} · Dream{" "}
             {last ? "on" : "off"}
           </small>
         </div>
@@ -546,10 +550,7 @@ function Notebook({ held, workspace, thing }: Props) {
                 placeholder="Search notes or paste a citation"
                 aria-label="Search notes or paste a citation"
                 maxLength={citationLimit}
-                onChange={(e) => {
-                  query(e.target.value);
-                  go(0);
-                }}
+                onChange={(e) => query(e.target.value)}
               />
               {write && (
                 <button
@@ -562,14 +563,7 @@ function Notebook({ held, workspace, thing }: Props) {
             {check ? (
               <div className="line">
                 <p role="status">{checkLabels[check.status]}</p>
-                <button
-                  onClick={() => {
-                    query("");
-                    go(0);
-                  }}
-                >
-                  Back to notes
-                </button>
+                <button onClick={() => query("")}>Back to notes</button>
               </div>
             ) : (
               <div className="line" style={{ marginTop: 8 }}>
@@ -634,7 +628,7 @@ function Notebook({ held, workspace, thing }: Props) {
               </section>
             )}
             {!check && !results.total && (
-              <p>{entries.length ? "No matches." : "No notes yet."}</p>
+              <p>{noteCount ? "No matches." : "No notes yet."}</p>
             )}
             {results.hits.map((hit) => {
               const n = get(hit.key)!;

@@ -4,6 +4,7 @@ export function ongoing(p: Plan) {
     p.status === "active" || p.status === "paused" || p.status === "blocked"
   );
 }
+const staleRevision = "Stale revision. Review the current checkpoint.";
 // The first unfinished step is the cursor. Agents advance one step at a time.
 export function change(
   plan: Plan,
@@ -12,8 +13,7 @@ export function change(
   const keep = (message: string) => ({ message, plan });
   const { action, revision } = input;
   if (action === "get") return keep("Current checkpoint");
-  if ((revision ?? 0) !== plan.revision)
-    return keep("Stale revision. Review the current checkpoint.");
+  if ((revision ?? 0) !== plan.revision) return keep(staleRevision);
   const note = input.note?.trim() ?? "";
   const save = (patch: Partial<Plan>) => ({
     message: "Saved",
@@ -71,8 +71,7 @@ export function canMove(plan: Plan, index: number, to: Lane) {
 }
 
 export function move(plan: Plan, { index, revision, to }: Move) {
-  if (revision !== plan.revision)
-    return { message: "Stale revision. Review the current checkpoint.", plan };
+  if (revision !== plan.revision) return { message: staleRevision, plan };
   if (!canMove(plan, index, to))
     return { message: "Cannot move this step. Review the current task.", plan };
 

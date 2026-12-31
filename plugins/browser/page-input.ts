@@ -191,9 +191,9 @@ export function usePageInput({ canvas, sink, on, picking, send, leave, cancelPic
 
 /** Whether the page gets a key: not the person's own browser's shortcuts, nor Pi's (Ctrl+K), nor a paste. */
 function isThePages(event: KeyboardEvent): boolean {
-	if (event.altKey && !event.ctrlKey) return false;
+	if (event.altKey) return false;
 	if (event.ctrlKey || event.metaKey)
-		return /^(a|z|y|Backspace|Delete|Home|End|Enter|Arrow(Left|Right|Up|Down))$/i.test(event.key) && !event.altKey;
+		return /^(a|z|y|Backspace|Delete|Home|End|Enter|Arrow(Left|Right|Up|Down))$/i.test(event.key);
 	return !/^F\d+$/.test(event.key);
 }
 

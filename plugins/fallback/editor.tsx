@@ -34,6 +34,16 @@ export function modelLine(label: string, value: string) {
   );
 }
 
+const statusText: Record<State["status"], string> = {
+  unavailable: "No eligible usage-limit interruption found.",
+  switch:
+    "Choose a different model in the main conversation, then refresh. Changing it also changes the session default.",
+  ready:
+    "Review the unfinished work first. Recovery uses the existing context and blocks tool calls. You may need to finish outstanding steps yourself.",
+  started:
+    "Continuation submitted. Check the main conversation. Switch back manually when ready.",
+};
+
 export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
   const { state, run, pending, error } = useReview<State>();
   function act(resume = false) {
@@ -55,19 +65,7 @@ export function Editor({ send }: { send: (c: Command) => Promise<State> }) {
         <>
           {modelLine("Current model", state.target)}
           {state.source && modelLine("Interrupted model", state.source)}
-          <p role="status">
-            {
-              {
-                unavailable: "No eligible usage-limit interruption found.",
-                switch:
-                  "Choose a different model in the main conversation, then refresh. Changing it also changes the session default.",
-                ready:
-                  "Review the unfinished work first. Recovery uses the existing context and blocks tool calls. You may need to finish outstanding steps yourself.",
-                started:
-                  "Continuation submitted. Check the main conversation. Switch back manually when ready.",
-              }[state.status]
-            }
-          </p>
+          <p role="status">{statusText[state.status]}</p>
           {state.status === "ready" && (
             <button disabled={pending} onClick={() => void act(true)}>
               Review &amp; continue

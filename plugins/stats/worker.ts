@@ -24,13 +24,9 @@ export default defineFacet((host) => {
         read: async ({ period, limit, main }, ctx) => {
           const opened = await until(harness, (h) => h !== undefined, ctx);
           const known = await until(settings, (v) => v !== undefined, ctx);
-          if (
-            !opened ||
-            opened.closing ||
-            !known?.known ||
-            known.ended ||
-            main !== known.main
-          )
+          const matchesMain = (value: typeof settings.value) =>
+            value?.known && !value.ended && value.main === main;
+          if (!opened || opened.closing || !matchesMain(known))
             throw Error("Unavailable");
           const conv = await opened.durable.conversation(
             conversationId(main),
@@ -42,9 +38,7 @@ export default defineFacet((host) => {
             if (
               harness.value !== opened ||
               opened.closing ||
-              !active?.known ||
-              active.ended ||
-              active.main !== main
+              !matchesMain(active)
             )
               throw Error("Session changed");
           });

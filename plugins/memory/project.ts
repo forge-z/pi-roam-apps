@@ -9,7 +9,7 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { Book } from "./contract.ts";
 import { parse, manualKey, stamp, stored, type Snapshot } from "./core.ts";
-import { relevant, rank } from "./automatic.ts";
+import { relevant, rank, scoped } from "./automatic.ts";
 type Held = HeldThing<typeof Book>;
 const setting = "memory.project";
 const project = /^pi memory: project ([a-z0-9-]{1,80})$/i;
@@ -115,10 +115,7 @@ export function projectContext(
     return true;
   }
   function hits() {
-    const own = relevant(notes, person, input).map((n) => ({
-      ...n,
-      scope: "session",
-    }));
+    const own = scoped("session", relevant(notes, person, input));
     if (!parent || own.length === 4) return own;
     const ref = withTicks(parent.ref, "read");
     if (!ref) return own;
@@ -128,10 +125,7 @@ export function projectContext(
       person,
       input,
     );
-    return [...own, ...shared.map((n) => ({ ...n, scope: "project" }))].slice(
-      0,
-      4,
-    );
+    return [...own, ...scoped("project", shared)].slice(0, 4);
   }
   return { command, hits };
 }

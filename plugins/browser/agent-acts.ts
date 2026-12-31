@@ -33,20 +33,18 @@ export async function act(
 		throw new Refused("no page is open in this session's browser; open one first");
 	}
 	browser.usedAt = Date.now();
-	if (ask.do === "close") {
-		if (ask.all === true) {
-			await browser.agentActs(() => host.close(session));
-			return { tabs: [] };
-		}
-		const closed = tabOf(browser, ask.tab);
-		await browser.agentActs(async () => {
-			await browser.close(closed);
-			await pause(100);
-		});
-		return host.find(session) === browser && browser.active !== undefined ? { tabs: tabsOf(browser) } : { tabs: [] };
+	if (ask.do === "close" && ask.all === true) {
+		await browser.agentActs(() => host.close(session));
+		return { tabs: [] };
 	}
 	const tab = tabOf(browser, ask.tab);
 	switch (ask.do) {
+		case "close":
+			await browser.agentActs(async () => {
+				await browser.close(tab);
+				await pause(100);
+			});
+			return { tabs: host.find(session) === browser && browser.active !== undefined ? tabsOf(browser) : [] };
 		case "snapshot": {
 			await tab.settle();
 			const { text, cut } = await tab.snapshot();

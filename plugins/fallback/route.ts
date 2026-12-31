@@ -33,6 +33,8 @@ export const Router = fallback.thing("router", {
 });
 export const ref = obj({ provider: ProviderId, model: ModelId });
 export type Ref = Static<typeof ref>;
+export const sameModel = (a: Ref, b: Ref) =>
+  a.provider === b.provider && a.model === b.model;
 export const plan = obj({
   thinking: ThinkingLevel,
   since: int({ min: 0 }),

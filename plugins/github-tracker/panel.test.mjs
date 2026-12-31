@@ -5,14 +5,11 @@ import { readFileSync } from "node:fs";
 import { transformSync } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
 
+const asModule = (source) => ({ format: "module", shortCircuit: true, source });
 const hooks = registerHooks({
   load(url, ctx, next) {
     if (url === new URL("./web.module.css", import.meta.url).href)
-      return {
-        format: "module",
-        shortCircuit: true,
-        source: "export default {}",
-      };
+      return asModule("export default {}");
     if (url !== new URL("./panel.tsx", import.meta.url).href)
       return next(url, ctx);
     const source = transformSync(readFileSync(new URL(url), "utf8"), {
@@ -20,7 +17,7 @@ const hooks = registerHooks({
       jsx: "automatic",
       format: "esm",
     }).code;
-    return { format: "module", shortCircuit: true, source };
+    return asModule(source);
   },
 });
 const { Results } = await import("./panel.tsx");

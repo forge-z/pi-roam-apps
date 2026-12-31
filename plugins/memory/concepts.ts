@@ -32,9 +32,7 @@ export const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 export function concepts(text: string) {
   const terms = fold(text).match(/[a-z0-9]+/g) ?? [];
-  return new Set(
-    terms.flatMap((t) => (vocabulary.has(t) ? [vocabulary.get(t)!] : [])),
-  );
+  return new Set(terms.flatMap((t) => vocabulary.get(t) ?? []));
 }
 export function common<T>(a: Set<T>, b: Set<T>) {
   if (a.size > b.size) [a, b] = [b, a];

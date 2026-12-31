@@ -18,16 +18,14 @@ export function status(signal: Signal | undefined, now: number) {
 // Only distinct entries beyond the worker's cursor arrive here. The native
 // entry order disambiguates multiple results in the same millisecond.
 export function update(previous: Monitor, batch: Batch): Monitor {
+  const gap = batch.gap || batch.now < previous.now;
   const next: Monitor = {
     ...previous,
-    signals: { ...previous.signals },
+    signals: gap ? {} : { ...previous.signals },
     history: [...previous.history],
     now: batch.now,
   };
-  if (batch.gap || batch.now < previous.now) {
-    next.signals = {};
-    next.gaps++;
-  }
+  if (gap) next.gaps++;
   next.skipped += batch.skipped;
   for (const { source, at, failed } of batch.events) {
     const last = next.signals[source];

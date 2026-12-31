@@ -1,14 +1,12 @@
-import type { Hit } from "./inbox.ts";
+import { eventRef, type Hit, limit, notice, validBot } from "./inbox.ts";
+
 // Never interpolate a provider's text. Rebuild the thread references from IDs.
-const event =
-  /^(t|r)_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:_([1-9]\d{0,15}))?$/;
 export function message({ main, current, kind, bot, ids, replies }: Hit) {
   if (
     typeof main !== "string" ||
     !main ||
     typeof current !== "function" ||
-    typeof bot !== "string" ||
-    !/^[a-z][a-z0-9_]{0,23}$/.test(bot) ||
+    !validBot(bot) ||
     !Array.isArray(ids)
   )
     return;
@@ -16,21 +14,15 @@ export function message({ main, current, kind, bot, ids, replies }: Hit) {
     return !ids.length
       ? "Bot Inbox: watch paused or stopped. Review Tools → Bot Inbox."
       : undefined;
-  if (!ids.length || ids.length > 16 || new Set(ids).size !== ids.length)
+  if (!ids.length || ids.length > limit || new Set(ids).size !== ids.length)
     return;
   const refs = [];
   for (const id of ids) {
-    const match = typeof id === "string" && event.exec(id);
-    if (!match) return;
-    const [, type, thread, index] = match;
-    const seq = Number(index);
-    if (type === "t" && !index) refs.push({ thread });
-    else if (type === "r" && Number.isSafeInteger(seq))
-      refs.push({ thread, after: seq - 1, seq });
-    else return;
+    const ref = typeof id === "string" && eventRef(id);
+    if (!ref) return;
+    refs.push(ref);
   }
-  if (kind === "notice")
-    return "Bot Inbox: new messages. Open the inbox to review.";
+  if (kind === "notice") return notice;
   if (kind === "agent") {
     const direct = replies === true && refs.some((ref) => !("seq" in ref));
     const policy = direct

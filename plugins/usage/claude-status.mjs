@@ -14,20 +14,17 @@ try {
     rate_limits = {};
   for (const key of ["five_hour", "seven_day"]) {
     const w = data?.[key];
+    if (!w) continue;
+    const { used_percentage, resets_at } = w;
     if (
-      !w ||
-      typeof w.used_percentage !== "number" ||
-      !Number.isFinite(w.used_percentage) ||
-      w.used_percentage < 0 ||
-      w.used_percentage > 100 ||
-      !Number.isSafeInteger(w.resets_at) ||
-      w.resets_at <= Date.now() / 1000
+      !Number.isFinite(used_percentage) ||
+      used_percentage < 0 ||
+      used_percentage > 100 ||
+      !Number.isSafeInteger(resets_at) ||
+      resets_at <= Date.now() / 1000
     )
       continue;
-    rate_limits[key] = {
-      used_percentage: w.used_percentage,
-      resets_at: w.resets_at,
-    };
+    rate_limits[key] = { used_percentage, resets_at };
   }
   const dir = join(homedir(), ".pi-usage");
   await mkdir(dir, { mode: 0o700, recursive: true });

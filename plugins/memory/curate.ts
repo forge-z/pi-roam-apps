@@ -159,11 +159,9 @@ const units = new Map(
 function features(text: string, normalized: string) {
   const folded = normalized.normalize("NFD").replace(/\p{M}/gu, "");
   const words = folded.match(/\p{L}+/gu) ?? [];
-  const markers = new Set(
-    words.flatMap((w) => (states.has(w) ? [states.get(w)!] : [])),
-  );
+  const markers = new Set(words.flatMap((w) => states.get(w) ?? []));
   const durations = [...folded.matchAll(/\d\s*(\p{L}+)/gu)].flatMap(
-    ([, word]) => (units.has(word) ? [units.get(word)!] : []),
+    ([, word]) => units.get(word) ?? [],
   );
   const terms = new Set(words.filter((w) => w.length >= 3 && !ignored.has(w)));
   return {

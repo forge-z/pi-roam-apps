@@ -6,20 +6,10 @@ import { windows, status } from "./official.ts";
 const hour = 3600000;
 const at = Date.UTC(2030, 2, 1);
 const reset = at + 3 * hour;
-const codex = (minutes, used = 50) =>
-  windows(
-    "ChatGPT",
-    {
-      rateLimits: {
-        primary: {
-          usedPercent: used,
-          windowDurationMins: minutes,
-          resetsAt: reset / 1000,
-        },
-      },
-    },
-    at,
-  )[0];
+function codex(windowDurationMins, usedPercent = 50) {
+  const primary = { usedPercent, windowDurationMins, resetsAt: reset / 1000 };
+  return windows("ChatGPT", { rateLimits: { primary } }, at)[0];
+}
 
 test("explicit duration and sample time drive pace, not time of display or cache refresh", () => {
   const row = codex(300);

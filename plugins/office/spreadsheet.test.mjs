@@ -107,22 +107,24 @@ test("column, text, formula and comment filters compose; sort keeps row coordina
 });
 
 test("bounded preview, no relationship fallback or lookup outside the package", () => {
+  const changeLink = (from, to) =>
+    fixture((parts) => {
+      parts[rels] = parts[rels].replace(from, to);
+    });
   for (const target of [
     "../../outside.xml",
     "https://invalid.invalid/notes.xml",
   ]) {
-    const data = fixture((parts) => {
-      parts[rels] = parts[rels].replace("../notes.xml", target);
-    });
+    const data = changeLink("../notes.xml", target);
     assert.throws(() => spreadsheet(data, 1), /Missing relationship/);
   }
-  const external = fixture((parts) => {
-    parts[rels] = parts[rels].replace(
-      "Target=",
-      'TargetMode="External" Target=',
-    );
-  });
+  const external = changeLink("Target=", 'TargetMode="External" Target=');
   assert.throws(() => spreadsheet(external, 1), /Unsupported Office package/);
+  const duplicate = fixture((parts) => {
+    parts["xl/notes.xml"] = "";
+    parts[rels] = parts[rels].replace("test/threadedComment", "test/comments");
+  });
+  assert.throws(() => spreadsheet(duplicate, 1), /Unsupported relationship/);
   const long = fixture((parts) => {
     parts["xl/text.xml"] = `<sst><si><t>${"a".repeat(8000)}</t></si></sst>`;
   });

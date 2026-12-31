@@ -4,6 +4,10 @@
 
 Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do plugin desejado, não o catálogo inteiro.
 
+![Pi Viewer com uma engrenagem 3D ao lado de uma conversa sobre como prepará-la para impressão](docs/screenshots/viewer.png)
+
+Capturas com dados fictícios: [Images · recorte quadrado](docs/screenshots/images.png) · [Tasks · Kanban](docs/screenshots/tasks.png) · [CRM · próximos contatos](docs/screenshots/crm.png) · [Ask · celular](docs/screenshots/ask-mobile.png)
+
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
 | [Pi Ask](plugins/ask/README.pt-BR.md) | Perguntas privadas com rascunhos e respostas parciais na web. Perguntas individuais também no Telegram. | 0.2.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/ask/SKILL.md) |

@@ -4,6 +4,10 @@ English · [Português](README.pt-BR.md)
 
 Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you need, not the entire catalog.
 
+![Pi Viewer showing a 3D gear next to a chat about preparing it for printing](docs/screenshots/viewer.png)
+
+Screenshots with sample data: [Images · square crop](docs/screenshots/images.png) · [Tasks · Kanban](docs/screenshots/tasks.png) · [CRM · follow-ups](docs/screenshots/crm.png) · [Ask · mobile](docs/screenshots/ask-mobile.png)
+
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
 | [Pi Ask](plugins/ask/) | Private clarification choices with drafts and partial replies on the web. Optional single questions in Telegram. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |

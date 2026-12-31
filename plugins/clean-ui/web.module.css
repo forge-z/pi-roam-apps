@@ -1,0 +1,133 @@
+/* Pi sets color-scheme for System, Light and Dark. Older engines and forced
+   colors keep the native UI. No changes to the viewport or hit targets. */
+@supports (color: light-dark(black, white)) {
+  @media (forced-colors: none) {
+    :root.clean {
+      --clean-accent: light-dark(#ff8800, #6f5f96);
+      --clean-on-accent: light-dark(#211509, #ffffff);
+      --clean-ink: light-dark(#994700, #c4b3ee);
+      --clean-canvas: light-dark(#fcfcfc, #111111);
+      --clean-panel: light-dark(#ffffff, #191919);
+      --clean-raised: light-dark(#ffffff, #242424);
+      --clean-text: light-dark(#202020, #eeeeee);
+      --clean-muted: light-dark(#646464, #b9b9b9);
+      --clean-edge: light-dark(#2020201a, #ffffff1c);
+      --clean-wash: color-mix(
+        in srgb,
+        var(--clean-accent) 15%,
+        var(--clean-panel)
+      );
+      --clean-shadow:
+        0 1px 2px #0000000a, 0 5px 16px light-dark(#00000008, #00000029);
+    }
+
+    .clean :is([data-coding-app], [data-title-bar], [data-transcript-session]) {
+      --semantic-color-background-canvas: var(--clean-canvas);
+      --semantic-color-background-surface: var(--clean-panel);
+      --semantic-color-text-primary: var(--clean-text);
+      --semantic-color-text-secondary: var(--clean-muted);
+      --semantic-color-icon-primary: var(--clean-text);
+      --semantic-color-icon-secondary: var(--clean-muted);
+      --semantic-color-border-edge: var(--clean-edge);
+      --semantic-color-text-link: var(--clean-ink);
+      --semantic-color-icon-link: var(--clean-ink);
+      --semantic-color-focus-ring: var(--clean-ink);
+    }
+
+    .clean [data-coding-app] {
+      background-color: var(--clean-canvas);
+    }
+    .clean :is([data-coding-sidebar], [data-pane-group], [data-coding-rail]) {
+      background-color: var(--clean-panel);
+    }
+    .clean
+      [data-coding-app="desktop"]
+      :is([data-coding-sidebar], [data-pane-group]) {
+      border-radius: 0.75rem;
+      box-shadow: inset 0 0 0 1px var(--clean-edge);
+    }
+    .clean
+      [data-coding-rail]
+      :is([data-coding-row], [data-coding-thing], [data-coding-new]) {
+      border-radius: 0.5rem;
+      letter-spacing: -0.01em;
+    }
+    .clean [data-coding-rail] :has(> [data-coding-row][aria-current="page"]) {
+      background-color: var(--clean-wash);
+      border-radius: 0.5rem;
+      box-shadow: inset 3px 0 var(--clean-accent);
+    }
+    .clean [data-coding-rail] [aria-current="page"] [data-coding-row-name] {
+      color: var(--clean-ink);
+      font-weight: 600;
+    }
+    .clean :is([data-coding-rail] time, [data-composer-footer]) {
+      font-variant-numeric: tabular-nums;
+    }
+    .clean :is([data-pane-tabs], [data-coding-strip]) {
+      --semantic-color-background-fill-selected: var(--clean-accent);
+    }
+    .clean [data-pane-tabs] {
+      background-color: var(--clean-canvas);
+    }
+    .clean [data-pane-tabs] [data-pane-tab][data-active] {
+      color: var(--clean-ink);
+      background-color: var(--clean-raised);
+      border-radius: 0.55rem;
+      box-shadow: inset 0 0 0 1px var(--clean-edge);
+    }
+
+    .clean [data-transcript-user="own"] {
+      --semantic-color-background-fill-secondary: var(--clean-wash);
+      --semantic-dimension-radius-small: 0.9rem;
+    }
+    .clean [data-transcript-answer] :is(h1, h2, h3) {
+      letter-spacing: -0.018em;
+    }
+    .clean [data-transcript-activity] {
+      --semantic-color-icon-secondary: var(--clean-ink);
+    }
+    .clean [data-main-foot] progress {
+      accent-color: var(--clean-accent);
+    }
+    .clean [data-composer-field] {
+      --composer-radius: 1.25rem;
+      border-radius: var(--composer-radius);
+      background-color: var(--clean-raised);
+      border-color: var(--clean-edge);
+      box-shadow: var(--clean-shadow);
+    }
+    .clean [data-composer-field]:focus-within {
+      border-color: var(--clean-ink);
+      box-shadow:
+        0 0 0 3px var(--clean-wash),
+        var(--clean-shadow);
+    }
+    .clean
+      [data-composer-field]
+      :is([data-composer-attach], [data-composer-send]) {
+      border-radius: 50%;
+    }
+    .clean
+      [data-composer-field]
+      [data-composer-send]:not(
+        :disabled,
+        [aria-disabled="true"],
+        [data-disabled]
+      ) {
+      --semantic-color-icon-on-primary-fill: var(--clean-on-accent);
+      color: var(--clean-on-accent);
+      background-color: var(--clean-accent);
+    }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      .clean [data-coding-rail] :has(> [data-coding-row]) {
+        transition: background-color 140ms ease;
+      }
+      .clean [data-composer-field] {
+        transition:
+          border-color 140ms ease,
+          box-shadow 140ms ease;
+      }
+    }
+  }
+}

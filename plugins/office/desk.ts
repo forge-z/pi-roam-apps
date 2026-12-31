@@ -12,6 +12,7 @@ import { join } from "node:path";
 import type { PanelState, PanelInput, Request } from "./contract.ts";
 import { readRegular } from "./engine.ts";
 import { cap } from "./archive.ts";
+import { spreadsheet } from "./spreadsheet.ts";
 import { plan, processDocument, fieldText } from "./document.ts";
 import { fileFormat } from "./format.ts";
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -242,6 +243,12 @@ export async function panel(
       (state.active !== file || state.fingerprint !== hash(input))
     )
       throw Error("Changed");
+    if (p.action === "grid" && format === "xlsx") {
+      // Exactly the selected, validated bytes, as for downloads. No CLI rendering.
+      const grid = spreadsheet(input, p.sheet ?? 1);
+      await verify();
+      return { ...state.snapshot(), grid };
+    }
     if (p.action === "download") {
       await verify();
       return { ...state.snapshot(), download: input };

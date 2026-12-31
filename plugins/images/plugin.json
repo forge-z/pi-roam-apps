@@ -1,0 +1,7 @@
+{
+  "name": "forge.images",
+  "title": "Pi Images",
+  "version": "0.1.0",
+  "description": "Inspect, crop, resize and convert a local image into a downloadable still copy in your browser.",
+  "requires": ["pi.coding", "pi.transcript"]
+}

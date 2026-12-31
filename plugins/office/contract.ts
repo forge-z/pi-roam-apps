@@ -62,6 +62,24 @@ export const result = obj({
   warning: opt(str()),
 });
 export type Report = Omit<Static<typeof result>, "revision" | "path">;
+const sheet = int({ min: 1, max: 1500 });
+const cellText = str({ max: 1024 });
+const grid = obj({
+  sheets: arr(str({ max: 128 }), { max: 1500 }),
+  sheet,
+  limited: bool(),
+  cells: arr(
+    obj({
+      row: int({ min: 1, max: 1048576 }),
+      column: str({ min: 1, max: 3 }),
+      value: cellText,
+      formula: opt(cellText),
+      comment: opt(cellText),
+    }),
+    { max: 5000 },
+  ),
+});
+export type Grid = Static<typeof grid>;
 export const panelInput = obj({
   action: oneOf(
     "list",
@@ -73,7 +91,9 @@ export const panelInput = obj({
     "download",
     "field",
     "visual",
+    "grid",
   ),
+  sheet: opt(sheet),
   page,
   revision,
   file: opt(str({ max: 240 })),
@@ -91,11 +111,12 @@ export const panelState = obj({
   warning: opt(str()),
   download: opt(bytes({ max: 8388608 })),
   field: opt(str()),
+  grid: opt(grid),
 });
 export type PanelState = Static<typeof panelState>;
 export type PanelInput = Static<typeof panelInput>;
 export const Desk = office.remote("desk", {
-  version: 2,
+  version: 3,
   hostAddress: () => Server(),
   params: { session: SessionId },
   admission: obj({}),

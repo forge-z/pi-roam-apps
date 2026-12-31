@@ -86,6 +86,7 @@ test(
         ctx,
       );
     await assert.rejects(panel({ action: "list" }, guest));
+    await assert.rejects(panel({ action: "grid" }, guest));
     const start = await panel({ action: "list" });
     assert.equal(start.taken, false);
     const take = await panel({ action: "take", revision: start.revision });
@@ -127,6 +128,10 @@ test(
         target: "/Sheet1/A1",
       });
       assert.equal(field.field, "Example");
+      const table = await panel({ action: "grid", revision: manual.revision });
+      assert.equal(table.revision, manual.revision);
+      assert.equal(table.grid.sheets[0], "Sheet1");
+      assert.equal(table.grid.cells[0].value, "Example");
       if (process.env.OFFICE_VISUAL_TEST) {
         const image = await panel({
           action: "visual",
@@ -177,7 +182,14 @@ test(
       });
       assert.equal(saved.status, "Validated copy");
       assert.notEqual(saved.active, manual.active);
-      for (const action of ["open", "visual", "field", "save", "download"]) {
+      for (const action of [
+        "open",
+        "visual",
+        "grid",
+        "field",
+        "save",
+        "download",
+      ]) {
         const stale = await panel({
           action,
           revision: manual.revision,
@@ -187,7 +199,7 @@ test(
         });
         assert.equal(stale.active, saved.active);
         assert.equal(stale.revision, saved.revision);
-        for (const key of ["content", "field", "image", "download"])
+        for (const key of ["content", "field", "image", "grid", "download"])
           assert.equal(stale[key], undefined);
       }
       const download = await panel({

@@ -1,0 +1,7 @@
+{
+  "name": "forge.viewer",
+  "title": "Pi Viewer",
+  "version": "0.1.0",
+  "description": "Rotate and zoom local STL, OBJ and simple faceted STEP models in the browser without uploading them.",
+  "requires": ["pi.coding", "pi.transcript"]
+}

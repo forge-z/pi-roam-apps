@@ -3,7 +3,7 @@ function requireXml(ok: unknown): asserts ok {
   if (!ok) throw Error("Unsupported worksheet structure");
 }
 const prefix = /^[\w.-]+:/;
-function attributes(raw: string) {
+export function attributes(raw: string) {
   requireXml(raw.length <= 8192);
   const result = new Map<string, string>();
   const next = /\s+([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
@@ -21,7 +21,7 @@ function attributes(raw: string) {
   }
   return result;
 }
-function point(ref: string) {
+export function point(ref: string) {
   const cell = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/.exec(ref);
   requireXml(cell);
   const col = [...cell[1]!].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
@@ -41,6 +41,7 @@ export class Workbook {
   missing = 0;
   cells = 0;
   sheets: [string, string][] = [];
+  hiddenSheets = new Set<string>();
   links = new Map<string, string>();
   protectedCells = new Map<string, ReturnType<typeof range>[]>();
   definitions: string[] = [];
@@ -65,6 +66,8 @@ export class Workbook {
           id = [...attrs].find(([k]) => k.replace(prefix, "") === "id")?.[1];
         requireXml(title && id && this.sheets.length < 1500);
         this.sheets.push([title, id]);
+        if ((attrs.get("state") ?? "visible") !== "visible")
+          this.hiddenSheets.add(id);
       }
       for (const m of xml.matchAll(
         /<(?:[\w.-]+:)?definedName(?=[\s/>])([^<>]*)>([^<]*)/g,

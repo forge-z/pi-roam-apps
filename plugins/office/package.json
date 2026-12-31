@@ -1,9 +1,9 @@
 {
   "name": "forge-office",
-  "version": "0.4.13",
+  "version": "0.5.0",
   "type": "module",
   "private": true,
-  "description": "Preview session Office attachments as images or text and create validated copies locally.",
+  "description": "Preview session Office attachments as tables, images or text and create validated copies locally.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

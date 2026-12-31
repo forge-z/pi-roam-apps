@@ -106,11 +106,10 @@ test("resets, malformed results, missing anchors and overflow mark coverage gaps
     assert.deepEqual(sample.events, [event(3)]);
   }
   assert.equal(project([entry(4)], 1, 5).gap, true);
-  const full = Array.from({ length: limit + 1 }, (_, i) =>
-    entry(limit + 1 - i),
-  );
-  assert.equal(project(full, 1, limit + 1).gap, false);
-  const truncated = project(full, 0, limit + 1);
+  const head = limit + 1;
+  const full = Array.from({ length: head }, (_, i) => entry(head - i));
+  assert.equal(project(full, 1, head).gap, false);
+  const truncated = project(full, 0, head);
   assert.equal(truncated.gap, true);
   assert.equal(truncated.events.length, limit);
   assert.equal(truncated.events[0].at, 2);

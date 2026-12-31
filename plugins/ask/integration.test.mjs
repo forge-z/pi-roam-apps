@@ -103,6 +103,12 @@ function start(h) {
   h.respond([choose(grouped), fauxAssistantMessage([fauxText("Done")])]);
   return h.ask("Example", ctx);
 }
+function save(id, revision, { item, index }) {
+  return { id, action: "save", revision, item, index };
+}
+function submit(id, revision, items) {
+  return { id, action: "submit", revision, items };
+}
 const pendingCard = (p, run, root) =>
   Promise.race([
     until(p.card, (v) => !!v?.progress, root),
@@ -122,28 +128,25 @@ test(
       const p = await root.get(Panel, params);
       const { id } = await pendingCard(p, run, root);
       assert.equal(await p.pick({ id, index: 0 }, root), false);
-      const save = { id, revision: 0, action: "save", item: 0, index: 1 };
+      const draft = save(id, 0, { item: 0, index: 1 });
       const concurrent = await Promise.all([
-        p.edit(save, root),
-        p.edit(save, root),
+        p.edit(draft, root),
+        p.edit(draft, root),
       ]);
       assert.deepEqual(concurrent.sort(), [false, true]);
       assert.equal(
-        await p.edit({ ...save, revision: 1, item: 1, index: 0 }, root),
+        await p.edit(save(id, 1, { item: 1, index: 0 }), root),
         true,
       );
+      assert.equal(await p.edit(submit(id, 2, [0]), root), true);
       assert.equal(
-        await p.edit({ id, revision: 2, action: "submit", items: [0] }, root),
-        true,
-      );
-      assert.equal(
-        await p.edit({ ...save, revision: 3, index: 0 }, root),
+        await p.edit(save(id, 3, { item: 0, index: 0 }), root),
         false,
       );
       await assert.rejects(
         (await server.client(guest, ctx)).root(async (other) => {
           const held = await other.get(Panel, params);
-          await held.edit({ ...save, revision: 3, item: 1 }, other);
+          await held.edit(save(id, 3, { item: 1, index: 1 }), other);
         }, ctx),
       );
       return id;
@@ -162,10 +165,10 @@ test(
       });
       const old = await root.get(PanelV1, params);
       assert.equal(await until(old.card, (v) => v !== undefined, root), null);
-      const submit = { id, action: "submit", revision: 3, items: [1] };
-      assert.equal(await p.edit({ ...submit, id: "stale" }, root), false);
-      assert.equal(await p.edit(submit, root), true);
-      assert.equal(await p.edit(submit, root), false);
+      const final = submit(id, 3, [1]);
+      assert.equal(await p.edit({ ...final, id: "stale" }, root), false);
+      assert.equal(await p.edit(final, root), true);
+      assert.equal(await p.edit(final, root), false);
       await run;
       const result = h.results().at(-1).text;
       assert.match(result, /List.*Brief/s);
@@ -184,31 +187,16 @@ test(
       const p = await root.get(Panel, { session: h.session });
       const run = start(h);
       const { id } = await pendingCard(p, run, root);
-      assert.ok(
-        await p.edit(
-          { action: "save", id, revision: 0, item: 1, index: 1 },
-          root,
-        ),
-      );
-      assert.ok(
-        await p.edit({ action: "submit", id, revision: 1, items: [1] }, root),
-      );
-      assert.ok(
-        await p.edit(
-          { action: "save", id, revision: 2, item: 0, index: 0 },
-          root,
-        ),
-      );
+      assert.ok(await p.edit(save(id, 0, { item: 1, index: 1 }), root));
+      assert.ok(await p.edit(submit(id, 1, [1]), root));
+      assert.ok(await p.edit(save(id, 2, { item: 0, index: 0 }), root));
       const chat = await root.get(Workspace, { workspace: h.workspace });
       await withTicks(chat, "share").setRole(
         { party: { kind: "person", person: guest.person }, role: "viewer" },
         root,
       );
       await until(p.card, (v) => v === null, root);
-      assert.equal(
-        await p.edit({ action: "submit", id, revision: 3, items: [0] }, root),
-        false,
-      );
+      assert.equal(await p.edit(submit(id, 3, [0]), root), false);
       await run;
       const result = h.results().at(-1).text;
       assert.match(result, /Unanswered/);

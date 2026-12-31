@@ -21,8 +21,10 @@ function browser(t, name, value) {
   });
 }
 const size = { width: 12, height: 9 };
-const file = (bytes) =>
-  new File([Buffer.from(bytes)], "synthetic.txt", { type: "text/plain" });
+const file = (...parts) =>
+  new File(parts.map((part) => Buffer.from(part)), "synthetic.txt", {
+    type: "text/plain",
+  });
 function png(width = 12, height = 9) {
   const header = Buffer.alloc(33);
   header.write("89504e470d0a1a0a0000000d49484452", "hex");
@@ -35,13 +37,7 @@ function gif(frameWidth = 12) {
   const palette = [0, 0, 0, 255, 255, 255];
   const control = [0x21, 0xf9, 4, 0, 0, 0, 0, 0];
   const frame = [0x2c, 0, 0, 0, 0, frameWidth, 0, 9, 0, 0];
-  return file([
-    ...Buffer.from("GIF89a"),
-    ...screen,
-    ...palette,
-    ...control,
-    ...frame,
-  ]);
+  return file("GIF89a", screen, palette, control, frame);
 }
 
 test("PNG, JPEG with skipped metadata and GIF still are identified by bytes, not name or MIME", async (t) => {
@@ -64,8 +60,8 @@ test("PNG, JPEG with skipped metadata and GIF still are identified by bytes, not
 });
 
 test("oversize, out-of-frame, truncated and non-raster headers do not reach the browser decoder", async (t) => {
-  let decodes = 0;
-  browser(t, "createImageBitmap", () => decodes++);
+  const decode = t.mock.fn();
+  browser(t, "createImageBitmap", decode);
   for (const input of [
     png(0),
     png(8193, 1),
@@ -79,20 +75,18 @@ test("oversize, out-of-frame, truncated and non-raster headers do not reach the 
   ])
     await assert.rejects(openImage(input));
   await assert.rejects(openImage({ size: 16 * 1024 ** 2 + 1 }), /File size/);
-  assert.equal(decodes, 0);
+  assert.equal(decode.mock.callCount(), 0);
 });
 
 test("mismatched decoded dimensions release the bitmap", async (t) => {
-  let closed = false;
+  const close = t.mock.fn();
   browser(t, "createImageBitmap", async () => ({
     width: 12,
     height: 10,
-    close() {
-      closed = true;
-    },
+    close,
   }));
   await assert.rejects(openImage(png()), /dimensions/);
-  assert.ok(closed);
+  assert.equal(close.mock.callCount(), 1);
 });
 
 test("crop in either direction, inclusive edges and proportional defaults", () => {

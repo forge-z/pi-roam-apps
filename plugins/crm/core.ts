@@ -112,6 +112,12 @@ function normalize(input: Draft, others: Entry[]): Draft {
   );
   return d;
 }
+function historyEvent(old: Entry | undefined, d: Draft) {
+  if (!old) return d.kind === "Deal" ? `Created · ${d.stage}` : "Created";
+  if (old.stage !== d.stage) return `${old.stage} → ${d.stage}`;
+  if (old.due !== d.due || old.next !== d.next) return "Follow-up changed";
+  return "Updated";
+}
 // Copy on write: a failed batch never publishes a partial company or contact.
 export function change(
   current: Board,
@@ -140,17 +146,8 @@ export function change(
           !entries.some((e) => e.contact === id),
           "Unlink this contact from deals before changing company.",
         );
-      const event = old
-        ? old.stage !== d.stage
-          ? `${old.stage} → ${d.stage}`
-          : old.due !== d.due || old.next !== d.next
-            ? "Follow-up changed"
-            : "Updated"
-        : d.kind === "Deal"
-          ? `Created · ${d.stage}`
-          : "Created";
       const text = [
-        event,
+        historyEvent(old, d),
         d.next && `Next: ${d.next} ${d.due}`.trim(),
         clean(note, 600),
       ]

@@ -20,7 +20,7 @@ function active(d: Data, key: Source) {
 }
 function set(d: Data, key: Source, on: boolean, now: number) {
   if (active(d, key) === on) return;
-  const action = on ? (`${key}On` as const) : (`${key}Off` as const);
+  const action = `${key}${on ? "On" : "Off"}` as const;
   if (change(d, { action, revision: d.revision }, undefined, now, d.pin))
     throw Error("Source unavailable");
 }
@@ -115,15 +115,14 @@ export function resolve(
       d.preferences = { scope, pin: d.pin, modes };
       d.revision++;
     }
-    if (!returns) {
-      // Mark a source once it follows a place. Never persist a copy of the
-      // inherited choice as a local exception (including after a move).
-      if (winner?.action === "place" && !chat) {
-        (d.chat ??= {})[source] = "default";
-        d.revision++;
-      }
-      set(d, source, on, now);
-    } else if (on && policy) {
+    // Mark a source once it follows a place. Never persist a copy of the
+    // inherited choice as a local exception (including after a move).
+    if (!returns && winner?.action === "place" && !chat) {
+      (d.chat ??= {})[source] = "default";
+      d.revision++;
+    }
+    if (!returns || !on) set(d, source, on, now);
+    else if (policy) {
       const inherited = modes.returns === "default";
       const lastOff = policy.lastOff ?? 0;
       if (inherited && d.returnsSince && lastOff && d.returnsSince <= lastOff)
@@ -134,7 +133,7 @@ export function resolve(
           : now;
         set(d, source, true, since);
       }
-    } else set(d, source, false, now);
+    }
   }
   if (revision !== d.revision) db.put(session, person, d);
   const snapshot = JSON.stringify([

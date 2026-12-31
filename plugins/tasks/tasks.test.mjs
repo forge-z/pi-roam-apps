@@ -65,15 +65,10 @@ test("one sequential cursor, stale updates rejected; paused and blocked plans ke
 test("reject invalid or overlapping plans without replacing the current task", () => {
   assert.deepEqual(change(empty, { ...start, steps: [" "] }).plan, empty);
   const p = change(empty, start).plan;
-  assert.deepEqual(
-    change(p, { ...start, revision: p.revision, goal: "Replacement" }).plan,
-    p,
-  );
-  assert.deepEqual(
-    change(p, { action: "advance", steps: ["Changed"], revision: p.revision })
-      .plan,
-    p,
-  );
+  const assertUnchanged = (input) =>
+    assert.deepEqual(change(p, { ...input, revision: p.revision }).plan, p);
+  assertUnchanged({ ...start, goal: "Replacement" });
+  assertUnchanged({ action: "advance", steps: ["Changed"] });
 });
 function reader(name) {
   const offers = [];
@@ -113,13 +108,11 @@ test(
       await agent.ask("Track the example", ctx);
       return agent.results().at(-1).text;
     };
+    const advance = (revision) => ask({ action: "advance", revision });
     assert.match(await ask({ action: "get" }), /No session task/);
     assert.match(await ask(start), /Saved/);
-    assert.match(await ask({ action: "advance", revision: 1 }), /Saved/);
-    assert.match(
-      await ask({ action: "advance", revision: 1 }),
-      /Stale revision/,
-    );
+    assert.match(await advance(1), /Saved/);
+    assert.match(await advance(1), /Stale revision/);
     await h.restart(ctx);
     const admin = await owner(server, ctx),
       guest = await person(server, { name: "Guest" }, ctx);
@@ -166,7 +159,7 @@ test(
     assert.match(await ask({ action: "get" }), /Review sample/);
     other = await open();
     assert.match(await ask({ action: "get" }, other), /No session task/);
-    assert.match(await ask({ action: "advance", revision: 4 }), /completed/);
+    assert.match(await advance(4), /completed/);
 
     // The board page and the agent see one checkpoint. A person with write
     // can move cards, but even a worker holding write cannot use that method.
@@ -178,8 +171,8 @@ test(
       within("board", ctx),
     );
     await assert.rejects(withTicks(held.ref, "write").move(card, ctx));
-    const move = (input) =>
-      page(admin, (ref, root) => withTicks(ref, "write").move(input, root));
+    const move = (who, input) =>
+      page(who, (ref, root) => withTicks(ref, "write").move(input, root));
     const toggle = (shown) =>
       client(admin, async (root) => {
         const workspace = h.workspace;
@@ -200,9 +193,9 @@ test(
         await place.hideThing({ thing: rows[0].thing, shown }, root);
       });
     await toggle(false);
-    await assert.rejects(move(card));
+    await assert.rejects(move(admin, card));
     await toggle(true);
-    const edits = await Promise.all([move(card), move(card)]);
+    const edits = await Promise.all([move(admin, card), move(admin, card)]);
     assert.equal(edits.filter((x) => x.message === "Saved").length, 1);
     assert.equal(edits.filter((x) => x.message.startsWith("Stale")).length, 1);
     const moved = edits[0].plan;
@@ -210,14 +203,8 @@ test(
     assert.equal(moved.note, "Synthetic");
     await h.restart(ctx);
     assert.match(await ask({ action: "get" }), /Check[\s\S]*Read/);
-    assert.match(
-      await ask({ action: "advance", revision: card.revision }),
-      /Stale revision/,
-    );
-    assert.match(
-      await ask({ action: "advance", revision: moved.revision }),
-      /Saved/,
-    );
+    assert.match(await advance(card.revision), /Stale revision/);
+    assert.match(await advance(moved.revision), /Saved/);
     const grant = (role) =>
       client(admin, async (root) => {
         const place = withTicks(
@@ -243,16 +230,11 @@ test(
         principal: admin,
       });
     const before = await sample();
-    await page(guest, (ref, root) =>
-      withTicks(ref, "write").move(
-        {
-          index: before.done,
-          revision: before.revision,
-          to: "done",
-        },
-        root,
-      ),
-    );
+    await move(guest, {
+      index: before.done,
+      revision: before.revision,
+      to: "done",
+    });
     const after = await sample();
     assert.equal(after.status, "completed");
     assert.deepEqual(after.steps, before.steps);

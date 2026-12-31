@@ -167,21 +167,19 @@ export function view(
     if (d?.paused) return "Paused";
     return unavailable ? "Unavailable" : connected;
   };
+  const tasks = !!d?.tasks;
+  const returns = !!d?.returnsSince;
   return {
     enabled: !!d,
     revision: d?.revision ?? 0,
     paused: d?.paused ?? false,
-    tasks: !!d?.tasks,
+    tasks,
     goals: !!d?.goals,
     alerts: !!d?.pin,
-    returns: !!d?.returnsSince,
-    returnSource: status(!!d?.returnsSince, !!d?.returnsUnavailable),
+    returns,
+    returnSource: status(returns, !!d?.returnsUnavailable),
     message,
-    source: status(
-      !!d?.tasks,
-      t === undefined,
-      t ? "Connected" : "No active task",
-    ),
+    source: status(tasks, t === undefined, t ? "Connected" : "No active task"),
     items: !d
       ? []
       : candidates(d, t)
@@ -333,20 +331,18 @@ export function claim(
     Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone).hour;
   if (h < 8 || h >= 20) return 0;
   const ready = candidates(d, t).filter(
-    (i) =>
-      i.start <= now &&
-      i.track.snooze <= now &&
-      (!i.track.sent ||
-        ("due" in i.track && i.track.overdueAlert && i.due <= now)),
+    ({ start, track, due }) =>
+      start <= now &&
+      track.snooze <= now &&
+      (!track.sent || ("due" in track && track.overdueAlert && due <= now)),
   );
-  if (ready.length) {
-    for (const i of ready) {
-      i.track.sent = true;
-      // A first claim delayed past the deadline consumes both stages at once.
-      if ("due" in i.track && now >= i.due) i.track.overdueAlert = false;
-    }
-    d.last = now;
-    d.revision++;
+  if (!ready.length) return 0;
+  for (const { track, due } of ready) {
+    track.sent = true;
+    // A first claim delayed past the deadline consumes both stages at once.
+    if ("due" in track && now >= due) track.overdueAlert = false;
   }
+  d.last = now;
+  d.revision++;
   return ready.length;
 }

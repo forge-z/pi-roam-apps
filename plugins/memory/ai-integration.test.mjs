@@ -1,55 +1,20 @@
 import { channel } from "node:diagnostics_channel";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
-import {
-  owner,
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
-const ROOT = fileURLToPath(new URL("./", import.meta.url));
+import { within } from "@earendil-works/pi-roam/v1/testing";
+import { createAutoBook, memoryChat, reply } from "./chat-fixture.mjs";
+
 test(
   "Pi Roam: explicit opt-in, post-turn classification and recall in a local book",
   { timeout: 35000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [ROOT, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    h = await testHarness(server, { plugins: [ROOT] }, ctx);
-    const principal = await owner(server, ctx);
-    const reply = (text) => fauxAssistantMessage([fauxText(text)]);
+    const { server, chat: h } = await memoryChat(t);
+    const { principal, held } = await createAutoBook(server, h);
     const ask = (prompt, answer = "OK.") => {
       h.respond([reply(answer)]);
       return h.ask(prompt, ctx);
     };
-    const code = `const {book}=await tools.forge__memory__book__make({name:'Testing'});await tools.forge__memory__book__remember({book,key:'memory.auto',text:'on:${principal.person}',source:'test',expected:''});return {book}`;
-    h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
-      reply("Created."),
-    ]);
-    await h.ask("Create a test notebook.", ctx);
-    const msg = h.results()[0].text;
-    const { book } = JSON.parse(msg.slice(msg.indexOf("{")));
-    const held = await h.held(book, (t) => t.granted.has("write"), ctx);
     assert.equal(held.granted.has("review"), false);
     const bus = channel("forge.telegram.memory.v1");
     const offer = (q) => {

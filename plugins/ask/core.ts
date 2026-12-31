@@ -2,7 +2,6 @@ import type { Question, Card, Change } from "./contract.ts";
 export function valid(input: Question) {
   const clean = (s: string) =>
     s.trim() === s &&
-    s.length > 0 &&
     /[^\p{Cf}\p{Z}]/u.test(s) &&
     !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\u2028\u2029]/.test(
       s,
@@ -38,6 +37,10 @@ export function telegram(author: string, request: string, owner: string) {
     return;
   return { bot: m[1]!, update: Number(m[2]), user: m[4] };
 }
+// -1 skips the card or clears a draft.
+function validIndex(index: number, choices: readonly string[]) {
+  return Number.isInteger(index) && index >= -1 && index < choices.length;
+}
 export function pending(card: Card, signal?: AbortSignal) {
   const list = items(card);
   let revision = 0;
@@ -59,14 +62,8 @@ export function pending(card: Card, signal?: AbortSignal) {
   }
   // Legacy pick and Telegram can never settle a group with one click.
   function finish(index: number) {
-    if (
-      (card.more && index !== -1) ||
-      !Number.isInteger(index) ||
-      index < -1 ||
-      index >= card.choices.length
-    )
-      return false;
-    return settle(index);
+    if (card.more && index !== -1) return false;
+    return validIndex(index, card.choices) && settle(index);
   }
   // Per-card optimistic lock. Verify the whole operation before applying any of it.
   function edit(change: Change) {
@@ -82,16 +79,9 @@ export function pending(card: Card, signal?: AbortSignal) {
     if (change.action === "skip") return settle(-1);
     if (change.action === "save") {
       const { item, index } = change;
-      if (
-        !writable(item) ||
-        !Number.isInteger(index) ||
-        index < -1 ||
-        index >= list[item]!.choices.length
-      )
+      if (!writable(item) || !validIndex(index, list[item]!.choices))
         return false;
-      rows = rows.map((row, i) =>
-        i === item ? { index, submitted: false } : row,
-      );
+      rows = rows.with(item, { index, submitted: false });
     } else if (change.action === "submit") {
       const { items } = change;
       if (

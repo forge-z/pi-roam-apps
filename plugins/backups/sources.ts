@@ -1,5 +1,5 @@
 import { lstatSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 export const sources = {
   scheduler: "forge-scheduler/agenda.sqlite",
   proactive: "forge-proactive/review.sqlite",
@@ -9,6 +9,8 @@ export const sources = {
 export const skills = "forge-skills/library.sqlite";
 export const policy = "forge-telegram/memory-default.json";
 export const journal = /^forge-telegram\/[0-9]{4,16}\.state\.json$/;
+export const maxDB = 32 * 1024 * 1024;
+export const maxJSON = 64 * 1024;
 export function check(ok: unknown): asserts ok {
   if (!ok) throw Error("Not available");
 }
@@ -38,20 +40,19 @@ export function checkSidecars(path: string) {
     check(!lstatSync(path + suffix, { throwIfNoEntry: false }));
 }
 export function preflight(server: string) {
-  function inspect(name: string) {
+  function inspect(name: string): "present" | "missing" | "blocked" {
     try {
       folder(server, false);
-      const [dir] = name.split("/");
-      folder(join(server, dir!));
+      folder(join(server, dirname(name)));
       const sql = name.endsWith(".sqlite");
       const path = join(server, name);
       if (sql) checkSidecars(path);
-      regular(path, sql ? 32 * 1024 * 1024 : 65536, !sql);
-      return "present" as const;
+      regular(path, sql ? maxDB : maxJSON, !sql);
+      return "present";
     } catch (e) {
       return (e as NodeJS.ErrnoException).code === "ENOENT"
-        ? ("missing" as const)
-        : ("blocked" as const);
+        ? "missing"
+        : "blocked";
     }
   }
   return {

@@ -41,24 +41,17 @@ test("all six lane changes keep the checklist and its one current step in sync",
 test("a manual completion never looks like an approved agent advance, including the last step", () => {
   for (const steps of [["A"], ["A", "B"], ["A", "A"]]) {
     const before = active(steps);
-    const manual = edit(before, 0, "done").plan;
-    const agent = change(before, {
-      action: "advance",
-      revision: before.revision,
-    }).plan;
+    const card = { revision: before.revision, index: 0, to: "done" };
+    const advance = { action: "advance", revision: before.revision };
+    const manual = move(before, card).plan;
+    const agent = change(before, advance).plan;
     assert.deepEqual(manual.steps, agent.steps);
     assert.equal(manual.done, agent.done);
     assert.equal(manual.status, agent.status);
     assert.equal(manual.revision, before.revision + 2);
     assert.equal(agent.revision, before.revision + 1);
-    assert.match(
-      move(agent, { revision: before.revision, index: 0, to: "done" }).message,
-      /Stale/,
-    );
-    assert.match(
-      change(manual, { action: "advance", revision: before.revision }).message,
-      /Stale/,
-    );
+    assert.match(move(agent, card).message, /Stale/);
+    assert.match(change(manual, advance).message, /Stale/);
   }
 });
 

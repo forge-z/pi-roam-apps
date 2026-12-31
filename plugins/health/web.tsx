@@ -4,6 +4,7 @@ import { tool, type ShortcutProps } from "./tools.tsx";
 import { Button } from "@earendil-works/elanor-react";
 import {
   defineFacet,
+  type Context,
   type SessionId,
   type WorkspaceId,
   Translations,
@@ -15,6 +16,7 @@ import {
   plugin,
   MonitoringIcon,
   thingPage,
+  type Action,
   useAction,
   useHeld,
   useThings,
@@ -95,6 +97,19 @@ function Shortcut({ session, focus }: ShortcutProps) {
     </Button>
   );
 }
+async function invoke<T>(
+  run: Action["run"],
+  send: (ctx: Context) => Promise<T>,
+  timeoutMs?: number,
+) {
+  const result = await run<T>((ctx) => {
+    if (timeoutMs !== undefined)
+      ctx = withAbortSignal(AbortSignal.timeout(timeoutMs), ctx);
+    return send(ctx);
+  });
+  if (result.kind !== "done") throw Error("Unavailable");
+  return result.value;
+}
 function Enabled({ session }: { session: SessionId }) {
   const [panel] = useState(() => uuidv7());
   const hold = useHeld(Review, { session, panel }, []);
@@ -114,32 +129,18 @@ function Enabled({ session }: { session: SessionId }) {
       rows={Number(rows)}
       resources={
         resources &&
-        (async () => {
-          const result = await check.run((ctx) =>
-            resources.read(
-              {},
-              withAbortSignal(AbortSignal.timeout(5_000), ctx),
-            ),
-          );
-          if (result.kind !== "done") throw Error("Unavailable");
-          return result.value;
-        })
+        (() => invoke(check.run, (ctx) => resources.read({}, ctx), 5_000))
       }
-      control={async (action) => {
-        const result = await manage.overlap((ctx) =>
-          continuous.control(
-            { action },
-            withAbortSignal(AbortSignal.timeout(25_000), ctx),
-          ),
-        );
-        if (result.kind !== "done") throw Error("Unavailable");
-        return result.value;
-      }}
-      sample={async (begin) => {
-        const result = await act.overlap((ctx) => api.sample({ begin }, ctx));
-        if (result.kind !== "done") throw Error("Unavailable");
-        return result.value;
-      }}
+      control={(action) =>
+        invoke(
+          manage.overlap,
+          (ctx) => continuous.control({ action }, ctx),
+          25_000,
+        )
+      }
+      sample={(begin) =>
+        invoke(act.overlap, (ctx) => api.sample({ begin }, ctx))
+      }
     />
   );
 }

@@ -73,9 +73,8 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     const thing = (await root.get(OneThing, { kind: Logins.name })).thing.value;
     const vault = await root.get(Secrets, {});
     const token = await vault.put({ thing, value: new Uint8Array([1]) }, root);
-    await (
-      await root.get(Index, {})
-    ).stage({ person: admin.person, handle: token }, root);
+    const index = await root.get(Index, {});
+    await index.stage({ person: admin.person, handle: token }, root);
     return { thing, token };
   }, ctx);
   server = await server.restart(ctx);
@@ -92,28 +91,22 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     await assert.rejects(vault.get(abandoned, root));
     const index = await root.get(Index, {});
     assert.deepEqual(await index.pending({ person: admin.person }, root), []);
+    const ref = {
+      person: admin.person,
+      id: first.id,
+      revision: first.revision,
+    };
     // A delayed publication cannot recreate a reference after recovery.
     assert.notEqual(
       await index.change(
-        {
-          person: admin.person,
-          id: first.id,
-          revision: first.revision,
-          next: first,
-          handle: abandoned.token,
-        },
+        { ...ref, next: first, handle: abandoned.token },
         root,
       ),
       "ok",
     );
     // Conflicting journal evidence must never authorize deleting a live login.
     const handle = await index.matching(
-      {
-        person: admin.person,
-        id: first.id,
-        revision: first.revision,
-        origin: new URL(first.url).origin,
-      },
+      { ...ref, origin: new URL(first.url).origin },
       root,
     );
     assert.ok(handle);
@@ -257,7 +250,9 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   assert.deepEqual(await list(), []);
   // Multiple HTTPS addresses share one vault entry, never an automatic grant.
   const alias = "https://www.example.org",
-    aliasPage = alias + "/login";
+    aliasPage = alias + "/login",
+    portal = "https://portal.example.org",
+    otherSite = "https://other.example.org";
   for (const bad of [
     "http://www.example.org",
     "https://*.example.org",
@@ -272,16 +267,13 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     "ok",
   );
   assert.equal(
-    await save({
-      ...fixture,
-      websites: [aliasPage, "https://portal.example.org"],
-    }),
+    await save({ ...fixture, websites: [aliasPage, portal] }),
     "ok",
   );
   server = await server.restart(ctx);
   await ready();
   const [multi] = await list();
-  assert.deepEqual(multi.websites, [aliasPage, "https://portal.example.org/"]);
+  assert.deepEqual(multi.websites, [aliasPage, portal + "/"]);
   const broker = browserAdapter();
   const permission = {
     ...choice,
@@ -293,10 +285,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   await inspect(admin, async (root) => {
     assert.equal((await broker.choices(root, alias, session)).length, 1);
     assert.equal((await broker.choices(root, origin, session)).length, 1);
-    assert.equal(
-      (await broker.choices(root, "https://other.example.org", session)).length,
-      0,
-    );
+    assert.equal((await broker.choices(root, otherSite, session)).length, 0);
     assert.equal(
       await broker.fill(root, permission, credentialsMatch, session),
       true,
@@ -317,23 +306,13 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     true,
   );
   const unchanged = { ...multi, username: "", password: "" };
-  assert.notEqual(
-    await save({ ...unchanged, websites: ["https://other.example.org"] }),
-    "ok",
-  );
-  assert.equal(
-    await save({ ...unchanged, websites: ["https://portal.example.org/"] }),
-    "ok",
-  );
+  assert.notEqual(await save({ ...unchanged, websites: [otherSite] }), "ok");
+  assert.equal(await save({ ...unchanged, websites: [portal + "/"] }), "ok");
   await inspect(admin, async (root) => {
     assert.equal(await broker.allowed(root, session, alias), false);
     assert.equal((await broker.choices(root, alias, session)).length, 0);
     await deniedFill(root, broker, permission);
-    assert.equal(
-      (await broker.choices(root, "https://portal.example.org", session))
-        .length,
-      1,
-    );
+    assert.equal((await broker.choices(root, portal, session)).length, 1);
   });
   assert.equal(await remove((await list())[0]), "ok");
   assert.deepEqual(await list(), []);

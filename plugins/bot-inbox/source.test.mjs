@@ -102,33 +102,22 @@ test("Pi 1.12 server root can read the server and call its wrapper", async () =>
     await world.thingIn(workspace, alias, { transport });
     await world.host.root(async (root) => {
       const preview = await inboxSource(workspace, root);
-      assert.deepEqual(await inboxSource(workspace, root, {}, preview.key), {
-        ...preview,
-        page: baseline,
-      });
+      const read = () => inboxSource(workspace, root, {}, preview.key);
+      const http = (status) => new McpHttpError(status, "fixture");
+      assert.deepEqual(await read(), { ...preview, page: baseline });
       for (fault of [
         new McpConnectionClosedError(),
         new McpTimeoutError(1200),
         new McpSessionExpiredError(),
-        ...[408, 502, 503, 504].map(
-          (status) => new McpHttpError(status, "fixture"),
-        ),
+        ...[408, 502, 503, 504].map(http),
       ]) {
-        await assert.rejects(
-          inboxSource(workspace, root, {}, preview.key),
-          TemporaryRead,
-        );
+        await assert.rejects(read(), TemporaryRead);
       }
       for (fault of [
         new Error("HTTP 503"),
-        ...[401, 403, 404, 429].map(
-          (status) => new McpHttpError(status, "fixture"),
-        ),
+        ...[401, 403, 404, 429].map(http),
       ]) {
-        await assert.rejects(
-          inboxSource(workspace, root, {}, preview.key),
-          denied,
-        );
+        await assert.rejects(read(), denied);
       }
     }, ctx);
   } finally {
@@ -200,6 +189,7 @@ function fake() {
       return ref;
     },
   };
+  const probe = (...args) => inboxSource(session, root, ...args);
   return {
     controller,
     root,
@@ -210,16 +200,11 @@ function fake() {
     calls,
     shares,
     servers,
-    read: async (request, key) =>
-      inboxSource(
-        session,
-        root,
-        request,
-        key ??
-          (request === undefined
-            ? undefined
-            : (await inboxSource(session, root)).key),
-      ),
+    probe,
+    async read(request, key) {
+      key ??= request === undefined ? undefined : (await probe()).key;
+      return probe(request, key);
+    },
   };
 }
 
@@ -323,21 +308,17 @@ test("require explicit alias, dedicated sign-in, one scoped wrapper and unchange
 
 test("reject errors, conflicting data, gaps, malformed IDs and unexpected content", async () => {
   const raw = (structuredContent) => ({ structuredContent });
+  const withExecution = (patch) => {
+    const response = ok(changes);
+    Object.assign(response.execution, patch);
+    return raw(response);
+  };
   for (const value of [
     { isError: true, ...raw(ok(changes)) },
     raw({ ...ok(changes), status: "approval-required" }),
-    raw({ ...ok(changes), execution: { ...ok(changes).execution, ok: false } }),
-    raw({
-      ...ok(changes),
-      execution: { ...ok(changes).execution, toolCalls: [] },
-    }),
-    raw({
-      ...ok(changes),
-      execution: {
-        ...ok(changes).execution,
-        value: { ...ok(changes).execution.value, path: "wrong" },
-      },
-    }),
+    withExecution({ ok: false }),
+    withExecution({ toolCalls: [] }),
+    withExecution({ value: { ...ok(changes).execution.value, path: "wrong" } }),
     {
       content: [
         { type: "text", text: " ".repeat(4096) + JSON.stringify(ok(changes)) },
@@ -410,19 +391,13 @@ test("a scoped per-app address still needs a current grant immediately before th
   f.policy.runs.url += "&tool_mode=per-app";
   f.ref.transport.value.url = f.policy.runs.url;
   const { key } = await f.read();
-  await assert.rejects(inboxSource(session, f.root, cursor), denied);
-  await assert.rejects(
-    inboxSource(session, f.root, cursor, key, async () => false),
-    denied,
-  );
+  await assert.rejects(f.probe(cursor), denied);
+  await assert.rejects(f.probe(cursor, key, async () => false), denied);
   assert.equal(f.calls.length, 0);
-  assert.deepEqual(
-    (await inboxSource(session, f.root, cursor, key, async () => true)).page,
-    changes,
-  );
+  assert.deepEqual((await f.probe(cursor, key, async () => true)).page, changes);
   assert.equal(f.calls.length, 1);
   f.ref.signedIn.value = false;
-  await assert.rejects(inboxSource(session, f.root, undefined, key), denied);
+  await assert.rejects(f.probe(undefined, key), denied);
   assert.equal(f.calls.length, 1);
 });
 
@@ -446,7 +421,7 @@ test("only known network errors defer a read; no retry inside the source", async
 test("selective reads require an ordered subset, exact transport agreement and no extra operations", async () => {
   const f = fake(),
     key = (await f.read()).key;
-  const read = (q) => inboxSource(session, f.root, q, key, undefined, true);
+  const read = (q) => f.probe(q, key, undefined, true);
   let value = { ...baseline, wake: [] };
   f.ref.call = async ({ tool, arguments: args }) => {
     assert.equal(tool, "bot_inbox");
@@ -507,8 +482,7 @@ test("a gateway interruption leaves the same watch and cursor for the next slot 
   };
   const watch = inboxWatch(
     db,
-    (_, request, signal, key, ready) =>
-      inboxSource(session, f.root, request, key, ready),
+    (_, request, signal, key, ready) => f.probe(request, key, ready),
     () => at,
   );
   f.ref.call = async ({ arguments: { input } }) => {

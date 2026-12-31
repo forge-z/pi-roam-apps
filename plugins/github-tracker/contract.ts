@@ -57,15 +57,12 @@ const report = obj({
   more: bool(),
   items: arr(item, { max: MAX_ITEMS }),
 });
-export const saved = obj({
+const savedFields = {
   names: arr(name, { max: MAX_REPOS }),
   message: str(),
-});
-const response = obj({
-  names: arr(name, { max: MAX_REPOS }),
-  message: str(),
-  report: opt(report),
-});
+};
+export const saved = obj(savedFields);
+const response = obj({ ...savedFields, report: opt(report) });
 export type Request = Static<typeof request>;
 export type Item = Static<typeof item>;
 export type Report = Static<typeof report>;

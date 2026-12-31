@@ -141,7 +141,7 @@ function Page(props: Props) {
 function names(test: (op: (typeof operations)[number]) => boolean) {
   return operations.filter(test).map((o) => o.name);
 }
-const groups: Record<string, string[]> = {
+const groups = Object.entries({
   Search: ["search", "answer", "findSimilar"],
   Extract: ["getContents"],
   Agent: [
@@ -159,7 +159,7 @@ const groups: Record<string, string[]> = {
   More: names(
     (o) => o.path.startsWith("/websets/") && !o.name.startsWith("websets-"),
   ),
-};
+});
 const pretty = (s: string) =>
   s
     .replace(/([a-z])([A-Z])/g, "$1 $2")
@@ -494,7 +494,7 @@ function Workbench({ held }: Props) {
     [out, show] = useState<any>(null),
     [status, report] = useState(""),
     [config, toggle] = useState(false);
-  const group = Object.keys(groups).find((g) => groups[g].includes(name))!;
+  const [group, choices] = groups.find(([, ops]) => ops.includes(name))!;
   const op = operations.find((o) => o.name === name)!;
   const [inbox, setInbox] = useState<Inbox>(),
     [selected, selectMonitor] = useState(""),
@@ -752,11 +752,11 @@ function Workbench({ held }: Props) {
         )}
         <fieldset disabled={busy || !use}>
           <nav>
-            {Object.keys(groups).map((g) => (
+            {groups.map(([g, ops]) => (
               <button
                 key={g}
                 aria-pressed={group === g}
-                onClick={() => choose(groups[g][0])}
+                onClick={() => choose(ops[0])}
               >
                 {g}
               </button>
@@ -796,12 +796,7 @@ function Workbench({ held }: Props) {
           )}
           <section className={styles.box}>
             <div className={styles.row}>
-              {select(
-                "Operation",
-                textField(name, choose),
-                groups[group],
-                pretty,
-              )}
+              {select("Operation", textField(name, choose), choices, pretty)}
               {simple &&
                 button(raw ? "Simple" : "Advanced JSON", () => {
                   if (!raw) edit(json(simple.params()));

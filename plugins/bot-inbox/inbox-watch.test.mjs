@@ -66,6 +66,7 @@ function fixture(t, capabilities = {}) {
   };
   f.due = () => f.watch.due(f.link);
   f.row = () => db.prepare("SELECT * FROM inbox_watch").get();
+  f.count = (table) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
   f.history = (link = f.link) =>
     recentBatches(db, link, f.at).map((row) => ({ ...row }));
   return f;
@@ -427,10 +428,7 @@ test("direct replies require separate live approval on an existing agent watch",
     ],
   );
   await f.change((await f.review()).token, "off");
-  assert.equal(
-    f.db.prepare("SELECT COUNT(*) AS n FROM inbox_replies").get().n,
-    0,
-  );
+  assert.equal(f.count("inbox_replies"), 0);
 });
 
 test("one approval starts direct replies only for a reviewed writable agent mailbox", async (t) => {
@@ -477,10 +475,7 @@ test("all-day watches receive once at 22:03, midnight and before 07:00 across re
     assert.equal(f.row().budget, 926);
     await f.change((await f.review()).token, "off");
     for (const table of ["inbox_all_day", "inbox_15s"])
-      assert.equal(
-        f.db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n,
-        0,
-      );
+      assert.equal(f.count(table), 0);
   }
 });
 

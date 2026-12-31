@@ -61,22 +61,23 @@ test("diagnostics have fixed labels, no request or exception content", () => {
 	assert.doesNotMatch(JSON.stringify(log), /sensitive/);
 	assert.equal(addressOf("https://user@example.org"), undefined);
 });
+
+const loginUrl = "https://example.org/login";
 test("fill stops on document change before credential delivery", async () => {
 	const commands = [];
 	const tab = new Tab(
 		{ id: "t1", session: "test", target: "target" },
 		async (command) => {
 			commands.push(command);
-			return { frameTree: { frame: { url: "https://example.org/login", loaderId: "changed" } } };
+			return { frameTree: { frame: { url: loginUrl, loaderId: "changed" } } };
 		},
 		{},
 		() => {},
 	);
-	assert.equal(await tab.fillLogin("old", "https://example.org/login", "sample", "synthetic-only"), false);
+	assert.equal(await tab.fillLogin("old", loginUrl, "sample", "synthetic-only"), false);
 	assert.deepEqual(commands, ["Page.getFrameTree"]);
 });
 test("fixed login script requires a visible same-origin POST form and exact page; no auto-submit", () => {
-	const href = "https://example.org/login";
 	class Field {
 		set value(v) {
 			this.filled = v;
@@ -104,18 +105,19 @@ test("fixed login script requires a visible same-origin POST form and exact page
 	window.top = window;
 	const invoke = runInNewContext("(" + FILL + ")", {
 		URL,
-		location: new URL(href),
+		location: new URL(loginUrl),
 		document: { querySelectorAll: () => [password] },
 		window,
 		isSecureContext: true,
 		HTMLInputElement: Field,
 		Event,
 	});
-	assert.equal(invoke(href, "example", "synthetic-only"), false);
-	form.action = href;
-	assert.equal(invoke(href + "2", "example", "synthetic-only"), false);
+	const fill = (expected) => invoke(expected, "example", "synthetic-only");
+	assert.equal(fill(loginUrl), false);
+	form.action = loginUrl;
+	assert.equal(fill(loginUrl + "2"), false);
 	assert.equal(username.filled, undefined);
-	assert.equal(invoke(href, "example", "synthetic-only"), true);
+	assert.equal(fill(loginUrl), true);
 	assert.equal(password.filled, "synthetic-only");
 });
 

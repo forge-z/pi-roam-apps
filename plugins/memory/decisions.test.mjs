@@ -9,55 +9,16 @@ import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Book } from "./contract.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import {
-  owner,
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-  person,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
-const ROOT = fileURLToPath(new URL("./", import.meta.url));
+import { person } from "@earendil-works/pi-roam/v1/testing";
+import { createAutoBook, memoryChat, reply } from "./chat-fixture.mjs";
+
 test(
   "Private decisions: web owner only, fresh request context, no generic recall",
   { timeout: 58000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [ROOT, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    h = await testHarness(
-      server,
-      { plugins: [ROOT], settings: "agent thing" },
-      ctx,
-    );
-    const principal = await owner(server, ctx);
-    const reply = (text) => fauxAssistantMessage([fauxText(text)]);
-    const code = `const {book}=await tools.forge__memory__book__make({name:'Testing'});await tools.forge__memory__book__remember({book,key:'memory.auto',text:'on:${principal.person}',source:'test',expected:''});return {book}`;
-    h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
-      reply("Created."),
-    ]);
-    await h.ask("Create a test notebook.", ctx);
-    const msg = h.results()[0].text;
-    const { book } = JSON.parse(msg.slice(msg.indexOf("{")));
-    const held = await h.held(book, (t) => t.granted.has("write"), ctx);
+    const { server, chat: h } = await memoryChat(t, { settings: "agent thing" });
+    const { principal, book, held } = await createAutoBook(server, h);
     assert.equal(held.granted.has("review"), false);
     const guest = await person(server, { name: "Guest" }, ctx);
     const call = async (input, who = principal) =>

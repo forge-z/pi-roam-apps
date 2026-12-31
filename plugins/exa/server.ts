@@ -215,15 +215,13 @@ export default defineFacet((host) => {
                 hook = await store.hook({ id }, ctx);
               if (!hook.secret) return false;
               const thing = hook.panel as IdOf<typeof Panel>;
-              if (
-                !(await withSecret(
-                  vault,
-                  { thing, token: hook.secret },
-                  (bytes) => verify(raw, sig, bytes),
-                  ctx,
-                ))
-              )
-                return false;
+              const verified = await withSecret(
+                vault,
+                { thing, token: hook.secret },
+                (bytes) => verify(raw, sig, bytes),
+                ctx,
+              );
+              if (!verified) return false;
               const result = await store.receive(
                 { id, secret: hook.secret, json: JSON.stringify(event) },
                 ctx,

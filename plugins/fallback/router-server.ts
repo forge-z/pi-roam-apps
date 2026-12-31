@@ -44,6 +44,7 @@ import {
   auto,
   Pins,
   plan,
+  sameModel,
   type Status,
   type Ref,
 } from "./route.ts";
@@ -105,8 +106,6 @@ const store = fallback.local("store", {
     write: method(obj({ session: SessionId, data: config, expected: str() })),
   },
 });
-const same = (a: Ref, b: Ref) =>
-  a.provider === b.provider && a.model === b.model;
 const refused = async () => {
   throw Error("Configure in Fallback");
 };
@@ -236,21 +235,21 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
               provider: current.provider,
               model: current.model,
             };
-            const choices = entries.filter((e) => !same(primary, e.ref));
+            const choices = entries.filter((e) => !sameModel(primary, e.ref));
             const name = (r: Ref) =>
-              entries.find((e) => same(r, e.ref))?.label ?? "";
+              entries.find((e) => sameModel(r, e.ref))?.label ?? "";
+            const primaryName = name(primary);
+            const selected = (c?: Config) =>
+              !!c && current.provider === c.provider && current.model === auto;
             const view = (c?: Config): Status => ({
               configured: !!c,
-              primary: name(primary)
-                ? name(primary) + " · " + (c?.plan.thinking ?? current.thinking)
+              primary: primaryName
+                ? primaryName + " · " + (c?.plan.thinking ?? current.thinking)
                 : "",
               choices,
               reserve: c ? name(c.plan.reserve) : "",
               enabled: !!c?.plan.enabled,
-              selected:
-                !!c &&
-                current.provider === c.provider &&
-                current.model === auto,
+              selected: selected(c),
               revision: fingerprint(main, current, entries, c),
             });
             if (input.op === "get") return view(cfg);
@@ -264,8 +263,8 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
                 if (
                   cfg ||
                   !reserve ||
-                  same(primary, reserve) ||
-                  !name(primary) ||
+                  sameModel(primary, reserve) ||
+                  !primaryName ||
                   !name(reserve)
                 )
                   throw Error("Unavailable");
@@ -306,8 +305,8 @@ export const routerServer: Parameters<typeof defineFacet>[0] = (host, part) => {
                   cfg.plan.owner !== principal.person ||
                   (input.op === "enable" &&
                     (cfg.plan.main !== main ||
-                      !view(cfg).selected ||
-                      !name(primary) ||
+                      !selected(cfg) ||
+                      !primaryName ||
                       !name(cfg.plan.reserve)))
                 )
                   throw Error("Unavailable");

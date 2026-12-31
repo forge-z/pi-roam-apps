@@ -22,6 +22,8 @@ import {
   skills,
   policy,
   journal,
+  maxDB,
+  maxJSON,
   folder,
   regular,
   check,
@@ -29,15 +31,11 @@ import {
 } from "./sources.ts";
 const magic = Buffer.from("PiAddons01");
 const keyHeader = Buffer.from("PiAddonsKey01");
-const maxDB = 32 * 1024 * 1024,
-  maxArchive = 96 * 1024 * 1024;
+const maxArchive = 96 * 1024 * 1024;
 const required = Object.values(sources);
 const legacyLimit = 68; // Required files, policy and up to 64 Telegram journals.
-const allowed = (name: string) =>
-  required.some((x) => x === name) ||
-  name === skills ||
-  name === policy ||
-  journal.test(name);
+const allowedFiles = new Set<string>([...required, skills, policy]);
+const allowed = (name: string) => allowedFiles.has(name) || journal.test(name);
 type Entry = [string, Buffer];
 function load(file: string, max: number, priv = true) {
   const s = regular(file, max, priv);
@@ -116,7 +114,7 @@ function validateSkills(db: DatabaseSync) {
   // A structurally sound database can still have unreadable revision lists.
   for (const row of db.prepare("SELECT versions FROM drafts").iterate()) {
     check(typeof row.versions === "string");
-    const versions: unknown = JSON.parse(String(row.versions));
+    const versions: unknown = JSON.parse(row.versions);
     check(
       Array.isArray(versions) && versions.length > 0 && versions.length <= 20,
     );
@@ -141,10 +139,8 @@ function telegramBots(value: unknown) {
     value &&
       typeof value === "object" &&
       "bots" in value &&
-      "defaults" in value,
-  );
-  check(
-    Object.keys(value).length === 2 &&
+      "defaults" in value &&
+      Object.keys(value).length === 2 &&
       Array.isArray(value.defaults) &&
       value.defaults.length <= 32,
   );
@@ -170,11 +166,7 @@ function telegramBots(value: unknown) {
     const key = `${row.person}:${row.user}`;
     check(!seen.has(key));
     seen.add(key);
-    check(
-      row.menu === undefined ||
-        row.menu === "essential" ||
-        row.menu === "complete",
-    );
+    check([undefined, "essential", "complete"].includes(row.menu));
     for (const flag of [row.progress, row.receipts, row.usage])
       check(flag === undefined || typeof flag === "boolean");
     const q = row.quiet;
@@ -235,7 +227,7 @@ function validate(entries: Entry[]) {
         db.close();
       }
     } else {
-      check(data.length <= 65536);
+      check(data.length <= maxJSON);
       const value = JSON.parse(
         new TextDecoder("utf8", { fatal: true }).decode(data),
       );
@@ -269,8 +261,7 @@ function validate(entries: Entry[]) {
 }
 function snapshot(root: string) {
   folder(root, false);
-  for (const dir of ["forge-scheduler", "forge-proactive", "forge-telegram"])
-    folder(join(root, dir));
+  for (const name of required) folder(join(root, dirname(name)));
   const extra = readdirSync(join(root, "forge-telegram"))
     .map((n) => "forge-telegram/" + n)
     .filter((n) => n === policy || journal.test(n))
@@ -288,7 +279,7 @@ function snapshot(root: string) {
     const path = join(root, name);
     const sql = name.endsWith(".sqlite");
     if (sql) checkSidecars(path);
-    const data = load(path, sql ? maxDB : 65536, !sql);
+    const data = load(path, sql ? maxDB : maxJSON, !sql);
     if (sql) checkSidecars(path);
     return [name, data];
   });

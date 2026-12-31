@@ -20,6 +20,7 @@ import {
   type Cursor,
   type InboxIdentity,
   validatePage,
+  validBot,
   validSource,
   exact,
   record,
@@ -165,7 +166,7 @@ function mailbox(schema: unknown, dedicated?: string) {
   );
   check(typeof names[0] === "string");
   const bot = names[0].split(".")[0];
-  check(/^[a-z][a-z0-9_]{0,23}$/.test(bot) && bot !== "admin");
+  check(validBot(bot) && bot !== "admin");
   const allowed = ["list", "thread", "post", "reply", "changes"].map(
     (k) => bot + "." + k,
   );
@@ -213,8 +214,7 @@ export async function inboxSource(
       };
       const { thing, name } = local();
       const dedicated = name.startsWith("inbox_") ? name.slice(6) : undefined;
-      if (dedicated !== undefined)
-        check(/^[a-z][a-z0-9_]{0,23}$/.test(dedicated));
+      if (dedicated !== undefined) check(validBot(dedicated));
       else check(ready && (request === undefined || expectedKey !== undefined));
       const target = { workspace: session, thing };
       const policy = await ctx.get(ThingBlocks, { thing, kind });

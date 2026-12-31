@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extract, candidate, relevant } from "./automatic.ts";
 import { update } from "./core.ts";
+import { writableBook } from "./book-fixture.mjs";
 import { capture } from "./capture.ts";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 const author = { kind: "person", person: "tester", name: "Alex" };
@@ -64,19 +65,6 @@ test("rank matching terms and bound the result", () => {
   assert.deepEqual(relevant(notes, "tester", "inexistente"), []);
 });
 
-function notebook(optIn) {
-  const ref = {
-    granted: new Set(["write"]),
-    data: { value: JSON.stringify([optIn]) },
-    async change(input) {
-      const out = update(this.data.value, input);
-      if (out.data) this.data.value = out.data;
-      return out.status;
-    },
-  };
-  return { ref, granted: ref.granted, depth: 0 };
-}
-
 async function request(hook, sender, text, id) {
   const draft = inputDraft(sender, text, []);
   const messages = [{ role: "user", content: draft.content }];
@@ -89,7 +77,7 @@ async function request(hook, sender, text, id) {
 }
 
 test("generation hook saves, corrects, recalls without modifying history, respects grants", async () => {
-  const held = notebook(setting);
+  const held = writableBook([setting]);
   const { ref } = held;
   // The account hook also runs without a notebook, but must never use an inherited one.
   const inherited = capture([{ ...held, depth: 1 }])[0].handlers.beforeRequest;
@@ -182,7 +170,7 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
     plugin: "forge.telegram",
     name: `Telegram 123456/8 @${person}:42`,
   };
-  const held = notebook({ ...setting, text: "on:" + person });
+  const held = writableBook([{ ...setting, text: "on:" + person }]);
   const { ref } = held;
   const hook = capture([{ ...held, workspace: "here" }])[0].handlers
     .beforeRequest;

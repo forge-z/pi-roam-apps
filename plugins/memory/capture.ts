@@ -1,5 +1,6 @@
 import { DecisionLookup } from "./decisions.ts";
 import { inherited, saveResult } from "./bot-context.ts";
+import { validPin } from "./bots.ts";
 import { weekly } from "./curate.ts";
 import { contextPayload } from "./ranking.ts";
 import { projectContext, projectHome } from "./project.ts";
@@ -274,10 +275,7 @@ export function capture(
               : "";
           // Request-only: no report is saved to the notebook or added as a user turn.
           let reports = "";
-          if (
-            pin?.source === pinSource &&
-            /^\d{4,16}:\d{1,16}$/.test(pin.text)
-          ) {
+          if (pin?.source === pinSource && validPin(pin.text)) {
             const auto = notes.find((n) => n.key === "memory.auto");
             const since = Math.max(
               Date.parse(pin.date),

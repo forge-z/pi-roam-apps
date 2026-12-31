@@ -13,6 +13,36 @@ import { adapter } from "./pi.ts";
 import { step } from "./bridge.ts";
 import { followups } from "./follow.ts";
 
+function listener(t, cfg, pi) {
+  let state = { since: 1, offset: 0 };
+  const save = async (s) => {
+    state = s;
+  };
+  const sent = [];
+  const api = {
+    next: async (n) =>
+      n
+        ? undefined
+        : { update_id: 9, message: privateMessage(10, "Synthetic") },
+    peek: async () => [],
+    send: async (text) => sent.push(text),
+    completion: async (text) => sent.push(text),
+  };
+  const follow = followups(
+    cfg,
+    pi,
+    api,
+    save,
+    new AbortController().signal,
+    () => true,
+    async () => true,
+  );
+  t.after(follow.cancel);
+  const turn = () =>
+    step(cfg, state, save, api, pi, Date.now, () => {}, follow);
+  return { turn, api, sent, read: () => state };
+}
+
 // Offline Pi test host. All conversations use only scripted faux responses.
 for (const mode of ["single", "parallel", "repeat", "extra"]) {
   const parallel = mode === "parallel";
@@ -85,37 +115,9 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
         },
         { followups: true, followupRounds: repeat || extra },
       );
-      let state = { since: 1, offset: 0 };
-      const save = async (s) => {
-        state = s;
-      };
-      const sent = [];
-      const api = {
-        next: async (n) =>
-          n
-            ? undefined
-            : {
-                update_id: 9,
-                message: privateMessage(10, "Synthetic"),
-              },
-        peek: async () => [],
-        send: async (text) => sent.push(text),
-        completion: async (text) => sent.push(text),
-      };
-      const follow = followups(
-        cfg,
-        pi,
-        api,
-        save,
-        new AbortController().signal,
-        () => true,
-        async () => true,
-      );
-      t.after(follow.cancel);
-      const turn = () =>
-        step(cfg, state, save, api, pi, Date.now, () => {}, follow);
+      const { turn, api, sent, read } = listener(t, cfg, pi);
       await pollUntilDone(await turn(), 200, 30);
-      assert.equal(state.pending, undefined);
+      assert.equal(read().pending, undefined);
       assert.deepEqual(sent, ["Started"]);
       if (extra) {
         const next = api.next;
@@ -132,7 +134,7 @@ for (const mode of ["single", "parallel", "repeat", "extra"]) {
       assert.deepEqual(
         sent,
         ["Started", ...(extra ? ["Acknowledged"] : []), "Finished by main"],
-        JSON.stringify([state.delivery, state.issue?.kind, sent]),
+        JSON.stringify([read().delivery, read().issue?.kind, sent]),
       );
       await turn();
       assert.equal(sent.length, extra ? 3 : 2);
@@ -291,40 +293,16 @@ test(
       },
       { followups: true, followupRounds: true },
     );
-    const sent = [];
-    let state = { since: 1, offset: 0 };
-    const save = async (s) => {
-      state = s;
-    };
-    const api = {
-      next: async (n) =>
-        n
-          ? undefined
-          : { update_id: 9, message: privateMessage(10, "Synthetic") },
-      peek: async () => [],
-      send: async (s) => sent.push("direct: " + s),
-      completion: async (s) => sent.push(s),
-    };
-    const follow = followups(
-      cfg,
-      pi,
-      api,
-      save,
-      new AbortController().signal,
-      () => true,
-      async () => true,
-    );
-    t.after(follow.cancel);
-    const turn = () =>
-      step(cfg, state, save, api, pi, Date.now, () => {}, follow);
+    const { turn, api, sent, read } = listener(t, cfg, pi);
+    api.send = async (s) => sent.push("direct: " + s);
     const pending = await turn();
     revision++;
     await pollUntilDone(pending, 300, 40);
-    assert.equal(state.delivery, "superseded");
+    assert.equal(read().delivery, "superseded");
     assert.deepEqual(sent, []);
     await turn();
     await turn();
     assert.deepEqual(sent, ["Main synthesis"]);
-    assert.equal(state.delivery, "follow-up sent");
+    assert.equal(read().delivery, "follow-up sent");
   },
 );

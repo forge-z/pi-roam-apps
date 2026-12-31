@@ -63,6 +63,12 @@ test("changed spans keep adjacent context out and show insertion and removal dir
   assert.equal(bodyDiff("Read\nReport"), "body · line 2\n− Compare");
   assert.equal(bodyDiff("Start\n" + draft.body), "body · line 1\n+ Start");
 });
+function create(name = draft.name) {
+  return { action: "create", draft: { ...draft, name } };
+}
+function save(id, revision, edits = {}) {
+  return { action: "save", id, revision, draft: { ...draft, ...edits } };
+}
 test("history survives reopen, rejects stale and cross-owner writes, bounds and clears records", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "library-test-"));
   const file = join(dir, "test.sqlite");
@@ -72,22 +78,16 @@ test("history survives reopen, rejects stale and cross-owner writes, bounds and 
     rmSync(dir, { recursive: true, force: true });
   });
   const call = (input) => db.change("owner", input);
-  const create = { action: "create", draft };
-  assert.ok(call({ ...create, draft: { ...draft, name: "bad name" } }).message);
-  const { selected: id } = call(create);
+  const initial = create();
+  assert.ok(call(create("bad name")).message);
+  const { selected: id } = call(initial);
   assert.ok(id);
-  assert.match(call(create).message, /Name taken/);
-  assert.ok(call({ action: "save", id, draft, revision: 1 }).message);
-  for (let revision = 1; revision <= 21; revision++)
-    assert.equal(
-      call({
-        action: "save",
-        id,
-        revision,
-        draft: { ...draft, body: `Update ${revision}` },
-      }).message,
-      "",
-    );
+  assert.match(call(initial).message, /Name taken/);
+  assert.equal(call(save(id, 1)).message, "No changes.");
+  for (let revision = 1; revision <= 21; revision++) {
+    const update = save(id, revision, { body: `Update ${revision}` });
+    assert.equal(call(update).message, "");
+  }
   db.close();
   db = store(file);
   const open = { action: "open", id };
@@ -95,39 +95,32 @@ test("history survives reopen, rejects stale and cross-owner writes, bounds and 
   assert.equal(db.change("other", open).items.length, 0);
   const remove = { action: "delete", id, revision: 22 };
   assert.ok(db.change("other", remove).message);
-  assert.ok(call({ action: "restore", id, revision: 22, target: 1 }).message);
-  const restored = call({ action: "restore", id, revision: 22, target: 3 });
+  const restore = (target) =>
+    call({ action: "restore", id, revision: 22, target });
+  for (const target of [1, 22])
+    assert.equal(restore(target).message, "Draft or revision unavailable.");
+  const restored = restore(3);
   assert.equal(restored.items[0].head.restoredFrom, 3);
   assert.equal(restored.items[0].head.draft.body, "Update 2");
   assert.equal(restored.history[0].revision, 22);
   assert.ok(call(remove).message);
   assert.equal(call({ ...remove, revision: 23 }).items.length, 0);
   assert.ok(call(open).message);
-  assert.notEqual(call(create).selected, id);
+  assert.notEqual(call(initial).selected, id);
 });
 test("restoring a taken name is refused; capacity cannot be exceeded", (t) => {
   const db = store(":memory:");
   t.after(() => db.close());
   const call = (input) => db.change("owner", input);
-  const create = { action: "create", draft };
-  const { selected: id } = call(create);
-  call({
-    action: "save",
-    id,
-    revision: 1,
-    draft: { ...draft, name: "updated" },
-  });
-  call(create);
+  const initial = create();
+  const { selected: id } = call(initial);
+  call(save(id, 1, { name: "updated" }));
+  call(initial);
   assert.match(
     call({ action: "restore", id, revision: 2, target: 1 }).message,
     /Name taken/,
   );
   for (let i = 2; i < 30; i++)
-    assert.ok(
-      call({ ...create, draft: { ...draft, name: `item-${i}` } }).selected,
-    );
-  assert.match(
-    call({ ...create, draft: { ...draft, name: "overflow" } }).message,
-    /limit/,
-  );
+    assert.ok(call(create(`item-${i}`)).selected);
+  assert.match(call(create("overflow")).message, /limit/);
 });

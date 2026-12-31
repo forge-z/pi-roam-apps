@@ -23,10 +23,12 @@ function apply(board, input, error) {
   return answer.board;
 }
 const save = (draft, id, note) => ({ action: "save", draft, id, note });
-const start = apply(empty, {
-  action: "import",
-  csv: header + "Sample,Person,person@example.invalid,+1010",
-});
+const remove = (id) => ({ action: "delete", id });
+const importRows = (rows) => ({ action: "import", csv: header + rows });
+const start = apply(
+  empty,
+  importRows("Sample,Person,person@example.invalid,+1010"),
+);
 const [org, person] = start.entries;
 const deal = {
   ...blank("Deal"),
@@ -50,13 +52,9 @@ test("requires the exact revision, stable id and kind; rejects invalid links and
   const b = apply(two, save(deal));
   apply(b, save({ ...draftOf(person), company: second }, person.id), /Unlink/);
   apply(b, save({ ...deal, name: " PIlot " }), /Duplicate/);
-  for (const id of [person.id, org.id])
-    apply(b, { action: "delete", id }, /linked/);
-  const reduced = apply(b, { action: "delete", id: b.entries.at(-1).id });
-  assert.equal(
-    apply(reduced, { action: "delete", id: person.id }).entries.length,
-    2,
-  );
+  for (const id of [person.id, org.id]) apply(b, remove(id), /linked/);
+  const reduced = apply(b, remove(b.entries.at(-1).id));
+  assert.equal(apply(reduced, remove(person.id)).entries.length, 2);
 });
 test("calendar, amount, closed stages, bounded notes and metrics", () => {
   for (const due of ["2030-02-29", "2030-06-31", "x"])
@@ -66,7 +64,11 @@ test("calendar, amount, closed stages, bounded notes and metrics", () => {
   apply(start, save({ ...deal, next: "" }), /Describe/);
   apply(start, save({ ...deal, stage: "Lost" }), /Clear/);
   let b = apply(start, save(deal));
-  const id = b.entries.at(-1).id;
+  const { id, history: initial } = b.entries.at(-1);
+  assert.equal(
+    initial[0].text,
+    "Created · Lead · Next: Check result 2030-04-14",
+  );
   assert.deepEqual(metrics(b.entries, "2030-04-14"), {
     open: 1,
     amount: 10.1,
@@ -75,6 +77,8 @@ test("calendar, amount, closed stages, bounded notes and metrics", () => {
     due: 1,
   });
   assert.equal(metrics(b.entries, "2030-04-13").due, 0);
+  const follow = apply(b, save({ ...deal, due: "" }, id));
+  assert.match(follow.entries.at(-1).history[0].text, /^Follow-up changed/);
   const won = { ...deal, stage: "Won", due: "", next: "" };
   b = apply(b, save(won, id, "Completed"));
   assert.match(b.entries.at(-1).history[0].text, /Lead → Won · Completed/);
@@ -87,6 +91,7 @@ test("calendar, amount, closed stages, bounded notes and metrics", () => {
   });
   for (let i = 0; i < 41; i++) b = apply(b, save(won, id, String(i)));
   assert.equal(b.entries.at(-1).history.length, 40);
+  assert.equal(b.entries.at(-1).history[0].text, "Updated · 40");
 });
 test("CSV import is atomic, validates bounds and detects duplicate contacts within and across batches", () => {
   for (const [line, error] of [
@@ -96,16 +101,8 @@ test("CSV import is atomic, validates bounds and detects duplicate contacts with
     ["Other,Other,,\0", /control/],
     ["Other,Test,not-an-email,", /email/],
   ])
-    apply(
-      start,
-      { action: "import", csv: header + "First,New,,\n" + line },
-      error,
-    );
-  apply(
-    empty,
-    { action: "import", csv: header + "Other,Test,,\nOther,TEST,," },
-    /Line 3/,
-  );
+    apply(start, importRows("First,New,,\n" + line), error);
+  apply(empty, importRows("Other,Test,,\nOther,TEST,,"), /Line 3/);
   for (const csv of [
     header,
     header + '"bad,Person,,',
@@ -117,6 +114,7 @@ test("CSV import is atomic, validates bounds and detects duplicate contacts with
   ])
     assert.throws(() => parseContacts(csv));
   assert.equal(start.entries.length, 2);
+  assert.equal(person.history[0].text, "Created · CSV import");
 });
 test("CSV quotes, BOM, escaped fields, formula defenses and international phone", () => {
   const csv = "\uFEFF" + header + '"Example, A","A ""B""",,+2020\r\n';

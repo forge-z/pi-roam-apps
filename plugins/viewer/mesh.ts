@@ -83,25 +83,25 @@ function* lines(source: string) {
       ++count <= 1_200_000 && line.length <= 4096,
       "Too many lines or a line longer than 4,096 characters.",
     );
-    if (line.trim()) yield line.trim();
+    const trimmed = line.trim();
+    if (trimmed) yield trimmed;
   }
 }
 function ascii(source: string) {
   const mesh = new Builder();
-  let solid = false;
   const vertices: Point[] = [];
-  let expected = "facet";
+  let expected = "solid";
   for (const line of lines(source)) {
     const words = line.toLowerCase().split(/\s+/);
     const tag = words[0];
-    if (!solid) {
+    if (expected === "solid") {
       check(
         tag === "solid",
         "Expected an ASCII STL solid or exact-length binary STL.",
       );
-      solid = true;
+      expected = "facet";
     } else if (expected === "facet" && tag === "endsolid") {
-      solid = false;
+      expected = "solid";
     } else {
       check(tag === expected);
       switch (tag) {
@@ -131,7 +131,7 @@ function ascii(source: string) {
       }
     }
   }
-  check(!solid, "Incomplete ASCII STL.");
+  check(expected === "solid", "Incomplete ASCII STL.");
   return mesh.build("ASCII STL");
 }
 function index(token: string, count: number) {

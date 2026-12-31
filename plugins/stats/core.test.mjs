@@ -11,19 +11,15 @@ function snapshot(entries, period = "sample", more = false) {
   return report.finish(1, more);
 }
 function assistant(fields = {}) {
-  return {
-    kind: "pi.assistant",
-    model: [
-      {
-        role: "assistant",
-        provider: "example",
-        model: "small",
-        timestamp: at,
-        stopReason: "stop",
-        ...fields,
-      },
-    ],
+  const message = {
+    role: "assistant",
+    provider: "example",
+    model: "small",
+    timestamp: at,
+    stopReason: "stop",
+    ...fields,
   };
+  return { kind: "pi.assistant", model: [message] };
 }
 const measured = (usage, fields) => assistant({ usage, ...fields });
 
@@ -61,6 +57,16 @@ test("coverage per counter; no double counting output and cache subsets or mixin
     assert.deepEqual(d[key], { count, value }, key);
 });
 
+test("unsafe counters and sums do not increase coverage", () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const d = snapshot([
+    measured({ input: max, output: max + 1 }),
+    measured({ input: 1 }),
+  ]);
+  assert.deepEqual(d.input, { count: 1, value: max });
+  assert.deepEqual(d.output, { count: 0, value: 0 });
+});
+
 test("timings use midpoint median and nearest-rank p90, never invalid samples", () => {
   const entries = Array.from({ length: 10 }, (_, i) =>
     assistant({ durationMs: 9 - i }),
@@ -70,15 +76,10 @@ test("timings use midpoint median and nearest-rank p90, never invalid samples", 
     assistant({ durationMs: NaN, model: "large", stopReason: "aborted" }),
     assistant({ durationMs: -1, stopReason: "length" }),
     assistant({ durationMs: Infinity, stopReason: "deferred" }),
-    assistant({
-      usage: {
-        input: -1,
-        output: 2.5,
-        totalTokens: Infinity,
-        cost: { total: NaN },
-      },
-      stopReason: "error",
-    }),
+    measured(
+      { input: -1, output: 2.5, totalTokens: Infinity, cost: { total: NaN } },
+      { stopReason: "error" },
+    ),
   ]);
   assert.deepEqual(d.time, { samples: 10, median: 4.5, p90: 8 });
   assert.deepEqual([d.errors, d.aborted, d.limited, d.deferred], [1, 1, 1, 1]);
@@ -213,6 +214,8 @@ test("cache read share uses complete prompt buckets; possible repeats count each
 });
 
 test("no cache comparisons across skipped, incomplete, failed, ambiguous or switched requests", () => {
+  const assertNoPairs = (entries, period) =>
+    assert.equal(snapshot(entries, period).cache.pairs, 0);
   const recent = measured({ input: 40, cacheRead: 0, cacheWrite: 0 });
   for (const gap of [
     assistant(),
@@ -226,19 +229,13 @@ test("no cache comparisons across skipped, incomplete, failed, ambiguous or swit
       (cacheRead) => measured({ ...base, cacheRead }),
     ),
   ]) {
-    const d = snapshot([recent, gap, measured(base)], "hour");
-    assert.equal(d.cache.pairs, 0);
+    assertNoPairs([recent, gap, measured(base)], "hour");
   }
-  assert.equal(
-    snapshot([measured(base, { timestamp: at - 1 }), measured(base)]).cache
-      .pairs,
-    0,
-  );
-  assert.equal(
-    snapshot([measured(base, { model: "?" }), measured(base, { model: "?" })])
-      .cache.pairs,
-    0,
-  );
+  assertNoPairs([measured(base, { timestamp: at - 1 }), measured(base)]);
+  assertNoPairs([
+    measured(base, { model: "?" }),
+    measured(base, { model: "?" }),
+  ]);
 });
 
 test("unpriced or broken non-read components never masquerade as zero catalog exposure", () => {

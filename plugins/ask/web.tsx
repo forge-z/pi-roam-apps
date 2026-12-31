@@ -69,6 +69,13 @@ function Question({ where }: ComposerButtonProps) {
     />
   ) : null;
 }
+function buttonProps(waiting: boolean, send: () => Promise<void>) {
+  return {
+    type: "button" as const,
+    disabled: waiting,
+    onClick: () => void send(),
+  };
+}
 const read = ["card"] as const;
 function Owner({ session, main }: { session: SessionId; main: string }) {
   const tools = useThings(session, { kind: Tools });
@@ -123,21 +130,12 @@ function Owner({ session, main }: { session: SessionId; main: string }) {
           </strong>
           <div>
             {choices.map((label, i) => (
-              <button
-                type="button"
-                disabled={waiting}
-                key={i}
-                onClick={() => void send(i)}
-              >
+              <button key={i} {...buttonProps(waiting, () => send(i))}>
                 <bdi>{label}</bdi>
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            disabled={waiting}
-            onClick={() => void send(-1)}
-          >
+          <button {...buttonProps(waiting, () => send(-1))}>
             {pt ? "Pular" : "Skip"}
           </button>
         </>
@@ -171,6 +169,8 @@ function Group({
     !r.submitted && r.index >= 0 ? [i] : [],
   );
   const count = rows.filter((r) => !r.submitted).length;
+  const save = (item: number, index: number) =>
+    send({ ...key, action: "save", item, index });
   const submit = (items: number[]) => send({ ...key, action: "submit", items });
   return (
     <>
@@ -200,18 +200,11 @@ function Group({
                 <div role="group" aria-label={question}>
                   {choices.map((label, index) => (
                     <button
-                      type="button"
                       key={index}
-                      disabled={waiting}
                       aria-pressed={row.index === index}
-                      onClick={() =>
-                        void send({
-                          ...key,
-                          action: "save",
-                          item,
-                          index: row.index === index ? -1 : index,
-                        })
-                      }
+                      {...buttonProps(waiting, () =>
+                        save(item, row.index === index ? -1 : index),
+                      )}
                     >
                       <bdi>{label}</bdi>
                     </button>
@@ -220,11 +213,7 @@ function Group({
                 {row.index >= 0 && (
                   <div className={css.draft}>
                     <small>{pt ? "Rascunho privado" : "Private draft"}</small>
-                    <button
-                      type="button"
-                      disabled={waiting}
-                      onClick={() => void submit([item])}
-                    >
+                    <button {...buttonProps(waiting, () => submit([item]))}>
                       {pt ? "Enviar resposta" : "Submit answer"}
                     </button>
                   </div>
@@ -236,18 +225,12 @@ function Group({
       })}
       <div>
         {drafts.length > 1 && (
-          <button
-            type="button"
-            disabled={waiting}
-            onClick={() => void submit(drafts)}
-          >
+          <button {...buttonProps(waiting, () => submit(drafts))}>
             {pt ? "Enviar rascunhos" : "Submit drafts"} ({drafts.length})
           </button>
         )}
         <button
-          type="button"
-          disabled={waiting}
-          onClick={() => void send({ ...key, action: "skip" })}
+          {...buttonProps(waiting, () => send({ ...key, action: "skip" }))}
         >
           {pt ? "Pular e descartar tudo" : "Skip and discard all"}
         </button>

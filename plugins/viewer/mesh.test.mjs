@@ -168,12 +168,9 @@ test("faceted STEP resolves forward references, not names or comments; rejects h
   assert.throws(() => decode("stp", step.slice(0, -1)), ModelError);
 });
 
-test("guard before reading; cancellation discards in-flight reads; no names in parser errors", async () => {
+test("guard before reading; cancellation discards in-flight reads; no names in parser errors", async (t) => {
   const request = new AbortController();
-  let reads = 0;
-  function arrayBuffer() {
-    reads++;
-  }
+  const arrayBuffer = t.mock.fn();
   for (const [name, size] of [
     ["x.html", 20],
     ["x.svg", 20],
@@ -186,7 +183,7 @@ test("guard before reading; cancellation discards in-flight reads; no names in p
       name,
     );
   }
-  assert.equal(reads, 0);
+  assert.equal(arrayBuffer.mock.callCount(), 0);
   const file = new File([triangle], "example.stl");
   assert.equal((await load(file, request.signal)).format, "ASCII STL");
   const pending = load(file, request.signal);

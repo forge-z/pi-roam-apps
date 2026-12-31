@@ -105,7 +105,7 @@ export async function privatePath(
     found.path.map(({ workspace }) => ctx.get(Workspace, { workspace })),
   );
   await requirePrivate(session, ctx);
-  const path = found.path.map(({ workspace, kind }, i) => {
+  return found.path.map(({ workspace, kind }, i) => {
     const info = refs[i]!.info.value;
     if (
       !info?.present ||
@@ -127,5 +127,4 @@ export async function privatePath(
             : `${kind === Project.name ? "Project" : "Workspace"} · ${info.name}`,
     };
   });
-  return path;
 }

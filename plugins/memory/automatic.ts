@@ -173,3 +173,6 @@ export function rank(notes: Note[], person: string, input: string) {
     .slice(0, 4)
     .map((n) => ({ key: n.key, text: n.text.slice(0, 220) }));
 }
+export function scoped(scope: string, hits: ReturnType<typeof rank>) {
+  return hits.map((hit) => ({ ...hit, scope }));
+}

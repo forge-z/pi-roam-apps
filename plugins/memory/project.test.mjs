@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { projectContext } from "./project.ts";
-import { update } from "./core.ts";
+import { writableBook } from "./book-fixture.mjs";
 const note = (key, text) => ({
   key,
   text,
@@ -10,21 +10,11 @@ const note = (key, text) => ({
   source: "manual",
 });
 function held(depth, thing, notes) {
-  const granted = new Set(["read", "write"]);
   return {
+    ...writableBook(notes, ["read", "write"]),
     depth,
     thing,
     workspace: "session",
-    granted,
-    ref: {
-      granted,
-      data: { value: JSON.stringify(notes) },
-      async change(input) {
-        const out = update(this.data.value, input);
-        if (out.data) this.data.value = out.data;
-        return out.status;
-      },
-    },
   };
 }
 function setup() {
@@ -54,20 +44,12 @@ function setup() {
 }
 test("explicit pin, local precedence, immediate parent only, revocation and unlink", async () => {
   const { parent, run, send } = setup();
-  const keys = () =>
-    run()
-      .hits()
-      .map((n) => n.key);
+  const keys = (...args) => run(...args).hits().map((n) => n.key);
   await send("project root");
   assert.deepEqual(keys(), ["local.test"]);
   await send("project parent");
   assert.deepEqual(keys(), ["local.test", "deploy"]);
-  assert.deepEqual(
-    run("Docker", "p", "other-project")
-      .hits()
-      .map((n) => n.key),
-    ["local.test"],
-  );
+  assert.deepEqual(keys("Docker", "p", "other-project"), ["local.test"]);
   assert.deepEqual(run("PostgreSQL").hits(), []);
   assert.deepEqual(run("Docker", "other").hits(), []);
   parent.granted.clear();

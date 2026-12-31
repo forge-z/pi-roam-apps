@@ -26,8 +26,9 @@ export function Editor({
   const notify = !selected && !!state?.telegram && optIn === state.revision;
   async function act(action: Command["action"] = "get") {
     if (inFlight.current && action === "get") return;
+    const starting = action === "start";
     const objective =
-      action === "start" && selected
+      starting && selected
         ? { criterion: criterion.trim(), due: new Date(due).toJSON() ?? "" }
         : undefined;
     if (objective && !validObjective(objective, Date.now())) {
@@ -35,21 +36,23 @@ export function Editor({
       return;
     }
     let prompt: string | undefined;
-    if (action === "start") {
+    if (starting) {
       if (!state?.ready) return;
-      prompt = `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.${objective ? `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}\nSave this private review on the server until one hour after the deadline.` : ""}${review ? "\nStarting deletes the previous review and any evidence." : ""}${notify ? " Send one Telegram status on completion or blockage." : ""}`;
+      prompt = `Start work on this checklist in the main conversation? Up to ${limits.turns} turns. Time (${limits.minutes} min) and token (${limits.tokens}) thresholds are checked between turns. Tools and credits may be used even with this pane closed.`;
+      if (objective)
+        prompt += `\nOwner review by ${new Date(objective.due).toLocaleString()}: ${objective.criterion}\nSave this private review on the server until one hour after the deadline.`;
+      if (review)
+        prompt += "\nStarting deletes the previous review and any evidence.";
+      if (notify)
+        prompt += " Send one Telegram status on completion or blockage.";
     } else if (action === "clear") {
       if (!review) return;
       prompt = `Delete the private review and any evidence for “${review.goal}”? This cannot be undone. Tasks and chat will not change.`;
     } else if (action === "verify") {
       if (!review?.canVerify) return;
       prompt =
-        "Confirm you personally checked this criterion: " +
-        review.criterion +
-        "\nSource: " +
-        source +
-        "\nObserved: " +
-        finding +
+        `Confirm you personally checked this criterion: ${review.criterion}` +
+        `\nSource: ${source}\nObserved: ${finding}` +
         "\nThis saves your assessment in this private session. It will not start work.";
     }
     if (prompt !== undefined && !window.confirm(prompt)) return;
@@ -64,15 +67,15 @@ export function Editor({
         run: state?.run,
         objective,
         evidence: action === "verify" ? { source, finding } : undefined,
-        notify: action === "start" ? notify : undefined,
-        limits: action === "start" ? limits : undefined,
+        notify: starting ? notify : undefined,
+        limits: starting ? limits : undefined,
       });
     } catch {
       result = undefined;
     }
     if (inFlight.current !== id) return;
     inFlight.current = null;
-    if (action === "start" || !result?.telegram || !result.ready) alerts("");
+    if (starting || !result?.telegram || !result.ready) alerts("");
     set(result);
     if (!result?.ready) selectReview(false);
     if (!result)

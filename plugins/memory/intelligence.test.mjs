@@ -3,7 +3,7 @@ import test from "node:test";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { capture } from "./capture.ts";
 import { classifySlot, eligible, proposal } from "./intelligence.ts";
-import { update } from "./core.ts";
+import { writableBook } from "./book-fixture.mjs";
 import { relevant } from "./automatic.ts";
 const fact = "Nos projetos da equipe adotamos PostgreSQL como banco de dados.";
 const person = { kind: "person", person: "tester", name: "Alex" };
@@ -19,18 +19,9 @@ function setup(onMemo) {
     memos = new Map();
   let record;
   let id = 0;
-  const ref = {
-    data: { value: JSON.stringify([setting]) },
-    granted: new Set(["write"]),
-    async change(input) {
-      const r = update(this.data.value, input);
-      if (r.data) this.data.value = r.data;
-      return r.status;
-    },
-  };
-  const hooks = capture([
-    { depth: 0, workspace: "session", ref, granted: ref.granted },
-  ])[0].handlers;
+  const held = writableBook([setting]);
+  const { ref } = held;
+  const hooks = capture([{ ...held, workspace: "session" }])[0].handlers;
   const models = {
     getModel: (provider, id) =>
       provider === "local" && ["normal", "economy"].includes(id)

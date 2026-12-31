@@ -1,23 +1,18 @@
 // Pure delivery policy. The transport must authenticate the update first and
 // serialize event writes per binding. Never resolve a chat from user text.
-export type Binding = {
-  session: string;
-  conversation: string;
+type Peer = {
   bot: string;
   chat: string;
   user: string;
   topic?: number;
 };
+export type Binding = Peer & {
+  session: string;
+  conversation: string;
+};
 export type Origin =
   | { channel: "roam" }
-  | {
-      channel: "telegram";
-      bot: string;
-      chat: string;
-      user: string;
-      topic?: number;
-      privateChat: boolean;
-    };
+  | (Peer & { channel: "telegram"; privateChat: boolean });
 export type Turn = {
   session: string;
   conversation: string;

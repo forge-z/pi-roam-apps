@@ -22,6 +22,7 @@ export const useCommand=(_,run)=>{env.run=run};
 export const useLinks=()=>({open(){}});
 `);
 const { env } = await import(fixture);
+const asModule = (source) => ({ shortCircuit: true, format: "module", source });
 const hooks = registerHooks({
   resolve(id, context, next) {
     if (context.parentURL === new URL("web.tsx", here).href && id === web)
@@ -30,19 +31,14 @@ const hooks = registerHooks({
   },
   load(url, context, next) {
     if (!url.startsWith(here.href)) return next(url, context);
-    if (url.endsWith(".css"))
-      return {
-        shortCircuit: true,
-        format: "module",
-        source: "export default {}",
-      };
+    if (url.endsWith(".css")) return asModule("export default {}");
     if (!url.endsWith(".tsx")) return next(url, context);
     const { code } = transformSync(readFileSync(new URL(url), "utf8"), {
       loader: "tsx",
       jsx: "automatic",
       format: "esm",
     });
-    return { shortCircuit: true, format: "module", source: code };
+    return asModule(code);
   },
 });
 const registry = new Map();
@@ -104,6 +100,8 @@ test("enabled viewer offers a local picker, named keyboard canvas and touch cont
     "Zoom in",
     "Zoom out",
     "Reset",
+    "Front",
+    "Right",
     "Top",
   ])
     assert.ok(html.includes(action));

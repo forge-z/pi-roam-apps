@@ -85,25 +85,15 @@ export default defineFacet((host) => {
         document: async ({ request, root }, ctx) => {
           if (principal.kind !== "worker" || principal.session !== session)
             throw forbidden("Own session only");
-          const a = await access(ctx);
-          if (root !== a.root) throw forbidden("This device only");
-          if (request.action === "status")
-            return {
-              status:
-                "OfficeCLI ready. " +
-                (a.state.taken ? "Human control." : "Agent control.") +
-                (!a.state.taken && a.state.active
-                  ? " Active: " + a.state.active
-                  : ""),
-            };
-          return operation(
-            a.state,
-            a.dir,
-            request,
-            false,
-            a.check,
-            ctx.abortSignal,
-          );
+          const { root: uploads, state, dir, check } = await access(ctx);
+          if (root !== uploads) throw forbidden("This device only");
+          if (request.action === "status") {
+            const prefix = "OfficeCLI ready. ";
+            if (state.taken) return { status: prefix + "Human control." };
+            const active = state.active ? " Active: " + state.active : "";
+            return { status: prefix + "Agent control." + active };
+          }
+          return operation(state, dir, request, false, check, ctx.abortSignal);
         },
       };
     },

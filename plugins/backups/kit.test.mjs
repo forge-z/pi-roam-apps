@@ -4,7 +4,6 @@ import { DatabaseSync } from "node:sqlite";
 import { createCipheriv, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -23,7 +22,8 @@ import { preflight, sources, skills, policy } from "./sources.ts";
 import { keygen, pack, verify } from "./kit.ts";
 const state = "forge-telegram/12345.state.json";
 const privateWrite = (file, s) => writeFileSync(file, s, { mode: 0o600 });
-const script = fileURLToPath(new URL("./offline.mjs", import.meta.url));
+const privateJSON = (file, value) => privateWrite(file, JSON.stringify(value));
+const script = join(import.meta.dirname, "offline.mjs");
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "addon-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -44,25 +44,12 @@ function fixture(t) {
         `CREATE TABLE ${table}(body TEXT); INSERT INTO ${table} VALUES ('synthetic content');`,
       );
   }
-  privateWrite(
-    path(sources.telegram),
-    JSON.stringify([
-      {
-        person: "sample",
-        user: "fixture",
-        session: "test",
-        secret: "mock-reference",
-      },
-    ]),
-  );
-  privateWrite(
-    path(policy),
-    JSON.stringify({ person: "sample", user: "fixture" }),
-  );
-  privateWrite(
-    path(state),
-    JSON.stringify({ binding: "test", offset: 2, since: 1 }),
-  );
+  const account = { person: "sample", user: "fixture" };
+  privateJSON(path(sources.telegram), [
+    { ...account, session: "test", secret: "mock-reference" },
+  ]);
+  privateJSON(path(policy), account);
+  privateJSON(path(state), { binding: "test", offset: 2, since: 1 });
   privateWrite(path("forge-telegram/ignored.txt"), "not included");
   keygen(key);
   return {
@@ -74,6 +61,10 @@ function fixture(t) {
     create: () => pack(root, key, archive),
     extract: () => verify(archive, key, stage),
   };
+}
+function assertPackFailsClosed(f) {
+  assert.throws(f.create);
+  assert.ok(!existsSync(f.archive));
 }
 function addLibrary(f) {
   const file = f.path(skills);
@@ -156,9 +147,8 @@ test("Telegram defaults round-trip without expanding settings or reading secret 
     { defaults: [{ ...defaults, receipts: "false" }], bots: [] },
     { defaults: [{ ...defaults, quiet: {} }], bots: [] },
   ]) {
-    privateWrite(file, JSON.stringify(bad));
-    assert.throws(f.create);
-    assert.ok(!existsSync(f.archive));
+    privateJSON(file, bad);
+    assertPackFailsClosed(f);
   }
   const raw = JSON.stringify({ defaults: [defaults], bots: [bot] }, null, 2);
   privateWrite(file, raw);
@@ -209,10 +199,12 @@ test("missing primary inputs, bad JSON, pending Telegram turn and unsafe key fai
   chmodSync(f.key, 0o644);
   assert.throws(f.create);
   chmodSync(f.key, 0o600);
-  privateWrite(
-    f.path(state),
-    JSON.stringify({ binding: "sample", offset: 2, since: 1, pending: {} }),
-  );
+  privateJSON(f.path(state), {
+    binding: "sample",
+    offset: 2,
+    since: 1,
+    pending: {},
+  });
   assert.throws(f.create);
   rmSync(f.path(state));
   privateWrite(f.path(policy), "bad");
@@ -220,8 +212,7 @@ test("missing primary inputs, bad JSON, pending Telegram turn and unsafe key fai
   rmSync(f.path(policy));
   rmSync(f.path(sources.proactive));
   assert.equal(preflight(f.root).proactive, "missing");
-  assert.throws(f.create);
-  assert.ok(!existsSync(f.archive));
+  assertPackFailsClosed(f);
 });
 test("refuse database sidecars, WAL mode, corrupt or swapped DB", (t) => {
   const f = fixture(t);
@@ -238,8 +229,7 @@ test("refuse database sidecars, WAL mode, corrupt or swapped DB", (t) => {
   privateWrite(db, readFileSync(f.path(sources.proactive)));
   assert.throws(f.create);
   privateWrite(db, "not sqlite");
-  assert.throws(f.create);
-  assert.ok(!existsSync(f.archive));
+  assertPackFailsClosed(f);
 });
 for (const included of [false, true]) {
   test(`offline CLI reports Skills ${included ? "inclusion" : "omission"} without paths or contents`, (t) => {
@@ -319,8 +309,7 @@ test("Skills is not optional when unsafe, linked, corrupt, swapped or left with 
   const bytes = readFileSync(file);
   function blocked() {
     assert.equal(preflight(f.root).skills, "blocked");
-    assert.throws(f.create);
-    assert.ok(!existsSync(f.archive));
+    assertPackFailsClosed(f);
   }
   chmodSync(dirname(file), 0o755);
   blocked();
@@ -460,7 +449,6 @@ test("reject incomplete Skills revisions, including a damaged older version", (t
         JSON.stringify([head, bad]),
       );
     }
-    assert.throws(f.create);
-    assert.ok(!existsSync(f.archive));
+    assertPackFailsClosed(f);
   }
 });

@@ -40,15 +40,14 @@ test("only exact host request and Telegram author match", () => {
 });
 test("expiry, abort and skip return no selection; first valid click wins", async () => {
   for (const stop of ["expiry", "abort", "skip", "pick"]) {
-    const ac = new AbortController(),
-      q = pending(
-        { ...card, expires: Date.now() + (stop === "expiry" ? 1 : 5000) },
-        ac.signal,
-      );
+    const ac = new AbortController();
+    const expires = Date.now() + (stop === "expiry" ? 1 : 5000);
+    const q = pending({ ...card, expires }, ac.signal);
     if (stop === "abort") ac.abort();
     if (stop === "skip") assert.ok(q.finish(-1));
     if (stop === "pick") {
-      assert.equal(q.finish(2), false);
+      for (const index of [2, -2, 0.5, NaN, Infinity, "0"])
+        assert.equal(q.finish(index), false);
       assert.ok(q.finish(0));
     }
     assert.equal(await q.promise, stop === "pick" ? 0 : -1);
@@ -78,13 +77,20 @@ test("all prompts and options are bounded, normalized and checked", () => {
   ])
     assert.equal(valid({ ...card, more }), false);
 });
-test("partial submits are atomic, retained privately, immutable and cannot settle the whole group", async () => {
-  const q = pending({ ...group, expires: Date.now() + 5000 });
+function pendingGroup(ms, signal) {
+  const { id } = group;
+  const q = pending({ ...group, expires: Date.now() + ms }, signal);
   const save = (revision, item, index) =>
-    q.edit({ id: card.id, action: "save", revision, item, index });
+    q.edit({ id, action: "save", revision, item, index });
   const submit = (revision, items) =>
-    q.edit({ id: card.id, action: "submit", revision, items });
+    q.edit({ id, action: "submit", revision, items });
+  const skip = (revision) => q.edit({ id, action: "skip", revision });
+  return { q, save, submit, skip };
+}
+test("partial submits are atomic, retained privately, immutable and cannot settle the whole group", async () => {
+  const { q, save, submit } = pendingGroup(5000);
   assert.equal(q.finish(0), false);
+  assert.equal(save(0, -1, 0), false);
   assert.equal(save(0, 3, 0), false);
   assert.equal(save(0, 0, 2), false);
   assert.ok(save(0, 0, 1));
@@ -94,6 +100,7 @@ test("partial submits are atomic, retained privately, immutable and cannot settl
   assert.equal(submit(1, [0, 2]), false);
   assert.deepEqual(q.snapshot(), initial);
   assert.ok(save(1, 1, 0));
+  assert.equal(initial.progress.rows[1].index, -1);
   assert.ok(submit(2, [0]));
   assert.equal(q.card.progress, undefined);
   assert.equal(initial.progress.rows[0].submitted, false);
@@ -112,22 +119,17 @@ test("skip, abort and timeout discard submitted rows and drafts without a partia
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
   for (const reason of ["skip", "abort", "timeout"]) {
     const ac = new AbortController();
-    const q = pending({ ...group, expires: Date.now() + 120000 }, ac.signal);
-    const { id } = card;
-    assert.ok(q.edit({ action: "save", id, revision: 0, item: 0, index: 1 }));
-    assert.ok(q.edit({ action: "submit", id, revision: 1, items: [0] }));
+    const { q, save, submit, skip } = pendingGroup(120000, ac.signal);
+    assert.ok(save(0, 0, 1));
+    assert.ok(submit(1, [0]));
     t.mock.timers.tick(119999);
-    assert.ok(q.edit({ action: "save", id, revision: 2, item: 1, index: 1 }));
-    assert.equal(q.edit({ action: "skip", id, revision: 2 }), false);
-    if (reason === "skip")
-      assert.ok(q.edit({ action: "skip", id, revision: 3 }));
+    assert.ok(save(2, 1, 1));
+    assert.equal(skip(2), false);
+    if (reason === "skip") assert.ok(skip(3));
     if (reason === "abort") ac.abort();
     if (reason === "timeout") t.mock.timers.tick(1);
     assert.equal(q.snapshot(), null);
     assert.equal(await q.promise, -1);
-    assert.equal(
-      q.edit({ action: "submit", id, revision: 3, items: [1] }),
-      false,
-    );
+    assert.equal(submit(3, [1]), false);
   }
 });

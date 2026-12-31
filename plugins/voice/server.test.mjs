@@ -126,42 +126,21 @@ test(
         "stale",
       );
     }, ctx);
-    const races = await Promise.all(
-      [1, 2].map(() =>
-        call({
-          action: "connect",
-          revision: s.revision,
-          key: "synthetic-example",
-        }),
-      ),
-    );
+    const reconnect = () =>
+      call(request("connect", { key: "synthetic-example" }));
+    const races = await Promise.all([reconnect(), reconnect()]);
     const successful = races.filter((r) => !r.message);
     assert.equal(successful.length, 1);
     s = await call({ action: "get" });
     assert.equal(s.revision, successful[0].revision);
     await act("refresh");
     assert.ok((await call({ action: "remove", revision: "" })).message);
-    assert.match(
-      (
-        await call({
-          action: "start",
-          revision: s.revision,
-          model: "synthetic",
-          binding: "stale",
-        })
-      ).message,
-      /changed/,
-    );
-    assert.ok(
-      (await call({ action: "start", revision: s.revision, model: "other" }))
-        .message,
-    );
+    const stale = request("start", { model: "synthetic", binding: "stale" });
+    assert.match((await call(stale)).message, /changed/);
+    assert.ok((await call(request("start", { model: "other" }))).message);
     await act("start", { model: "gpt-live-1.2" });
     assert.equal(s.binding.length, 64);
-    assert.ok(
-      (await call({ action: "finish", id: "stale", revision: s.revision }))
-        .message,
-    );
+    assert.ok((await call(request("finish", { id: "stale" }))).message);
     await act("audio", { data: "AAAA" });
     await act("finish");
     assert.equal(s.phase, "draft");

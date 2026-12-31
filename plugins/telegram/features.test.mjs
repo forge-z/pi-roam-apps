@@ -360,21 +360,15 @@ test("ZIP has a separate, explicit per-bot switch in both directions and Status"
   assert.throws(() => validate([{ ...cfg, zip: "true" }]));
   assert.equal(select({ document: zipDoc }, { media: true }), undefined);
   assert.equal(select({ document: zipDoc }, { zip: true }).ext, "zip");
-  assert.equal(
-    select({ document: { ...zipDoc, file_name: "item.txt" } }, { zip: true }),
-    undefined,
-  );
-  assert.equal(
-    select(
+  for (const [input, options] of [
+    [{ document: { ...zipDoc, file_name: "item.txt" } }, { zip: true }],
+    [
       { document: { ...zipDoc, file_name: "bundle.zip.exe" } },
       { media: true, zip: true },
-    ),
-    undefined,
-  );
-  assert.equal(
-    select({ document: zipDoc, voice: zipDoc }, { zip: true }),
-    undefined,
-  );
+    ],
+    [{ document: zipDoc, voice: zipDoc }, { zip: true }],
+  ])
+    assert.equal(select(input, options), undefined, input.document.file_name);
   const h = setup({ zip: true });
   await h.send("/status");
   assert.match(h.sent[0][0], /Media: Off\nZIP: On/);

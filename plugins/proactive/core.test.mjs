@@ -40,9 +40,7 @@ test("off, stale writes, bounded titles, one count per item, grouped claims and 
   assert.equal(d.items.length, 1);
 });
 test("blocked, snoozed, stale source, fresh revision, completion, quiet hours and pause", () => {
-  const d = empty();
-  d.pin = "target";
-  d.tasks = true;
+  const d = { ...empty(), pin: "target", tasks: true };
   const task = { key: "first", blocked: false, title: "Goal" };
   observe(d, task, now);
   assert.equal(view(d, task, now).items.length, 0);
@@ -76,9 +74,7 @@ test("store separates people and sessions; clearing removes review", (t) => {
   assert.equal(db.get("a", "one"), undefined);
 });
 test("recheck before a notification: superseded tasks, late correction and revoked pin", () => {
-  const d = empty();
-  d.tasks = true;
-  d.pin = "original";
+  const d = { ...empty(), tasks: true, pin: "original" };
   const t = { key: "v1", blocked: true, title: "Example" };
   observe(d, t, now);
   assert.equal(claim(structuredClone(d), t, d.pin, now), 1);
@@ -123,8 +119,7 @@ test("extra alert requires a paired opt-in, respects spacing and persists one cl
 });
 test("late first review coalesces both stages; cancellation, disconnect and completion prevent overdue notices", () => {
   for (const action of ["late", "cancelExtra", "alertsOff", "done"]) {
-    const d = empty();
-    d.pin = "pair";
+    const d = { ...empty(), pin: "pair" };
     assert.equal(act(d, { ...follow, overdueAlert: true }), "");
     if (action === "late") {
       assert.equal(claim(d, null, d.pin, now + day), 1);
@@ -138,8 +133,7 @@ test("late first review coalesces both stages; cancellation, disconnect and comp
   }
 });
 test("blocked tasks lead overdue reviews; tomorrow follows São Paulo date and keeps the original due time", () => {
-  const d = empty();
-  d.tasks = true;
+  const d = { ...empty(), tasks: true };
   const task = { key: "x", blocked: true, title: "Sample task" };
   act(d, follow);
   const late = Date.parse("2030-01-03T01:00:00Z");
@@ -163,8 +157,7 @@ test("blocked tasks lead overdue reviews; tomorrow follows São Paulo date and k
   assert.equal(d.items[0].due, now + day);
 });
 test("dismiss cannot delete a manual item; done cannot hide Tasks", () => {
-  const d = empty();
-  d.tasks = true;
+  const d = { ...empty(), tasks: true };
   const task = { key: "v1", blocked: true, title: "Example" };
   observe(d, task, now);
   act(d, follow, task);

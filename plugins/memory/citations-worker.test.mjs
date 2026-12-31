@@ -1,55 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
   ThingsList,
   until,
   Workspace,
 } from "@earendil-works/pi-roam/v1";
-import {
-  owner,
-  testServer,
-  testHarness,
-  TEST_MODEL_PROVIDER,
-  within,
-} from "@earendil-works/pi-roam/v1/testing";
-import {
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-} from "@earendil-works/pi-roam/v1/worker";
+import { owner, within } from "@earendil-works/pi-roam/v1/testing";
+import { memoryChat, reply, toolCall } from "./chat-fixture.mjs";
 import { Availability } from "./contract.ts";
 
-const root = fileURLToPath(new URL("./", import.meta.url));
 test(
   "native citation tools need a live book and Memory access, not automatic capture",
   { timeout: 58000 },
   async (t) => {
-    const server = await testServer(
-      { plugins: [root, TEST_MODEL_PROVIDER] },
-      ctx,
-    );
-    let chat;
-    t.after(async () => {
-      try {
-        await chat?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    chat = await testHarness(
-      server,
-      { plugins: [root], settings: "agent thing" },
-      ctx,
-    );
+    const { server, chat } = await memoryChat(t, { settings: "agent thing" });
     async function tool(code) {
-      chat.respond([
-        fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-          stopReason: "toolUse",
-        }),
-        fauxAssistantMessage([fauxText("Done.")]),
-      ]);
+      chat.respond([toolCall(code), reply("Done.")]);
       await chat.ask("Check synthetic notes.", ctx);
       const text = chat.results().at(-1).text;
       return JSON.parse(text.slice(text.indexOf("{")));

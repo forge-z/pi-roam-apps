@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
+import { digest } from "./tasks.ts";
 import { quiet, offersFor } from "./options.ts";
 import type { BridgeConfig, Pi, Transport, Checkpoint } from "./bridge.ts";
 export function offerProactive(
@@ -16,11 +16,9 @@ export function offerProactive(
   // Unlike the individual alert target this cannot authorize message delivery.
   const defaultsScope =
     c.person && c.user
-      ? createHash("sha256")
-          .update(
-            JSON.stringify(["forge.proactive.defaults.v1", c.person, c.user]),
-          )
-          .digest("hex")
+      ? digest(
+          JSON.stringify(["forge.proactive.defaults.v1", c.person, c.user]),
+        )
       : undefined;
   const live = () => !signal.aborted && verified();
   const offer = (input: unknown) => {

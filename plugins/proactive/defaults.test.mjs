@@ -18,38 +18,25 @@ function setup(t) {
   const links = new Map();
   let now = 100;
   function add(s, extra = {}, account = scope, person = "owner") {
-    db.put(s, person, {
-      ...empty(),
-      pin: "pair-" + s,
-      pinnedAt: ++now,
-      ...extra,
-    });
-    links.set(s, {
-      target: "pair-" + s,
-      defaultsScope: account,
-      returns: () => [],
-    });
+    const target = "pair-" + s;
+    db.put(s, person, { ...empty(), pin: target, pinnedAt: ++now, ...extra });
+    links.set(s, { target, defaultsScope: account, returns: () => [] });
   }
   const read = (s, person = "owner") =>
     resolve(db, s, person, () => links.get(s), ++now, [
       { workspace: "root", label: "Global", inherit: true },
       { workspace: s, label: "This chat", inherit: true },
     ]);
-  const apply = (s, action, source, mode, live = read(s)) =>
-    configure(
-      db,
-      s,
-      "owner",
-      live,
-      {
-        action,
-        source,
-        mode,
-        expected: live.settings?.version,
-        revision: live.d?.revision,
-      },
-      ++now,
-    );
+  const apply = (s, action, source, mode, live = read(s)) => {
+    const input = {
+      action,
+      source,
+      mode,
+      expected: live.settings?.version,
+      revision: live.d?.revision,
+    };
+    return configure(db, s, "owner", live, input, ++now);
+  };
   const change = (...args) => assert.equal(apply(...args), "");
   add("A");
   add("B");

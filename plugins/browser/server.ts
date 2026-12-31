@@ -9,12 +9,12 @@ import {
 	contribute,
 	defineFacet,
 	forbidden,
+	type Host,
 	invalid,
 	type PiRoamPrincipal,
 	SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { type Host } from "@earendil-works/pi-roam/v1";
 import {
 	ServerRuntime,
 	admitOwner,
@@ -105,7 +105,7 @@ export default defineFacet((host) => {
 					await work(ctx);
 					try {
 						const host = runningOr(running.value);
-						const answer = await host.agentRequest(session, async () => {
+						return await host.agentRequest(session, async () => {
 							const result =
 								ask.do === "login"
 									? await submitApproved(host, session, ask.origin, ctx, () => work(ctx))
@@ -113,7 +113,6 @@ export default defineFacet((host) => {
 							await work(ctx);
 							return result;
 						});
-						return answer;
 					} catch (error) {
 						if (error instanceof Refused) throw invalid("args", `browser: ${error.message}`);
 						throw error;
@@ -154,35 +153,32 @@ async function attach(
 	host: Pick<Host<PiRoamPrincipal>, "root">,
 ): Promise<void> {
 	const { session } = request.params;
+	const forbid = () => socket.close(CLOSE_FORBIDDEN, "forbidden");
 	if (session === undefined || checkValue(SessionId, session) !== undefined || ctx.principal?.kind !== "person")
-		return socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return forbid();
 	if (browser === null) return socket.close(CLOSE_RESTART, "restart");
 	const cleanup = (stop: () => void) => {
 		if (socket.readyState !== socket.OPEN) stop();
 		else socket.once("close", stop);
 	};
-	// Hiding the pane cuts off input without handing back control or destroying the session's tabs.
-	const disabled = () => socket.close(CLOSE_FORBIDDEN, "forbidden");
 	const revoke = () => {
-		disabled();
+		forbid();
 		void browser.close(session).catch(() => {});
 	};
 	try {
-		await requirePrivate(session as SessionId, ctx as Ctx<PiRoamPrincipal>, { cleanup, revoke, disabled });
+		// Hiding the pane cuts off input without handing back control or destroying the session's tabs.
+		await requirePrivate(session as SessionId, ctx as Ctx<PiRoamPrincipal>, { cleanup, revoke, disabled: forbid });
 	} catch {
-		return socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return forbid();
 	}
 	if (socket.readyState !== socket.OPEN) return;
 	const followed = await followAccess(session as SessionId, ctx).catch(() => undefined);
-	if (!followed) return socket.close(CLOSE_FORBIDDEN, "forbidden");
-	if (followed.access === "none" || socket.readyState !== socket.OPEN) {
-		followed.stop();
-		return socket.close(CLOSE_FORBIDDEN, "forbidden");
+	if (!followed || followed.access === "none" || socket.readyState !== socket.OPEN) {
+		followed?.stop();
+		return forbid();
 	}
 	socket.once("close", () => followed.stop());
-	followed.onChange((now) =>
-		now === "none" ? socket.close(CLOSE_FORBIDDEN, "forbidden") : socket.close(CLOSE_ACCESS, "access"),
-	);
+	followed.onChange((now) => (now === "none" ? forbid() : socket.close(CLOSE_ACCESS, "access")));
 	const principal = ctx.principal as PiRoamPrincipal;
 	new Pane(socket, browser, session, followed.access === "use", (current) =>
 		notifyHandback(host, session as SessionId, principal, ctx, current),

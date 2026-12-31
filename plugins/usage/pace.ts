@@ -1,4 +1,4 @@
-import type { Window } from "./official.ts";
+import { isPercent, isWindowMinutes, type Window } from "./official.ts";
 
 // One reading, not a trend across polls. A cached snapshot must give the
 // same estimate for its entire lifetime, even if the popup is reopened.
@@ -8,13 +8,8 @@ export function pace(
   now = Date.now(),
 ) {
   if (
-    !Number.isFinite(used) ||
-    used < 0 ||
-    used > 100 ||
-    !minutes ||
-    !Number.isSafeInteger(minutes) ||
-    minutes < 1 ||
-    minutes > 366 * 1440 ||
+    !isPercent(used) ||
+    !isWindowMinutes(minutes) ||
     !reset ||
     !Number.isSafeInteger(reset) ||
     !Number.isSafeInteger(now) ||

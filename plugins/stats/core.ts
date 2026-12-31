@@ -45,12 +45,7 @@ function groups<T extends object>(create: () => T) {
   };
 }
 function valid(n: unknown): n is number {
-  return (
-    typeof n === "number" &&
-    Number.isFinite(n) &&
-    n >= 0 &&
-    n <= Number.MAX_SAFE_INTEGER
-  );
+  return typeof n === "number" && n >= 0 && n <= Number.MAX_SAFE_INTEGER;
 }
 function label(name: string) {
   return typeof name === "string" && /^[a-zA-Z0-9_.:@+/-]{1,120}$/.test(name)
@@ -63,14 +58,11 @@ function add(
   n: number | undefined,
   money = false,
 ) {
-  if (
-    !valid(n) ||
-    (!money && !Number.isSafeInteger(n)) ||
-    !valid(sum.value + n)
-  )
-    return;
+  if (!valid(n) || (!money && !Number.isInteger(n))) return;
+  const next = sum.value + n;
+  if (!valid(next)) return;
   sum.count++;
-  sum.value += n;
+  sum.value = next;
 }
 
 const modelAmounts = () => ({
@@ -142,12 +134,13 @@ export function aggregate(period: Period, at: number) {
       tools.add(label(m.toolName), m.isError, m.durationMs);
     } else if (assistant) {
       counts.requests++;
-      if (m.stopReason === "error") counts.errors++;
+      const error = m.stopReason === "error";
+      if (error) counts.errors++;
       if (m.stopReason === "aborted") counts.aborted++;
       if (m.stopReason === "length") counts.limited++;
       if (m.stopReason === "deferred") counts.deferred++;
       const name = `${label(m.provider)} / ${label(m.model)}`;
-      const model = models.add(name, m.stopReason === "error", m.durationMs);
+      const model = models.add(name, error, m.durationMs);
       if (valid(m.durationMs)) times.push(m.durationMs);
       const u = m.usage;
       if (!u) return;

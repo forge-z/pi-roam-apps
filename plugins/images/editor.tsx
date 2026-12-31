@@ -237,6 +237,17 @@ function Picture({ source, length }: { source: Source; length: number }) {
     setCrop(next);
     if (validCrop(bitmap, next)) setSize(fit(next));
   }
+  function cropField(key: keyof Crop, label: string, min: number, max: number) {
+    return (
+      <Pixels
+        label={label}
+        value={crop[key]}
+        min={min}
+        max={max}
+        change={(value) => select({ ...crop, [key]: value })}
+      />
+    );
+  }
   function resize(axis: keyof Size, value: number) {
     setSize(
       locked && validCrop(bitmap, crop)
@@ -286,34 +297,10 @@ function Picture({ source, length }: { source: Source; length: number }) {
           the crop resets the copy size.
         </p>
         <div className={css.fields}>
-          <Pixels
-            label="Left"
-            value={crop.x}
-            min={0}
-            max={width - 1}
-            change={(x) => select({ ...crop, x })}
-          />
-          <Pixels
-            label="Top"
-            value={crop.y}
-            min={0}
-            max={height - 1}
-            change={(y) => select({ ...crop, y })}
-          />
-          <Pixels
-            label="Crop width"
-            value={crop.width}
-            min={1}
-            max={width}
-            change={(width) => select({ ...crop, width })}
-          />
-          <Pixels
-            label="Crop height"
-            value={crop.height}
-            min={1}
-            max={height}
-            change={(height) => select({ ...crop, height })}
-          />
+          {cropField("x", "Left", 0, width - 1)}
+          {cropField("y", "Top", 0, height - 1)}
+          {cropField("width", "Crop width", 1, width)}
+          {cropField("height", "Crop height", 1, height)}
         </div>
         {!validCrop(bitmap, crop) && (
           <p role="alert">

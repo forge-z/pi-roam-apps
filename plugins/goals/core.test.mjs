@@ -18,8 +18,15 @@ const plan = {
   done: 0,
   status: "active",
 };
-const run = () => ({
-  plan,
+const afterFirst = () => ({ ...plan, done: 1, revision: 2 });
+const completed = () => ({
+  ...plan,
+  done: 2,
+  revision: 3,
+  status: "completed",
+});
+const run = (start = plan) => ({
+  plan: start,
   limits: { ...defaults, turns: 6 },
   used: 1,
   spent: 0,
@@ -29,19 +36,16 @@ const run = () => ({
   reason: "",
 });
 const signal = { event: "continue", tokens: 120, head: "a" };
+const stopped = { ...signal, event: "stop" };
+const at = (n) => new Date(n).toISOString();
 test("a revision alone is not progress; advancing resets strikes", () => {
   const r = run();
   settle(r, plan, signal, 1);
   assert.equal(r.strikes, 1);
-  settle(r, { ...plan, done: 1, revision: 2 }, signal, 1);
+  settle(r, afterFirst(), signal, 1);
   assert.equal(r.strikes, 0);
   assert.equal(r.spent, 240);
-  settle(
-    r,
-    { ...plan, done: 2, revision: 3, status: "completed" },
-    { ...signal, event: "stop" },
-    1,
-  );
+  settle(r, completed(), stopped, 1);
   assert.equal(r.status, "Completed");
 });
 test("two turns with no completed step block further continuation", () => {
@@ -81,22 +85,16 @@ test("pause never self-resumes; unknown, changed, blocked or interrupted work fa
 });
 test("a blocker preserves the cursor; a skipped step never qualifies as completion", () => {
   const r = run();
-  const stopped = { ...signal, event: "stop" };
   settle(r, { ...plan, status: "blocked", revision: 2 }, stopped, 1);
   assert.equal(r.status, "Blocked");
   assert.match(r.reason, /blocker in Tasks/);
   assert.equal(r.plan.done, 0);
   const jump = run();
-  settle(
-    jump,
-    { ...plan, status: "completed", revision: 3, done: 2 },
-    stopped,
-    1,
-  );
+  settle(jump, completed(), stopped, 1);
   assert.equal(jump.status, "Blocked");
 });
 test("checkpoint instruction selects the next step, excludes note and warns after a stall", () => {
-  const p = { ...plan, done: 1, revision: 2, note: "private fixture" };
+  const p = { ...afterFirst(), note: "private fixture" };
   assert.match(instruction(p), /step 2 of 2/);
   assert.doesNotMatch(instruction(p), /private fixture|Do not repeat it/);
   assert.match(instruction(p, true), /Do not repeat it/);
@@ -110,20 +108,14 @@ test("missing or interrupted replies cannot confirm completion or qualify for a 
   for (const stopReason of reasons) {
     const event = finalEvent(stopReason && { stopReason, text });
     assert.equal(event, "changed");
-    const r = { ...run(), plan: { ...plan, done: 1, revision: 2 } };
-    settle(
-      r,
-      { ...plan, status: "completed", done: 2, revision: 3 },
-      { ...signal, event },
-      1,
-    );
+    const r = run(afterFirst());
+    settle(r, completed(), { ...signal, event }, 1);
     assert.equal(r.status, "Blocked");
     assert.match(r.reason, /interrupted/);
   }
 });
 
 test("objective criteria and deadline are required and bounded", () => {
-  const at = (n) => new Date(n).toISOString();
   const valid = { criterion: "Both samples pass", due: at(86400000) };
   assert.equal(validObjective(valid, 0), true);
   for (const due of [
@@ -139,14 +131,13 @@ test("objective criteria and deadline are required and bounded", () => {
 });
 
 test("a completed cursor is only a report; verification is explicit, single-use and tracks lateness", () => {
-  const due = new Date(80).toISOString();
+  const due = at(80);
   const reviewed = () => ({
-    ...run(),
-    plan: { ...plan, done: 1, revision: 2 },
+    ...run(afterFirst()),
     objective: { criterion: "Both samples pass", due },
   });
   const evidence = { source: "Local checks", finding: "Both passed" };
-  const next = { ...plan, done: 2, status: "completed", revision: 3 };
+  const next = completed();
   const r = reviewed();
   assert.equal(verify(r, evidence, 2), false);
   assert.deepEqual(attention(r, 2), {
@@ -185,6 +176,15 @@ test("a completed cursor is only a report; verification is explicit, single-use 
   assert.equal(attention(reviewed(), 50).outcome, "Unknown");
   assert.equal(attention(run(), 50), null);
 });
+test("an unchanged completed checklist cannot unlock owner verification", () => {
+  const r = {
+    ...run(completed()),
+    objective: { criterion: "Both pass", due: at(50) },
+  };
+  settle(r, completed(), stopped, 1);
+  assert.equal(r.status, "Blocked");
+  assert.equal(r.reason, "No matching final step");
+});
 test("late settlement and non-final signals cannot unlock verification", () => {
   for (const [event, now] of [
     ["stop", 50],
@@ -192,16 +192,10 @@ test("late settlement and non-final signals cannot unlock verification", () => {
     ["sent", 1],
   ]) {
     const r = {
-      ...run(),
-      plan: { ...plan, done: 1, revision: 2 },
-      objective: { criterion: "Both pass", due: new Date(50).toISOString() },
+      ...run(afterFirst()),
+      objective: { criterion: "Both pass", due: at(50) },
     };
-    settle(
-      r,
-      { ...plan, done: 2, status: "completed", revision: 3 },
-      { ...signal, event },
-      now,
-    );
+    settle(r, completed(), { ...signal, event }, now);
     assert.equal(attention(r, now).outcome, "Unknown");
     assert.ok(["Limited", "Blocked"].includes(r.status));
   }
@@ -211,10 +205,7 @@ test("an expired assessment cannot be disclosed or confirmed even before cleanup
   const r = {
     ...run(),
     status: "Unverified",
-    objective: {
-      criterion: "Both samples pass",
-      due: new Date(10).toISOString(),
-    },
+    objective: { criterion: "Both samples pass", due: at(10) },
   };
   const cutoff = 3600010;
   assert.equal(attention(r, cutoff - 1).overdue, true);

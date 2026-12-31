@@ -28,12 +28,15 @@ import { join } from "node:path";
 import { scheduler } from "./plugin.ts";
 import { openAgenda } from "./core.ts";
 const switches = scheduler.thingValue(Tools, "switches", switchesValue(names));
-async function available(session: SessionId, ctx: Ctx) {
-  const list = await ctx.get(ThingsList, {
+function toolList(session: SessionId, ctx: Ctx) {
+  return ctx.get(ThingsList, {
     workspace: session,
     kind: Tools.name,
     from: "",
   });
+}
+async function available(session: SessionId, ctx: Ctx) {
+  const list = await toolList(session, ctx);
   const { rows } = await until(list.list, () => true, ctx);
   return (
     !ctx.abortSignal?.aborted &&
@@ -83,11 +86,7 @@ async function privateAccess(
     return watch.value;
   }
   const callerKey = callerKeyOf({ kind: "person", person });
-  const marker = await ctx.get(ThingsList, {
-    workspace: session,
-    kind: Tools.name,
-    from: "",
-  });
+  const marker = await toolList(session, ctx);
   const access = await ctx.get(SessionAccess, { session, callerKey });
   await hold(marker.list);
   const answer = await hold(access.answer);

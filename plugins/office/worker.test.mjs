@@ -105,65 +105,53 @@ test(
     assert.equal(start.taken, false);
     const take = await panel({ action: "take", revision: start.revision });
     assert.equal(take.taken, true);
-    assert.equal(
-      (await panel({ action: "release", revision: start.revision })).taken,
-      true,
-    );
+    const release = (revision) => panel({ action: "release", revision });
+    assert.equal((await release(start.revision)).taken, true);
+    const target = "/Sheet1/A1";
     const create = {
       action: "create",
       format: "xlsx",
-      changes: [{ target: "/Sheet1/A1", value: "Example" }],
+      changes: [{ target, value: "Example" }],
     };
     assert.match(await ask(create), /Human control/);
-    assert.equal(
-      (await panel({ action: "release", revision: take.revision })).taken,
-      false,
-    );
+    assert.equal((await release(take.revision)).taken, false);
     if (process.env.OFFICE_WORKER_TEST) {
       assert.match(await ask({ action: "status", format: "xlsx" }), /ready/);
       assert.match(await ask(create), /Validated copy/);
       const list = await panel({ action: "list" });
       assert.ok(list.files.includes(list.active));
-      const manual = await panel({ action: "take", revision: list.revision });
-      const field = await panel({
-        action: "field",
-        revision: manual.revision,
-        target: "/Sheet1/A1",
+      const { active: file, revision } = await panel({
+        action: "take",
+        revision: list.revision,
       });
-      assert.equal(field.field, "Example");
-      const table = await panel({ action: "grid", revision: manual.revision });
-      assert.equal(table.revision, manual.revision);
+      const { field } = await panel({ action: "field", revision, target });
+      assert.equal(field, "Example");
+      const table = await panel({ action: "grid", revision });
+      assert.equal(table.revision, revision);
       assert.equal(table.grid.sheets[0], "Sheet1");
       assert.equal(table.grid.cells[0].value, "Example");
       if (process.env.OFFICE_VISUAL_TEST) {
-        const image = await panel({
-          action: "visual",
-          revision: manual.revision,
-          page: 1,
-        });
+        const image = await panel({ action: "visual", revision, page: 1 });
         assert.equal(image.image?.mimeType, "image/png");
         assert.equal(image.pages, 1);
-        assert.equal(image.revision, manual.revision);
+        assert.equal(image.revision, revision);
         assert.match(
-          await ask({ ...inspect, file: manual.active, view: "visual" }),
+          await ask({ ...inspect, file, view: "visual" }),
           /Human control/,
         );
       }
-      const original = await panel({
-        action: "download",
-        revision: manual.revision,
-      });
+      const original = await panel({ action: "download", revision });
       const imported = await panel({
         action: "upload",
         file: "valid.xlsx",
         upload: original.download,
-        revision: manual.revision,
+        revision,
       });
       assert.equal(imported.status, "Added to session");
       assert.match(imported.content, /Example/);
       const reopened = await panel({
         action: "open",
-        file: manual.active,
+        file,
         revision: imported.revision,
       });
       assert.match(reopened.content, /Example/);
@@ -172,13 +160,13 @@ test(
         revision: reopened.revision,
         request: {
           action: "edit",
-          file: manual.active,
+          file,
           format: "xlsx",
-          changes: [{ target: "/Sheet1/A1", value: "Revised" }],
+          changes: [{ target, value: "Revised" }],
         },
       });
       assert.equal(saved.status, "Validated copy");
-      assert.notEqual(saved.active, manual.active);
+      assert.notEqual(saved.active, file);
       for (const action of [
         "open",
         "visual",
@@ -190,8 +178,8 @@ test(
         const stale = await panel({
           action,
           revision: reopened.revision,
-          file: manual.active,
-          target: "/Sheet1/A1",
+          file,
+          target,
           request: create,
         });
         assert.equal(stale.active, saved.active, action);
@@ -204,10 +192,7 @@ test(
         revision: saved.revision,
       });
       assert.equal(download.download[0], 80);
-      const handback = await panel({
-        action: "release",
-        revision: saved.revision,
-      });
+      const handback = await release(saved.revision);
       assert.equal(handback.active, saved.active);
       const edit = { ...create, action: "edit", file: saved.active };
       assert.match(await ask(edit), /current revision/);
@@ -232,16 +217,16 @@ test(
       }
       const text = { ...inspect, view: "text" };
       assert.match(await ask({ ...text, file: handback.active }), /Revised/);
-      const inspected = await ask({ ...text, file: manual.active });
+      const inspected = await ask({ ...text, file });
       assert.match(inspected, /Example/);
       const current = await panel({ action: "list" });
       assert.ok(inspected.includes(current.revision));
       assert.match(
         await ask({
           ...edit,
-          file: manual.active,
+          file,
           revision: current.revision,
-          changes: [{ target: "/Sheet1/A1", value: "Worker copy" }],
+          changes: [{ target, value: "Worker copy" }],
         }),
         /Validated copy/,
       );

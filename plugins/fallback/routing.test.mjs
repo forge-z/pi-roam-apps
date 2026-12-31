@@ -18,19 +18,16 @@ const use = (code, id) =>
     stopReason: "toolUse",
   });
 function fixture() {
-  const calls = [],
-    controller = new AbortController(),
-    plan = {
+  const f = {
+    calls: [],
+    controller: new AbortController(),
+    plan: {
       thinking: "off",
       primary: { provider: "a", model: "one" },
       reserve: { provider: "b", model: "two" },
       revision: "example",
       enabled: true,
-    };
-  const f = {
-    calls,
-    controller,
-    plan,
+    },
     history: [],
     first: quota(),
     second: answer(),
@@ -47,7 +44,7 @@ function fixture() {
         maxTokens: 8192,
       }),
       streamSimple: (m, c, o) => {
-        calls.push({ m, c, o });
+        f.calls.push({ m, c, o });
         const out = createAssistantMessageEventStream();
         const result = m.provider === "a" ? f.first : f.second;
         if (f.partial)
@@ -65,7 +62,7 @@ function fixture() {
         return out;
       },
     },
-    policy: async () => structuredClone(plan),
+    policy: async () => structuredClone(f.plan),
     eligible: async () => f.history,
     usingReserve: () => f.switched,
     switchToReserve: () => (f.switched = true),
@@ -75,7 +72,7 @@ function fixture() {
       ticket,
       { messages: [{ role: "user", content: "sample" }] },
       {
-        signal: controller.signal,
+        signal: f.controller.signal,
         headers: { test: "private" },
         apiKey: "fixture",
         env: { EXAMPLE: "fixture" },

@@ -23,8 +23,8 @@ type State = WindowState & {
   remaining: number;
   seen: string;
 };
-const limit = 16;
-const notice = "Bot Inbox: new messages. Open the inbox to review.";
+export const limit = 16;
+export const notice = "Bot Inbox: new messages. Open the inbox to review.";
 const digest = (s: string) => hash("sha256", s);
 export const fingerprint = (...parts: string[]) =>
   digest(JSON.stringify(parts));
@@ -40,12 +40,17 @@ export const exact = (
   record(v) &&
   Reflect.ownKeys(v).length === keys.length &&
   keys.every((k) => Object.hasOwn(v, k));
+export const validBot = (s: unknown): s is string =>
+  typeof s === "string" && /^[a-z][a-z0-9_]{0,23}$/.test(s);
 export const validSource = (s: unknown, bot: string): s is string =>
   typeof s === "string" &&
   s.startsWith(bot + "_") &&
   /^[0-9a-f]{32}$/.test(s.slice(bot.length + 1));
 const handle = (s: unknown): s is string =>
   typeof s === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(s);
+
+const pageKeys = (cursor?: Cursor | Position) =>
+  cursor ? ["source", "head", "after", "ids"] : ["source", "head"];
 
 // A stream is immutable and gap-free, one position per inbound creation.
 // Accept only the next bounded prefix, not a newest-first list or thread.
@@ -58,8 +63,7 @@ function page(
     return digest(id);
   },
 ) {
-  const keys = state ? ["source", "head", "after", "ids"] : ["source", "head"];
-  requireValid(exact(value, ...keys) && value.source === source);
+  requireValid(exact(value, ...pageKeys(state)) && value.source === source);
   const { head } = value;
   requireValid(typeof head === "number" && Number.isSafeInteger(head));
   requireValid(head >= (state?.head ?? 0));
@@ -379,15 +383,18 @@ export function recentBatches(
     .all(scope, at, at) as Batch[];
 }
 const event =
-  /^([tr])_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:_([1-9]\d*))?$/;
-function eventId(id: unknown) {
-  if (typeof id !== "string" || id.length > 55) throw Error();
+  /^([tr])_([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:_([1-9]\d{0,15}))?$/;
+export function eventRef(id: string) {
+  if (id.length > 55) return;
   const match = event.exec(id);
-  if (
-    !match ||
-    (match[1] === "r" ? !Number.isSafeInteger(Number(match[2])) : !!match[2])
-  )
-    throw Error();
+  if (!match) return;
+  const [, type, thread, index] = match;
+  if (type === "t") return index ? undefined : { thread };
+  const seq = Number(index);
+  if (Number.isSafeInteger(seq)) return { thread, after: seq - 1, seq };
+}
+function eventId(id: unknown) {
+  requireValid(typeof id === "string" && eventRef(id));
   return id;
 }
 
@@ -404,15 +411,7 @@ export function validatePage(
   requireValid(validSource(source, bot));
   const tagged = Object.hasOwn(value, "wake");
   const { wake, ...rest } = value;
-  if (tagged)
-    requireValid(
-      exact(
-        value,
-        ...(cursor
-          ? ["source", "head", "after", "ids", "wake"]
-          : ["source", "head", "wake"]),
-      ),
-    );
+  if (tagged) requireValid(exact(value, ...pageKeys(cursor), "wake"));
   const result = page(
     tagged ? rest : value,
     source,
@@ -538,9 +537,7 @@ export function inboxWatch(
           probe(link, undefined, signal, expected, ready),
         ));
       requireValid(valid() && sha(key));
-      requireValid(
-        typeof bot === "string" && /^[a-z][a-z0-9_]{0,23}$/.test(bot),
-      );
+      requireValid(validBot(bot));
       requireValid(await bounded(() => ready(shared)));
       const pin = fingerprint(main, key, bot) + suffix(shared);
       if (!r || r.pin === pin) return { main, key, bot, pin, shared, canReply };

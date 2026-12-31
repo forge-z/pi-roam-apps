@@ -42,24 +42,24 @@ import {
 import { fillCurrent } from "./fill.ts";
 import { loginsPlugin as plugin } from "./plugin.ts";
 
+const loginRef = { person: str(), id: str(), revision: str() };
 const Rows = plugin.table("logins", {
   version: 1,
   columns: {
-    person: str(),
-    id: str(),
-    revision: str(),
+    ...loginRef,
     url: str(),
     name: str(),
     handle: str(),
   },
   key: ["person", "id"],
 });
-// Remember replaced handles until the vault confirms removal, even after a restart.
-const Pending = plugin.table("cleanup", {
+const journal = {
   version: 1,
   columns: { person: str(), handle: str() },
   key: ["person", "handle"],
-});
+} as const;
+// Remember replaced handles until the vault confirms removal, even after a restart.
+const Pending = plugin.table("cleanup", journal);
 // One expiring capability per owner, session and HTTPS origin. No vault handles in grants.
 const scope = { person: str(), session: str(), origin: str() };
 const binding = { id: str(), revision: str(), url: str(), shape: str() };
@@ -74,6 +74,7 @@ const Sites = plugin.table("login-websites", {
   columns: { person: str(), id: str(), urls: str() },
   key: ["person", "id"],
 });
+const Staged = plugin.table("staged", journal);
 function extra(record: { urls: string } | undefined): string[] {
   return record ? JSON.parse(record.urls) : [];
 }
@@ -92,22 +93,12 @@ function credentials(bytes: Uint8Array, origin: string) {
   )
     return { username, password };
 }
-const Staged = plugin.table("staged", {
-  version: 1,
-  columns: { person: str(), handle: str() },
-  key: ["person", "handle"],
-});
-const lookup = obj({
-  person: str(),
-  id: str(),
-  revision: str(),
-  origin: str(),
-});
+const lookup = obj({ ...loginRef, origin: str() });
 export const Index = plugin.local("index", {
   version: 5,
   params: {},
   members: {
-    stage: method(obj({ person: str(), handle: str() }), str()),
+    stage: method(obj(journal.columns), str()),
     grant: method(obj({ ...scope, ...binding, days: lit(30) }), str()),
     revoke: method(obj(scope), str()),
     permit: method(obj(scope), obj({ url: str(), shape: str(), nonce: str() })),
@@ -115,15 +106,9 @@ export const Index = plugin.local("index", {
     list: method(obj({ person: str() }), arr(obj(metadata))),
     matching: method(lookup, str()),
     pending: method(obj({ person: str() }), arr(str())),
-    forget: method(obj({ person: str(), handle: str() }), str()),
+    forget: method(obj(journal.columns), str()),
     change: method(
-      obj({
-        person: str(),
-        id: str(),
-        revision: str(),
-        next: opt(obj(metadata)),
-        handle: str(),
-      }),
+      obj({ ...loginRef, next: opt(obj(metadata)), handle: str() }),
       str(),
     ),
   },
@@ -421,17 +406,12 @@ export default defineFacet((host) => {
             const safe: string[] = [];
             for (const handle of candidates) {
               if (writing.has(handle)) continue;
-              if (
-                (
-                  await tx.page(
-                    rows,
-                    query(Rows).where((r) => eq(r.handle, handle)),
-                    1,
-                  )
-                ).items.length
-              )
-                continue;
-              safe.push(handle);
+              const linked = await tx.page(
+                rows,
+                query(Rows).where((r) => eq(r.handle, handle)),
+                1,
+              );
+              if (!linked.items.length) safe.push(handle);
             }
             return safe;
           }, ctx),
@@ -474,12 +454,10 @@ export default defineFacet((host) => {
                 grants,
                 query(Grants).where((r) => eq(r.person, person)),
               ))
-                if (grant.id === id)
-                  tx.delete(grants, {
-                    person,
-                    session: grant.session,
-                    origin: grant.origin,
-                  });
+                if (grant.id === id) {
+                  const { session, origin } = grant;
+                  tx.delete(grants, { person, session, origin });
+                }
             if (old && (!next || handle))
               tx.put(pending, { person, handle: old.handle });
             if (!next) tx.delete(rows, key);

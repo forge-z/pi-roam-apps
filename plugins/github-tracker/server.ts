@@ -117,13 +117,9 @@ export default defineFacet((host) => {
             if (!found.length) await store.forgetSession({ session }, ctx);
           }
           recheck();
+          if (input.action !== "refresh") return saved;
           const name = repository(input.name);
-          if (
-            input.action !== "refresh" ||
-            !name ||
-            !saved.names.includes(name)
-          )
-            return saved;
+          if (!name || !saved.names.includes(name)) return saved;
           if (fetching)
             return {
               ...saved,

@@ -111,11 +111,13 @@ export function Editor({
   const live = useRef(true),
     locked = useRef(false),
     current = useRef<PanelState | undefined>(undefined);
-  const format = creating ?? fileFormat(state?.active ?? "");
+  const active = state?.active ?? "",
+    taken = !!state?.taken;
+  const format = creating ?? fileFormat(active);
   const { target: loaded, original = "" } = source ?? {};
   const dirty = creating ? !!value : !!loaded && value !== original;
-  function discard() {
-    return !dirty || confirm("Discard your unsaved changes?");
+  function discard(prompt = "Discard your unsaved changes?") {
+    return !dirty || confirm(prompt);
   }
   function discardButton(
     text: string,
@@ -259,8 +261,6 @@ export function Editor({
       form.current?.scrollIntoView({ block: "nearest" });
     }
   }, [busy, loaded]);
-  const active = state?.active ?? "",
-    taken = !!state?.taken;
   function fieldPath({ first, second }: Position) {
     if (format === "xlsx") return `/${first}/${second}`;
     if (format === "docx") return `/body/p[${first}]/r[${second}]`;
@@ -338,12 +338,9 @@ export function Editor({
         <button
           disabled={busy || !state}
           onClick={() => {
-            if (
-              !taken ||
-              !dirty ||
-              confirm("Discard your unsaved field and return control?")
-            )
-              act(taken ? "release" : "take");
+            if (!taken) act("take");
+            else if (discard("Discard your unsaved field and return control?"))
+              act("release");
           }}
         >
           {taken ? "Give control back" : "Take control"}

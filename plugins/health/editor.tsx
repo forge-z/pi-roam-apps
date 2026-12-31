@@ -225,6 +225,7 @@ export function PanelView({
   }
   const data = view?.data;
   const panel = view?.state === "panel";
+  const refresh = () => request(panel && data ? "sample" : "status");
   const now = (view?.now ?? 0) + age;
   const stale = age < 0 || !data || delayed(data.now, now);
   return (
@@ -244,7 +245,7 @@ export function PanelView({
               session is owner-only. Refresh to verify whether continuous
               monitoring is on.
             </p>
-            <button onClick={() => request("status")}>Refresh</button>
+            <button onClick={refresh}>Refresh</button>
           </>
         ) : (
           <p role="status">
@@ -285,7 +286,7 @@ export function PanelView({
             <button disabled={!!busy} onClick={() => request("start")}>
               {busy === "start" ? "Starting…" : "Start continuous monitoring"}
             </button>
-            <button disabled={!!busy} onClick={() => request("status")}>
+            <button disabled={!!busy} onClick={refresh}>
               Refresh
             </button>
           </div>
@@ -299,10 +300,7 @@ export function PanelView({
               : "Checks continue on the local server when you close this panel. Stop before sharing."}
           </p>
           <div className={css.controls}>
-            <button
-              disabled={!!busy}
-              onClick={() => request(panel ? "sample" : "status")}
-            >
+            <button disabled={!!busy} onClick={refresh}>
               {busy ? "Checking…" : "Refresh"}
             </button>
             <button onClick={() => request("stop")}>Stop &amp; clear</button>

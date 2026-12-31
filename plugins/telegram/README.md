@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.32.0 — Optional Pi Scheduler 0.14.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.32.1 — Optional Pi Scheduler 0.14.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -187,27 +187,29 @@ Empty checks cost a slot but send nothing and use no AI. Only new failed reminde
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.32.0. Open **Tools → Bot Inbox**, not Crons.
+[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.32.0+. Open **Tools → Bot Inbox**, not Crons.
 
 **Tools → Bot Inbox → Availability** lists private watches for the same owner and Telegram user. `idle` and `busy` describe the last scheduled-work tick, not model reachability. The watch menu counts confirmed agent starts or alerts. Use Pi Bot Inbox 0.4.0.
 
-### Optional subagent follow-ups · 0.25.2
+### Optional subagent follow-ups · 0.32.1
 
 **Off by default.** With owner approval, set `"followups":true` on the intended private bot binding. Check **Status → Subagent follow-ups** before starting work. This switch only changes delivery. It does not start an agent, change tools or authorize actions. For short tasks prefer native `wait: true` so the result stays in the original turn.
 
 If you expect a follow-up, ask for an initial text reply. A successful **reaction-only** first reply ends tracking. A reaction accompanied by text does not.
 
-A new, single, unquoted text can start one watch in an idle owner-only session. If the main agent starts **one to eight fresh native subagents in that turn**, including parallel spawns in one script, the original reply can close normally. The bridge can send one more message: the main agent's last settled answer after **every** child reports. Intermediate main answers stay in Pi Roam, even when reports arrive out of order or several settle together. If reports overtake the initial poll, only the verified completion may arrive. No forwarding of child messages, tools, thinking or web turns. A verbatim copy of any whole child answer is suppressed; this is not a content filter for what the main agent writes.
+A new, single, unquoted text can start one watch in an idle owner-only session. If the main agent starts **one to sixteen fresh native subagents in that turn**, including parallel spawns in one script, the original reply can close normally. The bridge can send one more message: the main agent's last settled answer after **every** child reports. Intermediate main answers stay in Pi Roam, even when reports arrive out of order or several settle together. If reports overtake the initial poll, only the verified completion may arrive. No forwarding of child messages, tools, thinking or web turns. A verbatim copy of any whole child answer is suppressed; this is not a content filter for what the main agent writes.
 
 - The worker observes new Durable submissions, the exact set of successful spawn conversation IDs and each child's assignment and ownership. Each report must be admitted in the commit that completes its own carrier. The worker checks native authors and the settled answer ID for every input. No inference from message wording, names alone or timestamps.
-- In the default single-round mode, an unrelated input, reset, later-turn spawn, ninth child, fork, reused child, failed or missing report, ambiguous group or changed binding, access, sharing, workspace, main, model, location or Pi Tasks checklist revision cancels delivery. The optional Tasks check uses the owner's read access; no checklist content is saved or sent. Any later Telegram update takes priority, including commands. No watch for batches, replies, attachments, reactions, scheduled work or recovered requests.
+- In the default single-round mode, an unrelated input, reset, later-turn spawn, seventeenth child, fork, reused child, failed or missing report, ambiguous group or changed binding, access, sharing, workspace, main, model, location or (for a later follow-up) Pi Tasks checklist revision cancels delivery. The optional Tasks check uses the owner's read access; no checklist content is saved or sent. Any later Telegram update takes priority, including commands. No watch for batches, replies, attachments, reactions, scheduled work or recovered requests.
 - Checks run after empty long polls (normally up to 25 seconds apart), for up to 60 minutes from the request. Limit: 400 entries per checked conversation and one plain-text message up to 4,000 UTF-16 units. Sound settings apply. The watch lives in memory; reloads and interruptions can lose it. The checkpoint reserves delivery before the one send attempt, without message bodies. No retry, replay, `/file` cache or backlog for follow-ups. If uncertain, check the session in Pi Roam.
 
 **0.23.1** · Whitespace-only chunks are no longer sent as separate messages.
 
 ### Extended rounds · 0.24.0
 
-With separate owner approval add `"followupRounds":true` alongside `"followups":true` on one private pairing. Off by default. While reports are still pending, up to three more single plain texts from that same verified owner, bot and topic can join the watch. This is one group, not parallel inboxes: a new request can add fresh children (eight total), and the main agent can assign up to two further rounds per child after its prior report. Each additional input must match its own Durable request, author and answer. Each new assignment requires a distinct native carrier and its exact report. Old, unrelated or forked children never qualify. No extra agent work starts automatically.
+With separate owner approval add `"followupRounds":true` alongside `"followups":true` on one private pairing. Off by default. While reports are still pending, up to three more single plain texts from that same verified owner, bot and topic can join the watch. This is one group, not parallel inboxes: a new request can add fresh children (sixteen total), and the main agent can assign up to two further rounds per child after its prior report. Each additional input must match its own Durable request, author and answer. Each new assignment requires a distinct native carrier and its exact report. Old, unrelated or forked children never qualify. No extra agent work starts automatically.
+
+**When reports arrive before the first answer:** if every report settles to the original Telegram answer, that answer can be delivered once instead of being discarded as mixed input. With extended rounds, the same run can also include up to 16 verified notes to main from those children and new instructions while a child is working. Several instructions can share one child answer and one report. Only the main synthesis is sent, never a separate note or raw report. An unrelated input still blocks delivery. Progress on the same Tasks board is allowed for this original answer only; a different board or loss of access blocks it. Later follow-ups still require an unchanged revision.
 
 The original 60-minute clock, private session, access, plan, model and size guards still apply. Only one final main synthesis is eligible, never an ordinary reply again. Typed `/status`, `/menu`, `/help`, `/quiet` and `/sound` can preserve the watch; other commands, callbacks, unproven inputs and ambiguity can still interrupt it. A new input arriving after the result is already ready can supersede it. No replay after a reload. **Status** shows the live checkpoint and last recorded problem, not a read receipt.
 
@@ -229,4 +231,4 @@ With Usage 0.1.9 and Scheduler 0.13.0, chat exclusions also block Status quota r
 
 ### History in Pi Roam
 
-With Telegram 0.32.0, Scheduler 0.14.0 and Bot Inbox 0.4.0 can verify the active private binding for their history panes. Dispatch and answer signals carry no message text. A matched agent answer does not prove recipient delivery. History does not start monitoring, replay actions or require Memory.
+With Telegram 0.32.1, Scheduler 0.14.0 and Bot Inbox 0.4.0 can verify the active private binding for their history panes. Dispatch and answer signals carry no message text. A matched agent answer does not prove recipient delivery. History does not start monitoring, replay actions or require Memory.

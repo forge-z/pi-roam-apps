@@ -106,7 +106,7 @@ export function adapter(
     if (item === null) return "none";
     if (!item.id || !Number.isSafeInteger(item.revision))
       throw Error("Invalid checklist");
-    return [item.id, item.revision];
+    return { id: item.id, revision: item.revision };
   }
   return {
     watch: async ({ conversation, tag }) => {
@@ -123,9 +123,11 @@ export function adapter(
             throw Error("Workspace changed");
           const settings = await defined(agent.settings, root);
           const local = settings.rows.find((x) => x.conversation === main);
+          const board = await plan(root);
           return {
             main,
             thing,
+            revision: typeof board === "string" ? undefined : board.revision,
             stamp: JSON.stringify([
               thing,
               main,
@@ -134,7 +136,7 @@ export function adapter(
               agent.location.value,
               agent.model.value,
               local,
-              await plan(root),
+              typeof board === "string" ? board : [board.id],
             ]),
           };
         }, deadline());
@@ -164,8 +166,14 @@ export function adapter(
         w.start(async () => close());
         void w.closed.then(close);
       }
-      const matches = async () =>
-        !closed && (await snapshot()).stamp === before.stamp && !closed;
+      const valid = (now: typeof before, inline = false) => {
+        return (
+          !closed &&
+          now.stamp === before.stamp &&
+          (inline || now.revision === before.revision)
+        );
+      };
+      const matches = async () => !closed && valid(await snapshot());
       try {
         await guard(Workspace, { workspace: session }, (ref) => ref.info);
         await guard(SessionAccess, { session, callerKey }, (ref) => ref.answer);
@@ -200,9 +208,14 @@ export function adapter(
           },
           async check() {
             const no = { kind: "skip" as const, text: "" };
-            if (!(await matches())) return no;
+            // The original answer can advance its own checklist. A later
+            // follow-up still requires the original revision as well as identity.
+            if (closed) return no;
+            const start = await snapshot();
+            if (!valid(start, true)) return no;
             const result = await remote.check({}, deadline());
-            if (closed || (result.kind === "reply" && !(await matches())))
+            const inline = result.kind === "inline";
+            if (!valid(start, inline) || !valid(await snapshot(), inline))
               return no;
             return result;
           },

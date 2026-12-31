@@ -1,6 +1,6 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.32.0
+# Pi Telegram 0.32.1
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
@@ -183,27 +183,29 @@ Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram nov
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.32.0. Use **Tools → Bot Inbox**, fora de Crons.
+[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.32.0+. Use **Tools → Bot Inbox**, fora de Crons.
 
 **Tools → Bot Inbox → Availability** mostra monitores privados do mesmo titular e da mesma conta do Telegram. `idle` e `busy` descrevem o último ciclo de trabalho agendado, não a disponibilidade do modelo. O menu do monitor mostra quantos inícios de agente ou avisos foram confirmados. Use Pi Bot Inbox 0.4.0.
 
-### Retorno opcional de subagente · 0.25.2
+### Retorno opcional de subagente · 0.32.1
 
 **Desativado por padrão.** Com autorização do dono, defina `"followups":true` no vínculo do bot privado escolhido. Confira **Status → Subagent follow-ups** antes de começar. A opção só muda a entrega. Não inicia agentes, não altera ferramentas nem autoriza ações. Para tarefas curtas, prefira `wait: true` na chamada nativa para receber o resultado no turno original.
 
 Se você espera um retorno, peça uma primeira resposta em texto. Se o Telegram aceitar **apenas uma reação** como primeira resposta, sem texto, o acompanhamento termina. Uma reação acompanhada de texto não interrompe o acompanhamento.
 
-Uma mensagem de texto nova, individual e sem citação pode iniciar um acompanhamento em uma sessão ociosa e exclusiva do dono. Se o agente principal iniciar **de um a oito subagentes nativos com contexto novo nesse turno**, inclusive em paralelo no mesmo script, a primeira resposta pode encerrar o turno normalmente. A ponte pode enviar mais uma mensagem: a última resposta concluída do agente principal depois dos relatórios de **todos** os subagentes. As respostas intermediárias ficam no Pi Roam, mesmo se os relatórios chegarem fora de ordem ou se o agente responder a vários de uma vez. Se os relatórios chegarem antes da primeira consulta, pode chegar só a conclusão verificada. A ponte não encaminha mensagens do subagente, saídas de ferramentas, raciocínio ou conversas da web. Uma cópia literal da resposta inteira de qualquer subagente é descartada; isso não filtra o conteúdo que o agente principal escrever.
+Uma mensagem de texto nova, individual e sem citação pode iniciar um acompanhamento em uma sessão ociosa e exclusiva do dono. Se o agente principal iniciar **de um a dezesseis subagentes nativos com contexto novo nesse turno**, inclusive em paralelo no mesmo script, a primeira resposta pode encerrar o turno normalmente. A ponte pode enviar mais uma mensagem: a última resposta concluída do agente principal depois dos relatórios de **todos** os subagentes. As respostas intermediárias ficam no Pi Roam, mesmo se os relatórios chegarem fora de ordem ou se o agente responder a vários de uma vez. Se os relatórios chegarem antes da primeira consulta, pode chegar só a conclusão verificada. A ponte não encaminha mensagens do subagente, saídas de ferramentas, raciocínio ou conversas da web. Uma cópia literal da resposta inteira de qualquer subagente é descartada; isso não filtra o conteúdo que o agente principal escrever.
 
 - O worker observa as novas entradas do Durable, o conjunto exato dos IDs de conversas criadas com sucesso, a atribuição de cada tarefa e o vínculo com a conversa principal. Confere se cada tarefa de entrega terminou na mesma transação que admitiu seu relatório, além dos autores nativos e do ID da resposta concluída para cada entrada. Não deduz o vínculo pelo texto, só pelo nome ou pelo horário.
-- No modo padrão de uma rodada, entrada sem vínculo, reinício do contexto, novo subagente em turno posterior, nono subagente, bifurcação, reutilização de subagente, relatório ausente ou falha na comprovação do grupo cancela o envio. O mesmo vale para mudanças de vínculo, acesso, compartilhamento, espaço, conversa principal, modelo, local de trabalho ou revisão da lista do Pi Tasks. A consulta opcional ao Tasks usa a permissão de leitura do dono, sem salvar ou enviar o conteúdo da lista. Qualquer atualização posterior do Telegram tem prioridade, inclusive comandos. Não há acompanhamento de mensagens agrupadas, respostas, anexos, reações, agendamentos nem pedidos recuperados.
+- No modo padrão de uma rodada, entrada sem vínculo, reinício do contexto, novo subagente em turno posterior, décimo sétimo subagente, bifurcação, reutilização de subagente, relatório ausente ou falha na comprovação do grupo cancela o envio. O mesmo vale para mudanças de vínculo, acesso, compartilhamento, espaço, conversa principal, modelo, local de trabalho ou, para um retorno posterior, revisão da lista do Pi Tasks. A consulta opcional ao Tasks usa a permissão de leitura do dono, sem salvar ou enviar o conteúdo da lista. Qualquer atualização posterior do Telegram tem prioridade, inclusive comandos. Não há acompanhamento de mensagens agrupadas, respostas, anexos, reações, agendamentos nem pedidos recuperados.
 - A verificação ocorre após consultas sem novas mensagens (em geral a cada 25 segundos), por até 60 minutos a partir do pedido. Limites: 400 entradas por conversa verificada e uma mensagem de texto simples de até 4.000 unidades UTF-16. As regras de som continuam valendo. O acompanhamento fica em memória e pode se perder em recargas ou interrupções. O registro local reserva a entrega antes da única tentativa de envio, sem guardar o texto. Não há reenvio, recuperação retroativa ou cópia para `/file`. Na dúvida, consulte a sessão no Pi Roam.
 
 **0.23.1** · Trechos só com espaços ou quebras de linha não geram mensagens separadas.
 
 ### Rodadas adicionais · 0.24.0
 
-Com autorização específica do dono, adicione `"followupRounds":true` junto de `"followups":true` em um vínculo privado. Vem desligado. Enquanto houver relatórios pendentes, até três novas mensagens individuais de texto simples do mesmo dono, bot e tópico podem entrar no acompanhamento. É um único grupo: os novos pedidos podem criar subagentes (oito no total), e o agente principal pode pedir até duas revisões adicionais por subagente depois do relatório anterior. Cada pedido precisa corresponder à sua própria entrada, autor e resposta no Durable. Cada revisão exige uma nova tarefa de entrega e seu relatório exato. Subagentes antigos, externos ou bifurcados não entram. Nenhum trabalho começa automaticamente.
+Com autorização específica do dono, adicione `"followupRounds":true` junto de `"followups":true` em um vínculo privado. Vem desligado. Enquanto houver relatórios pendentes, até três novas mensagens individuais de texto simples do mesmo dono, bot e tópico podem entrar no acompanhamento. É um único grupo: os novos pedidos podem criar subagentes (dezesseis no total), e o agente principal pode pedir até duas revisões adicionais por subagente depois do relatório anterior. Cada pedido precisa corresponder à sua própria entrada, autor e resposta no Durable. Cada revisão exige uma nova tarefa de entrega e seu relatório exato. Subagentes antigos, externos ou bifurcados não entram. Nenhum trabalho começa automaticamente.
+
+**Quando os relatórios chegam antes da primeira resposta:** se todos estiverem vinculados à resposta do pedido original do Telegram, a ponte pode enviá-la uma única vez. Com rodadas adicionais, o mesmo turno também aceita até 16 notas verificadas desses subagentes ao agente principal e novas instruções enquanto eles trabalham. Várias instruções podem gerar uma única resposta e um só relatório. A ponte envia apenas a síntese do agente principal, nunca as notas ou os relatórios separados. Uma entrada sem vínculo continua bloqueando o envio. Somente para a resposta original, o plano pode avançar no mesmo quadro do Tasks. A troca de quadro ou a perda de acesso bloqueia o envio. Retornos posteriores ainda exigem a mesma revisão.
 
 Continuam valendo os 60 minutos do pedido original e as verificações de privacidade, acesso, plano, modelo e tamanho. A ponte pode entregar uma única síntese final, sem repetir respostas já enviadas. Os comandos digitados `/status`, `/menu`, `/help`, `/quiet` e `/sound` podem manter o acompanhamento. Outros comandos, botões, entradas não comprovadas ou ambíguas ainda podem interrompê-lo. Uma nova mensagem depois de o resultado já estar pronto pode substituí-lo. Não há reenvio após recarga. **Status** mostra o estado registrado e o último problema, não uma confirmação de leitura.
 
@@ -225,4 +227,4 @@ Com Usage 0.1.9 e Scheduler 0.13.0, as exclusões do chat também bloqueiam as c
 
 ### Histórico no Pi Roam
 
-Com a versão 0.32.0, o Scheduler 0.14.0 e o Bot Inbox 0.4.0 podem consultar o vínculo privado ativo para exibir seus históricos. Os sinais de início e resposta não contêm mensagens. Uma resposta do agente não confirma a entrega ao destinatário. O histórico não ativa monitoramento, não repete ações e não depende de Memory.
+Com a versão 0.32.1, o Scheduler 0.14.0 e o Bot Inbox 0.4.0 podem consultar o vínculo privado ativo para exibir seus históricos. Os sinais de início e resposta não contêm mensagens. Uma resposta do agente não confirma a entrega ao destinatário. O histórico não ativa monitoramento, não repete ações e não depende de Memory.

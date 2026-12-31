@@ -331,3 +331,28 @@ test("only verified status and sound commands keep a pending group; muted follow
   assert.deepEqual(f.sent, [{ text: "Completed", silent: true }]);
   assert.equal(f.s.state.watching, undefined);
 });
+
+test("same-turn synthesis is reserved once, only in place of a skipped direct reply", async () => {
+  for (const mode of ["inline", "sent", "changed", "queued"]) {
+    const f = fixture();
+    if (mode !== "sent") f.pi.inspect = async () => ({ kind: "skip" });
+    if (mode === "queued") f.api.peek = async () => [{}];
+    let checks = 0;
+    f.pi.watch = async () => ({
+      close() {},
+      check: async () => ({
+        kind: ++checks === 2 && mode === "changed" ? "reply" : "inline",
+        text: "Synthesis",
+      }),
+    });
+    await f.run();
+    await f.run();
+    await f.run();
+    await f.run(f.make());
+    assert.deepEqual(
+      f.sent,
+      mode === "inline" ? [{ text: "Synthesis", silent: true }] : [],
+      mode,
+    );
+  }
+});

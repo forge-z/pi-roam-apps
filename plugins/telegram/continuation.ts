@@ -28,7 +28,7 @@ import { telegramTag } from "./progress.ts";
 export const skip = { kind: "skip", text: "" } as const;
 const wait = { kind: "wait", text: "" } as const;
 
-const maximumChildren = 8;
+const maximumChildren = 16;
 type Round = {
   assignment?: SubmissionId;
   carrier?: TaskId;
@@ -41,6 +41,8 @@ type Chain = {
   added: Set<SubmissionId>;
   original?: SubmissionId;
   children: Map<ConversationId, Child>;
+  notes: Set<SubmissionId>;
+  inlineOnly?: boolean;
   invalid?: boolean;
 };
 
@@ -51,7 +53,13 @@ const history = (child: Child) => [...(child.previous ?? []), child];
 // the same commit. Never pair by completion order (or by name).
 export function receipts(main: ConversationId, rounds = false) {
   const children = new Map<ConversationId, Child>();
-  const chain: Chain = { children, rounds, tags: [], added: new Set() };
+  const chain: Chain = {
+    children,
+    rounds,
+    tags: [],
+    added: new Set(),
+    notes: new Set(),
+  };
   const links = () => children.values().flatMap(history);
   function join(first: string, next: string) {
     const a = telegramTag.exec(chain.tags.at(-1) ?? first),
@@ -104,9 +112,9 @@ export function receipts(main: ConversationId, rounds = false) {
           rounds &&
           child.assignment &&
           child.assignment !== sub.id &&
-          child.report &&
           (child.previous?.length ?? 0) < 2
         ) {
+          if (!child.report) chain.inlineOnly = true;
           const { assignment, carrier, report } = child;
           (child.previous ??= []).push({ assignment, carrier, report });
           delete child.assignment;
@@ -126,7 +134,12 @@ export function receipts(main: ConversationId, rounds = false) {
         continue;
       }
       if (!chain.original) chain.original = sub.id;
-      if (sub.id === chain.original || chain.added.has(sub.id)) continue;
+      if (
+        sub.id === chain.original ||
+        chain.added.has(sub.id) ||
+        chain.notes.has(sub.id)
+      )
+        continue;
       const group = links().toArray();
       if (group.some((link) => link.report === sub.id)) continue;
       const matches = group.filter(
@@ -140,7 +153,14 @@ export function receipts(main: ConversationId, rounds = false) {
               change.value.state.outcome.status === "completed",
           ),
       );
-      if (!matches.length && chain.added.size < chain.tags.length)
+      if (
+        rounds &&
+        !matches.length &&
+        /^subagent:[1-9]\d*$/.test(sub.requestId ?? "")
+      ) {
+        if (chain.notes.size >= maximumChildren) chain.invalid = true;
+        else chain.notes.add(sub.id);
+      } else if (!matches.length && chain.added.size < chain.tags.length)
         chain.added.add(sub.id);
       else if (matches.length !== 1 || matches[0]!.report) chain.invalid = true;
       else matches[0]!.report = sub.id;
@@ -208,6 +228,7 @@ async function verifyChild(
   child: ConversationId,
   link: Child,
   initial: EntryId,
+  inlineOnly: boolean,
 ) {
   const edge = await tx.conversation(child);
   if (
@@ -228,14 +249,16 @@ async function verifyChild(
     entry: EntryId;
     answer: EntryId;
     raw: string;
-    carrier: TaskId;
   }[] = [];
+  // Native steers can settle together. One atomic report per distinct
+  // child answer, not per submission: either carrier may publish it first.
+  let shared: EntryId | undefined;
+  let receipt: SubmissionId | undefined;
   let cursor = 0;
   for (const { assignment, carrier, report } of history(link)) {
-    if (!assignment || !carrier || !report) return;
+    if (!assignment || !carrier) return;
     const task = await tx.task(carrier),
-      a = await tx.submission(assignment),
-      r = await tx.submission(report);
+      a = await tx.submission(assignment);
     if (
       task?.id !== carrier ||
       task.conversationId !== main ||
@@ -249,16 +272,13 @@ async function verifyChild(
       a.answer <= a.entry ||
       a.conversationId !== child ||
       a.notify?.taskId !== carrier ||
-      r?.type !== "input" ||
-      r.id !== report ||
-      r.status !== "done" ||
-      r.conversationId !== main ||
-      r.entry <= a.answer ||
-      r.answer <= r.entry
+      (shared && a.answer !== shared) ||
+      (receipt && report)
     )
       return;
+    receipt ??= report;
     const prev = proofs.at(-1);
-    if (prev) {
+    if (prev || shared) {
       const input = task.input as {
         to?: number;
         first?: boolean;
@@ -274,7 +294,8 @@ async function verifyChild(
         input.from !== undefined ||
         input.waits !== undefined ||
         a.requestId !== `subagent:${carrier}:1` ||
-        a.entry <= prev.entry
+        // The original run may steer again before a previous report is placed.
+        (prev && a.entry <= prev.entry && !inlineOnly)
       )
         return;
       while (CompactionEntry.is(work.items[cursor])) cursor++;
@@ -290,16 +311,36 @@ async function verifyChild(
     )
       return;
     while (cursor < work.items.length && work.items[cursor]!.id < a.answer) {
-      const e = work.items[cursor++]!;
+      const e = work.items[cursor]!;
+      if (inputAuthor(e)) break; // Must match the next observed assignment below.
       if (e.conversationId !== child || !internal(e)) return;
+      cursor++;
     }
+    if (work.items[cursor] && work.items[cursor]!.id < a.answer) {
+      shared = a.answer;
+      continue;
+    }
+    if (!receipt) return;
+    const r = await tx.submission(receipt);
+    if (
+      r?.type !== "input" ||
+      r.id !== receipt ||
+      r.status !== "done" ||
+      r.conversationId !== main ||
+      r.entry <= a.answer ||
+      r.answer <= r.entry
+    )
+      return;
+    shared = undefined;
+    receipt = undefined;
     const end = work.items[cursor++];
     if (end?.id !== a.answer || end.conversationId !== child) return;
     const raw = finalText(end, "continuation");
     if (!raw) return;
-    proofs.push({ entry: r.entry, answer: r.answer, raw, carrier });
+    proofs.push({ entry: r.entry, answer: r.answer, raw });
   }
   if (
+    shared ||
     work.items
       .slice(cursor)
       .some((e) => e.conversationId !== child || !CompactionEntry.is(e))
@@ -364,9 +405,9 @@ export async function completion(
     missing.set(key, turn[1]);
     if (!link.report) {
       const task = await tx.task(link.carrier);
-      if (!task || task.state.status === "terminal" || task.abortRequested)
-        return skip;
-      pending = true;
+      if (!task || task.abortRequested) return skip;
+      if (task.state.status !== "terminal") pending = true;
+      else if (!link.previous) return skip;
     }
   }
   // A partial group, even with several settled main answers, never qualifies.
@@ -380,14 +421,65 @@ export async function completion(
     const key = conversationKey(id);
     const end = missing.get(key);
     if (end === undefined) return skip;
-    const proofs = await verifyChild(tx, main, id, link, end);
+    const proofs = await verifyChild(
+      tx,
+      main,
+      id,
+      link,
+      end,
+      !!chain.inlineOnly,
+    );
     if (!proofs) return skip;
-    for (const [index, proof] of proofs.entries()) {
+    for (const round of history(link).slice(1)) repeats.push(round.carrier!);
+    for (const proof of proofs) {
       if (reports.has(proof.entry)) return skip;
-      if (index) repeats.push(proof.carrier);
       reports.set(proof.entry, { key, answer: proof.answer });
       if (proof.raw.length <= 4000) raw.push(proof.raw);
     }
+  }
+  // A child can send a note before its final report. Prove the exact
+  // native send task; a conversation author or a matching name is not proof.
+  const notes = new Map<EntryId, ConversationId>();
+  for (const id of chain.notes) {
+    const s = await tx.submission(id);
+    if (
+      s?.type !== "input" ||
+      s.id !== id ||
+      s.conversationId !== main ||
+      s.status !== "done" ||
+      s.answer !== initial ||
+      s.entry >= initial
+    )
+      return skip;
+    const taskId = Number(s.requestId?.slice("subagent:".length)) as TaskId;
+    if (
+      !Number.isSafeInteger(taskId) ||
+      s.requestId !== `subagent:${taskId}` ||
+      taskId >= s.entry
+    )
+      return skip;
+    const task = await tx.task(taskId);
+    const call = (
+      task?.input as {
+        call?: { name?: string; arguments?: { to?: string; message?: string } };
+      } | null
+    )?.call;
+    if (
+      task?.id !== taskId ||
+      task.kind !== "pi.tool" ||
+      task.abortRequested ||
+      task.state.status !== "terminal" ||
+      task.state.outcome.status !== "completed" ||
+      !children.has(task.conversationId) ||
+      taskId <= task.conversationId ||
+      call?.name !== "pi__subagents__tools__send" ||
+      call.arguments?.to !== "main" ||
+      typeof call.arguments.message !== "string" ||
+      notes.has(s.entry)
+    )
+      return skip;
+    raw.push(call.arguments.message.trim());
+    notes.set(s.entry, task.conversationId);
   }
   const page = await tx.scanEntries(
     { conversationId: main, minEntryId: b.entry.id, order: "ascending" },
@@ -399,6 +491,11 @@ export async function completion(
   let active: EntryId | undefined = initial;
   let text = "";
   let request = true;
+  const inline =
+    !chain.tags.length &&
+    reports.size > 0 &&
+    reports.values().every((r) => r.answer === initial);
+  if (!inline && (chain.inlineOnly || notes.size)) return skip;
   turns.delete(b.entry.id);
   for (const e of page.items) {
     if (e.conversationId !== main) return skip;
@@ -410,6 +507,20 @@ export async function completion(
       request = true;
       text = "";
       turns.delete(e.id);
+      continue;
+    }
+    const note = notes.get(e.id);
+    if (note) {
+      const who = inputAuthor(e);
+      if (
+        who?.kind !== "conversation" ||
+        who.main ||
+        who.conversation !== conversationKey(note) ||
+        who.name !== settings.conversations.get(who.conversation)?.name ||
+        active !== initial
+      )
+        return skip;
+      notes.delete(e.id);
       continue;
     }
     const report = reports.get(e.id);
@@ -428,7 +539,7 @@ export async function completion(
     } else if (e.id === active) {
       const answer = finalText(e, "continuation");
       if (!answer) return skip;
-      if (!request) text = answer;
+      if (!request || inline) text = answer;
       request = false;
       active = undefined;
     } else if (
@@ -446,10 +557,11 @@ export async function completion(
     repeats.sort((a, b) => a - b).some((id, i) => id >= sends[i]!) ||
     missing.size ||
     reports.size ||
+    notes.size ||
     !text ||
     text.length > 4000 ||
     raw.some((body) => text.includes(body))
   )
     return skip;
-  return { kind: "reply" as const, text };
+  return { kind: inline ? "inline" : "reply", text } as const;
 }

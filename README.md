@@ -6,7 +6,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 
 | Plugin | What it does | Version | Tested against | Install with an agent |
 | --- | --- | --- | --- | --- |
-| [Pi Ask](plugins/ask/) | One-time clarification buttons in the private main chat and optional Pi Telegram. | 0.1.4 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |
+| [Pi Ask](plugins/ask/) | Private clarification choices with drafts and partial replies on the web. Optional single questions in Telegram. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |
 | [Pi Backups](plugins/backups/) | Owner-only file checks and offline encrypted copies for Scheduler, Proactive, Telegram and optional Pi Skills drafts. | 0.3.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/backups/SKILL.md) |
 | [Pi Bot Inbox](plugins/bot-inbox/) | **Requires the Bot Inbox app in Executor via MCP and Pi Telegram.** Private watches, optional direct replies and batch history. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/bot-inbox/SKILL.md) |
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.10 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
@@ -15,11 +15,11 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Logins](plugins/logins/) | Owner-only website logins backed by Pi Secrets. | 0.5.7 | Pi Roam 1.12.0 | [Installation skill](plugins/logins/SKILL.md) |
 | [Pi Health](plugins/health/) | Owner-only tool error tracking and on-demand server CPU, memory and disk readings. | 0.3.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/health/SKILL.md) |
 | [Token Speed](plugins/token-speed/) | Last model request’s output tokens per second beside the cost. | 0.1.6 | Pi Roam 1.12.0 | [Installation skill](plugins/token-speed/SKILL.md) |
-| [Pi Memory](plugins/memory/) | Independent notebooks, explicit project links, local search, decisions and optional Dream reviews. | 1.7.7 | Pi Roam 1.12.0 | [Installation skill](plugins/memory/SKILL.md) |
+| [Pi Memory](plugins/memory/) | Independent notebooks, search with note-revision citations, private decisions and optional Dream reviews. | 1.8.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/) | Private chat, bot exceptions and verified dispatch and answer signals for Cron and Inbox history. | 0.32.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/) | Subscription usage via official CLIs. Web pace estimates when the quota window is known. Optional Telegram Status. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/) | Telegram reminders, approved AI schedules, delivery checks and private history including isolated runs. | 0.14.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/scheduler/SKILL.md) |
-| [Pi Tasks](plugins/tasks/) | Local chat checklist, next step and optional progress card. | 0.1.9 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
+| [Pi Tasks](plugins/tasks/) | Session checklist and interactive Kanban board with one current step. No background work. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Fallback](plugins/fallback/) | Opt-in automatic routing for explicit usage limits in private chat, plus manual answer recovery. | 0.2.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Bounded checklist runs. Private evidence reviews and deadlines survive restarts; approval does not. | 0.4.8 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
 | [Pi GitHub Tracker](plugins/github-tracker/) | Manually refresh open pull requests and issues from public GitHub repositories in a private chat. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/github-tracker/SKILL.md) |

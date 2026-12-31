@@ -6,7 +6,7 @@ Crie um caderno nesta conversa ou compartilhe um caderno entre as sessões de um
 
 Desde a versão 1.5.1, o painel fica em inglês. **Notes** mostra as notas, **Dream** revisa este caderno, **Telegram** controla o padrão separado dos bots privados para o proprietário e **Settings** reúne captura, detalhes avançados e transferência em JSON. Abrir uma seção não concede autorização.
 
-[Instalar e verificar](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.12.0
+[Instalar e verificar](SKILL.md) · Plugin `forge.memory` 1.8.0 · Pi Roam 1.12.0
 
 > Crie um caderno nesta sessão. Lembre que o projeto usa português brasileiro. Mostre a nota e a origem.
 
@@ -15,6 +15,17 @@ Para compartilhar memórias de um projeto, crie o caderno no workspace do projet
 Use `make` para criar, `remember` para salvar ou corrigir, `recall` para buscar e `forget` para excluir. A interface permite editar notas manuais e consultar o histórico. Cada caderno comporta 100 notas de até 500 caracteres. Em caso de conflito de revisão, releia antes de corrigir. [Referência das ferramentas](README.md#agent-tools).
 
 Todos os leitores do caderno veem todas as notas. Editores podem alterá-las. Uma sessão compartilhada não é privada por pessoa. Não salve segredos: o filtro é parcial. A origem é declarada e não verificada. Apagar uma nota não apaga conversas nem backups.
+
+## Como citar uma nota · 1.8.0
+
+Em **Notes**, pesquise por palavras ou pela chave da nota. Filtre por tipo ou desative **Related** para ver só correspondências literais. Abra **Cite this note → Copy citation**. Cole a referência na busca do mesmo caderno para conferir a revisão. Se a nota mudou, mesmo que alguém tenha restaurado o texto antigo, a referência está desatualizada. Busque de novo e confira o texto antes de citar. Se a nota foi apagada ou é de outro caderno, a busca não abre outra nota no lugar dela.
+
+A referência identifica o caderno, a chave, a revisão e o trecho da nota. Ela contém identificadores, **não o texto nem o rótulo de origem**. Compartilhe só com o público previsto. Ela não concede acesso, não comprova autoria nem confirma se a informação é verdadeira. O destaque abrange a primeira ocorrência de cada termo no texto original. Se a busca depender da chave ou da origem, se o resultado for uma sugestão relacionada ou se a busca estiver vazia, a referência abrange a nota inteira.
+
+- `search`: informe `book` e `query`. A resposta traz o total e até dez notas atuais com chave, texto, revisão, tipo de correspondência, `citation` e intervalo `text.slice(start, end)` (unidades UTF-16, a partir de zero, sem incluir `end`). Use `offset` para paginar, `related: 1` para acrescentar sugestões e `kind` para filtrar: `all` (padrão), `manual`, `auto`, `episode` ou `procedure`.
+- `resolve`: informe `book` e a `citation` exata. Só `current` retorna a nota em `hit`. `stale` (revisão antiga), `missing` (nota ausente), `wrong-book` (outro caderno) e `invalid` (referência inválida) não retornam conteúdo.
+
+A consulta manual é local e limitada a **um** caderno acessível, mesmo com a captura desligada. Não inclui histórico de revisões, configurações `memory.*`, decisões privadas, dados dos bots privados nem transcrições. As permissões de leitura e o controle **Memory access** continuam valendo. Não há novo índice, importação, chamada de IA nem mudança na captura, nos vínculos com projetos, na recuperação automática ou no Dream. O modelo da sessão pode ver os resultados das ferramentas.
 
 ## Preferências automáticas (0.2.0)
 

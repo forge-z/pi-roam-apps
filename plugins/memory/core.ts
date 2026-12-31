@@ -84,6 +84,15 @@ export function recall(
   offset = 0,
   semantic = false,
 ) {
+  const { total, notes } = searchPage(data, query, offset, semantic);
+  return { total, notes };
+}
+export function searchPage(
+  data: Snapshot,
+  query: string,
+  offset: number,
+  semantic: boolean,
+) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const notes = stored(data);
   const matches = notes.filter((n) => {
@@ -91,6 +100,7 @@ export function recall(
     const line = fold([n.key, n.text, n.source].join(" "));
     return words.every((w) => line.includes(w));
   });
+  const literal = matches.length;
   if (semantic && query.trim()) {
     const exact = new Set(matches.map((n) => n.key));
     const ranked = search(
@@ -101,6 +111,7 @@ export function recall(
   }
   return {
     total: matches.length,
+    literal,
     notes: parse(matches.slice(offset, offset + 10)),
   };
 }

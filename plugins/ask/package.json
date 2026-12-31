@@ -1,9 +1,9 @@
 {
   "name": "forge-ask",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "One-time clarification choices for the private main conversation.",
+  "description": "Private clarification choices with partial replies and owner-only drafts.",
   "keywords": [
     "pi-roam-plugin"
   ],

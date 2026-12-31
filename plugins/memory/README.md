@@ -6,13 +6,21 @@ Keep a small notebook for one conversation or share it with the sessions of a wo
 As of 1.5.1 the panel is in English. **Notes** shows saved content, **Dream** reviews this notebook, **Telegram** manages the separate private bot default for eligible owners, and **Settings** contains capture, advanced details and JSON transfer. Opening a section never grants consent.
 
 
-[Install and verify](SKILL.md) · Plugin `forge.memory` · Pi Roam 1.12.0
+[Install and verify](SKILL.md) · Plugin `forge.memory` 1.8.0 · Pi Roam 1.12.0
 
 ## Try it
 
 > Create a memory book in this session. Remember that the project uses Brazilian Portuguese. Show the entry and its source.
 
 For project memory, create a book **in the project's workspace** and reuse that book in its sessions. A repository path alone does not define a scope. Books do not merge or inherit notes automatically. The notebook page supports editing manual notes and viewing previous revisions.
+
+## Cite a saved note · 1.8.0
+
+In **Notes**, search this notebook by words or key. Narrow the list by note type or turn **Related** off for literal matches only. Open **Cite this note → Copy citation**. Paste the citation into the same notebook’s search box to check it. If the note changed, even if its old wording was restored, the citation is stale. Search again and check the new text before quoting. Deletions and references to other books never redirect to a different note.
+
+A citation identifies the book, key, exact revision and a passage in the saved note. It contains identifiers, **not the text or its source label**. Share it only within the intended audience. It does not grant access, authenticate an author or verify an external claim. The highlighted passage spans the first occurrence of each term in the original text. Matches that rely on the key or source label, related suggestions and unfiltered listings cite the whole note.
+
+This is a manual, local read of **one** accessible notebook, even with automatic capture off. No history, `memory.*` settings, private decisions, separate bot stores or transcripts are searched. The page and tools use existing read permissions and **Memory access**. No new index, model call, import or change to capture, project links, automatic recall or Dream. Tool results can be seen by the session model.
 
 ## Agent tools
 
@@ -24,6 +32,8 @@ Namespace `forge__memory__book`. Find existing books via `pi__things__workspace_
 | `make` | `name`, optional `workspace` | New `book` ID; defaults to this session. |
 | `remember` | `book`, `key`, `text`, `source`, `expected` | Use `expected: ""` to create. To correct, pass the exact revision returned by recall. |
 | `recall` | `book`, `query`, optional `offset` | Total and up to 10 current notes, most recently changed first. Empty query lists all pages. All terms must occur in key, text or source; case and accents are ignored. |
+| `search` | `book`, `query`, optional `offset`, `related`, `kind` | Total and up to ten current hits with key, text, revision, match type, `citation` and passage `text.slice(start, end)` (zero-based UTF-16, end exclusive). Set `related: 1` to append related hits. `kind`: `all` (default), `manual`, `auto`, `episode` or `procedure`. |
+| `resolve` | `book`, `citation` | Recheck the exact citation from `search` against this book. Only `current` returns `hit`. `stale`, `missing`, `wrong-book` and `invalid` return no content. |
 | `forget` | `book`, `key`, `expected` | Removes one current note if its revision matches. |
 
 `conflict` means nothing was written: read again and confirm the intended change. Identical content and source return `unchanged`. Each book holds 100 notes of up to 500 characters. Keys match `[a-z0-9][a-z0-9._-]{0,63}`. Source is a short, self-reported label, not a verified citation.

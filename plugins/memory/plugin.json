@@ -1,6 +1,6 @@
 {
   "name": "forge.memory",
-  "version": "1.7.7",
+  "version": "1.8.0",
   "title": "Pi Memory",
-  "description": "Searchable notebooks, private owner decisions, revision history and optional AI review."
+  "description": "Notebooks with revision-aware search and citations, private decisions, history and optional AI review."
 }

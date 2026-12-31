@@ -41,12 +41,8 @@ export function feedback(reply: string, input: string) {
     )
   )
     return;
-  if (emoji(value as unknown)) return { emoji: value, rest: "" };
-  if (/^(?:ok|entendi|beleza)[.!]?$/iu.test(value))
-    return { emoji: "👍", rest: "" };
-  const [first, ...lines] = value.split(/\r?\n/);
-  if (emoji(first) && lines.length)
-    return { emoji: first, rest: lines.join("\n").trim() };
+  if (/^(?:ok|entendi|beleza|combinado)[.!]?$/iu.test(value)) return "👍";
+  if (emoji(value)) return value;
 }
 export type Reaction = {
   chat: { type: string; id: number };

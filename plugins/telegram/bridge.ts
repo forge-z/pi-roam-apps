@@ -417,8 +417,6 @@ export async function step(
     await pi.send({ ...request, text });
     await save({ ...current, pending: { ...pending, sent: true } });
   }
-  // A receipt means accepted, not successful. Never replay one on journal recovery.
-  let receipt = !pending.sent && !reaction && !muted && cfg.receipts !== false;
   // Only the current owner's request can qualify. A verified reference stays
   // untrusted; it never enables memory, follow-ups or a replay. The outbound
   // text still comes exclusively from the exact live provider-marked step.
@@ -460,11 +458,6 @@ export async function step(
       const result = await pi.inspect(request);
       if (result.kind === "wait") {
         await prompts.tick().catch(() => {});
-        if (receipt) {
-          receipt = false;
-          if (isMessageId(replyTo) && !quiet(cfg, now()))
-            await api.react?.(replyTo, "👀").catch(() => false);
-        }
         const at = now();
         if (publicUpdates && quiet(cfg, at)) publicUpdates = false;
         if (
@@ -592,21 +585,15 @@ export async function step(
       await done("dispatching");
       let silent: boolean;
       try {
-        const id = replyTo;
-        const choice =
-          !reaction && isMessageId(id)
-            ? feedback(result.text, input)
-            : undefined;
-        let text = result.text;
-        if (choice && (await api.react(id!, choice.emoji).catch(() => false))) {
-          text = choice.rest;
-          if (!text) {
+        if (!reaction && isMessageId(replyTo)) {
+          const emoji = feedback(result.text, input);
+          if (emoji && (await api.react(replyTo, emoji).catch(() => false))) {
             await done("reacted");
             return true;
           }
         }
         silent = muted || quiet(cfg, now());
-        await api.send(text, silent, conversation);
+        await api.send(result.text, silent, conversation);
       } catch (error) {
         await done("send-failed");
         throw error;

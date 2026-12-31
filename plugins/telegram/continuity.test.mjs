@@ -151,15 +151,16 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
   const cfg = { session: "session", person: "owner", followups: true };
   const bus = channel("forge.tasks.checklist.v1");
   let revision = 1;
+  let boardId = "board";
   const offer = ({ offers }) =>
     offers.push(async (_, root, strict) => {
       assert.equal(root.principal.person, cfg.person);
       assert.equal(strict, true);
-      return { id: "board", revision };
+      return { id: boardId, revision };
     });
   bus.subscribe(offer);
   t.after(() => bus.unsubscribe(offer));
-  for (const change of [
+  const changes = [
     (s) => (s.main = "2"),
     (s) => (s.owner = "guest"),
     (s) => (s.hidden = true),
@@ -168,8 +169,14 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
     (s) => (s.place.parent = "other"),
     (s) => (s.place.private = false),
     (s) => (s.location = "other"),
-    () => revision++,
-  ]) {
+    () => (boardId += "-other"),
+  ];
+  const cases = changes.flatMap((change) => [
+    ["reply", change],
+    ["inline", change],
+  ]);
+  cases.push(["reply", () => revision++]);
+  for (const [kind, change] of cases) {
     const state = {
       main: "1",
       owner: "owner",
@@ -215,7 +222,7 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
           arm: async () => true,
           check: async () => {
             change(state);
-            return { kind: "reply", text: "Must stay private" };
+            return { kind, text: "Must stay private" };
           },
         };
       assert.fail("unexpected capability");
@@ -230,9 +237,94 @@ test("revoked grants, changed task plan, workspace, owner or main suppress a ver
     });
     try {
       const result = await watch.check().catch(() => undefined);
-      assert.ok(!result || result.kind === "skip", String(change));
+      assert.ok(!result || result.kind === "skip", `${kind}: ${change}`);
     } finally {
       watch.close();
     }
   }
 });
+
+test(
+  "native child note and report in the original run → only the bound synthesis, even after checklist progress",
+  { timeout: 45000 },
+  async (t) => {
+    const { channel } = await import("node:diagnostics_channel");
+    let revision = 1;
+    const board = channel("forge.tasks.checklist.v1");
+    const offer = ({ offers }) =>
+      offers.push(async () => ({ id: "board", revision }));
+    board.subscribe(offer);
+    t.after(() => board.unsubscribe(offer));
+    const script = (code) => callAnswer("codemode", { code });
+    const { cfg, pi } = await session(
+      t,
+      "Group",
+      async ({ server, workspace, by, model }) => {
+        const child = await testModelProvider(
+          server,
+          {
+            workspace,
+            by,
+            name: "Worker",
+            script: [
+              script(
+                'return tools.pi__subagents__tools__send({to:"main",message:"Private note"})',
+              ),
+              "Child draft",
+            ],
+          },
+          ctx,
+        );
+        const args = {
+          name: "helper",
+          task: "fixture",
+          model: model(child),
+          tools: ["codemode", "pi__subagents__tools__send"],
+        };
+        return [
+          script(
+            `return tools.pi__subagents__tools__spawn(${JSON.stringify(args)})`,
+          ),
+          ...Array(12).fill(script("return 1")),
+          "Main synthesis",
+        ];
+      },
+      { followups: true, followupRounds: true },
+    );
+    const sent = [];
+    let state = { since: 1, offset: 0 };
+    const save = async (s) => {
+      state = s;
+    };
+    const api = {
+      next: async (n) =>
+        n
+          ? undefined
+          : { update_id: 9, message: privateMessage(10, "Synthetic") },
+      peek: async () => [],
+      send: async (s) => sent.push("direct: " + s),
+      completion: async (s) => sent.push(s),
+    };
+    const follow = followups(
+      cfg,
+      pi,
+      api,
+      save,
+      new AbortController().signal,
+      () => true,
+      async () => true,
+    );
+    t.after(follow.cancel);
+    const turn = () =>
+      step(cfg, state, save, api, pi, Date.now, () => {}, follow);
+    const pending = await turn();
+    revision++;
+    await pollUntilDone(pending, 300, 40);
+    assert.equal(state.delivery, "superseded");
+    assert.deepEqual(sent, []);
+    await turn();
+    await turn();
+    assert.deepEqual(sent, ["Main synthesis"]);
+    assert.equal(state.delivery, "follow-up sent");
+  },
+);

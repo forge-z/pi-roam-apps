@@ -18,6 +18,7 @@ export function offersFor(
 }
 
 // Only listed preferences inherit. Keep capability flags local to each bot.
+// Accept legacy receipts booleans so older configurations still load.
 const preferences = ["menu", "progress", "quiet", "receipts", "usage"] as const;
 const botFlags = [
   "disabled",

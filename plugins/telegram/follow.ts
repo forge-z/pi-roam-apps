@@ -9,7 +9,10 @@ import type {
 import { quiet } from "./options.ts";
 
 export type Watch = {
-  check(): Promise<{ kind: "skip" | "wait" | "reply"; text: string }>;
+  check(): Promise<{
+    kind: "skip" | "wait" | "reply" | "inline";
+    text: string;
+  }>;
   extend?(request: Request): Promise<boolean>;
   close(): void;
 };
@@ -135,7 +138,8 @@ export function followups(
     let reserved = false;
     try {
       if (
-        result?.kind !== "reply" ||
+        (result?.kind !== "reply" &&
+          !(result?.kind === "inline" && state.delivery === "superseded")) ||
         !result.text.trim() ||
         result.text.length > 4000 ||
         !item.current()
@@ -163,7 +167,7 @@ export function followups(
       });
       const fresh = await item.watch.check().catch(() => undefined);
       if (
-        fresh?.kind !== "reply" ||
+        fresh?.kind !== result.kind ||
         fresh.text !== result.text ||
         !item.current() ||
         live !== item
@@ -195,7 +199,12 @@ export function followups(
     } finally {
       if (live === item) live = undefined;
       item.watch.close();
-      if (!reserved && (state.watching || result?.kind === "reply"))
+      if (
+        !reserved &&
+        (state.watching ||
+          result?.kind === "reply" ||
+          result?.kind === "inline")
+      )
         await save({
           ...state,
           watching: undefined,

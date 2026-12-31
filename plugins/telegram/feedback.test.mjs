@@ -29,11 +29,13 @@ test("typing pulses immediately, does not overlap and is stopped", async (t) => 
 test("keep literal replies and questions as text", () => {
   assert.equal(feedback("ok", "Apenas responda ok"), undefined);
   assert.equal(feedback("ok", "Tudo certo?"), undefined);
-  assert.deepEqual(feedback("👍\nFeito", "Obrigado"), {
-    emoji: "👍",
-    rest: "Feito",
-  });
-  assert.equal(feedback("Entendi.", "Valeu").emoji, "👍");
+  assert.equal(feedback("👍\nFeito", "Obrigado"), undefined);
+  assert.equal(feedback("OK, confira os detalhes.", "Valeu"), undefined);
+});
+test("only a complete acknowledgement or a single emoji can replace a reply", () => {
+  for (const reply of [" OK! ", "Entendi.", "beleza", "Combinado!"])
+    assert.equal(feedback(reply, "Valeu"), "👍", reply);
+  assert.equal(feedback("❤️", "Obrigado"), "❤️");
 });
 const c = {
   session: "s",
@@ -130,19 +132,21 @@ test("reaction event goes to the same conversation, never a different main", asy
   await step(c, { offset: 0, since: 1 }, async () => {}, api, pi);
   assert.match(text, /❤️/);
 });
-const seen = [[20, "👀"]];
-for (const [mode, expected] of [
-  ["normal", seen],
-  ["batch", [[21, "👀"]]],
-  ["rejected", seen],
-  ["muted", []],
-  ["quiet", []],
-  ["off", []],
-  ["recovery", seen],
-  ["wrong topic", []],
-  ["ack", [...seen, [20, "👍"]]],
+for (const [mode, answer = "Full answer", expected = []] of [
+  ["normal"],
+  ["batch"],
+  ["muted"],
+  ["quiet"],
+  ["off"],
+  ["legacy on"],
+  ["recovery"],
+  ["wrong topic"],
+  ["first line", "👍\nFull answer"],
+  ["ack", "ok", [[20, "👍"]]],
+  ["batch ack", "Entendi.", [[21, "👍"]]],
+  ["rejected", "OK!", [[20, "👍"]]],
 ])
-  test("seen receipt: " + mode, async () => {
+  test("no pending reaction: " + mode, async () => {
     const reactions = [],
       sent = [];
     let state = { since: 1, offset: 0, muted: mode === "muted" },
@@ -152,7 +156,7 @@ for (const [mode, expected] of [
       message:
         mode === "wrong topic" ? { ...message, message_thread_id: 4 } : message,
     };
-    if (mode === "batch")
+    if (mode.startsWith("batch"))
       update.following = [
         { update_id: 7, message: { ...message, message_id: 21 } },
       ];
@@ -173,13 +177,14 @@ for (const [mode, expected] of [
           ? { kind: "wait" }
           : {
               kind: "reply",
-              text: mode === "ack" ? "ok" : "Full answer",
+              text: answer,
             },
     };
     const cfg = {
       ...c,
       ...(mode === "quiet" ? { quiet: { zone: "UTC", start: 0, end: 3 } } : {}),
       ...(mode === "off" ? { receipts: false } : {}),
+      ...(mode === "legacy on" ? { receipts: true } : {}),
     };
     const begin = () =>
       step(
@@ -201,8 +206,19 @@ for (const [mode, expected] of [
     await turn.poll();
     if (mode === "recovery") turn = await begin();
     await turn.poll();
+    assert.deepEqual(reactions, []);
+    assert.deepEqual(sent, []);
     waiting = false;
     await turn.poll();
     assert.deepEqual(reactions, expected);
-    assert.deepEqual(sent, mode === "ack" ? [] : ["Full answer"]);
+    const reacted = mode === "ack" || mode === "batch ack";
+    assert.deepEqual(sent, reacted ? [] : [answer]);
+    assert.equal(
+      state.delivery,
+      reacted
+        ? "reacted"
+        : ["muted", "quiet"].includes(mode)
+          ? "sent-silent"
+          : "sent",
+    );
   });

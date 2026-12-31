@@ -240,16 +240,16 @@ test("resets, steers and mixed authors in either conversation never qualify", as
 // One script, deliberately different spawn and report orders. Several reports
 // settle to one answer; the others get their own intermediate main turns.
 function fanout(count = 7) {
-  const f = scenario(110);
+  const f = scenario(210);
   const { original, commits, main, tx } = f;
   const group = Array.from({ length: count }, (_, i) => {
     const id = 10 + i * 10;
-    return f.child(id, "worker-" + i, id + 3, 120 + i, "raw " + i);
+    return f.child(id, "worker-" + i, id + 3, 220 + i, "raw " + i);
   });
   const order = count === 7 ? [6, 1, 4, 0, 3, 5, 2] : group.map((_, i) => i);
   for (const [index, i] of order.entries()) {
     const link = group[i];
-    const entry = 140 + index * 4;
+    const entry = 240 + index * 4;
     // Pair adjacent reports in a single run, except at the end.
     const shared = index % 2 === 0 && index + 1 < count;
     const last = index === count - 1;
@@ -292,7 +292,8 @@ test("seven fresh children: six reported is not enough; only the final main synt
   f.main.push(...final);
   assert.deepEqual(await f.check(), { kind: "reply", text: "Synthesis" });
   assert.equal((await fanout(8).check()).kind, "reply");
-  assert.equal((await fanout(9).check()).kind, "skip");
+  assert.equal((await fanout(16).check()).kind, "reply");
+  assert.equal((await fanout(17).check()).kind, "skip");
 });
 test("one stale, mixed, ambiguous or unproven member closes the whole seven-child route", async () => {
   await expectSkips(fanout, [
@@ -315,7 +316,7 @@ test("one stale, mixed, ambiguous or unproven member closes the whole seven-chil
       f.main.splice(
         -2,
         0,
-        input(162, { kind: "person", name: "Guest", person: "guest" }),
+        input(262, { kind: "person", name: "Guest", person: "guest" }),
       ),
     (f) => (f.main.at(-1).model[0].content[1].text = "copy: raw 4"),
     (f) => f.commits.at(-1).push(f.commits.at(-2)[1]),
@@ -327,7 +328,7 @@ test("one stale, mixed, ambiguous or unproven member closes the whole seven-chil
     (f) => {
       // The last spawn was made in a later main turn instead of the original.
       const later = structuredClone(f.main[1]);
-      later.id = 165;
+      later.id = 265;
       later.model[0].details.calls = [f.calls.pop()];
       f.main.splice(-1, 0, later);
     },
@@ -393,4 +394,149 @@ test("only registered newer tags of the same binding may join; each must bind to
       mode,
     );
   }
+});
+
+// The original request stays active through the last report. Native steers
+// can share an answer (and therefore a single report) inside a child too.
+function inlineGroup(rounds = true) {
+  const f = fanout(10);
+  const { main, original, group, commits, tx, calls } = f;
+  original.answer = 500;
+  main.splice(2);
+  const tasks = new Map(),
+    inputs = new Map();
+  const task = tx.task,
+    submission = tx.submission;
+  tx.task = (id) => tasks.get(id) ?? task(id);
+  tx.submission = (id) => inputs.get(id) ?? submission(id);
+  const batch = receipts(1, rounds);
+  const check = () => {
+    for (const changes of commits) batch.advance({ changes });
+    return completion(tx, f.settings, 1, tag, batch.chain);
+  };
+  const firstReports = commits.splice(-group.length);
+  function assign(child, id, end) {
+    const carrier = {
+      ...child.task,
+      id,
+      owner: undefined,
+      kind: "pi.subagents.reporter",
+      background: true,
+      input: { first: false, to: child.edge.id },
+    };
+    const next = {
+      ...child.assignment,
+      id: id + 1,
+      entry: id + 2,
+      answer: end,
+      requestId: `subagent:${id}:1`,
+      notify: { taskId: id },
+    };
+    tasks.set(id, carrier);
+    inputs.set(next.id, next);
+    commits.push([sub(next)]);
+    child.entries.push({ ...child.entries[0], id: next.entry });
+    child.entries.sort((a, b) => a.id - b.id);
+    return next;
+  }
+  const send = { name: "pi__subagents__tools__send", status: "ok" };
+  const steers = group.slice(0, 6).map((child, i) => {
+    calls.push(send);
+    const next = assign(child, 120 + 4 * i, child.assignment.answer);
+    // Either carrier may win the settlement race.
+    if (i % 2) firstReports[i][1].value = tasks.get(next.notify.taskId);
+    return next;
+  });
+  for (const child of group) {
+    child.report.answer = original.answer;
+    main.push(input(child.report.entry, child.author));
+  }
+  // A new assignment can precede placement of the preceding report on main.
+  const more = group
+    .slice(0, 3)
+    .map((child, i) => assign(child, 230 + i * 3, 300 + i));
+  const tool = structuredClone(main[1]);
+  tool.id = 239;
+  tool.model[0].details.calls = more.map(() => send);
+  main.push(tool);
+  commits.push(...firstReports);
+  for (const [i, next] of more.entries()) {
+    const child = group[i];
+    const report = { ...child.report, id: 310 + i, entry: 320 + i };
+    inputs.set(report.id, report);
+    child.entries.push(answer(next.answer, "another draft", child.edge.id));
+    commits.push([
+      sub(report),
+      { type: "task", value: tasks.get(next.notify.taskId) },
+    ]);
+    main.push(input(report.entry, child.author));
+  }
+  const notes = [];
+  for (const [index, child] of group.slice(3, 5).entries()) {
+    const id = 160 + index * 5;
+    const note = {
+      ...original,
+      id: id + 1,
+      entry: id + 2,
+      requestId: `subagent:${id}`,
+    };
+    tasks.set(id, {
+      id,
+      kind: "pi.tool",
+      conversationId: child.edge.id,
+      state: child.task.state,
+      input: {
+        call: {
+          name: "pi__subagents__tools__send",
+          arguments: { to: "main", message: "internal note" },
+        },
+      },
+    });
+    inputs.set(note.id, note);
+    commits.push([sub(note)]);
+    const entry = input(note.entry, {
+      kind: "conversation",
+      name: child.author.name,
+      conversation: child.author.conversation,
+    });
+    notes.push(entry);
+    main.push(entry);
+  }
+  main.sort((a, b) => a.id - b.id);
+  main.push(answer(original.answer, "Consolidated"));
+  return { ...f, check, steers, notes, tasks, inputs };
+}
+test("one bound answer with ten children, shared steers, thirteen reports and two notes", async () => {
+  assert.deepEqual(await inlineGroup().check(), {
+    kind: "inline",
+    text: "Consolidated",
+  });
+  assert.equal((await inlineGroup(false).check()).kind, "skip");
+});
+test("same-turn delivery refuses an unrelated note, steer, answer, or copied output", async () => {
+  await expectSkips(inlineGroup, [
+    (f) => (f.notes[0].data.author.kind = "person"),
+    (f) => (f.notes[0].data.author.conversation = "50"),
+    (f) => (f.notes[0].data.author.name = "other"),
+    (f) => (f.tasks.get(160).input.call.arguments.to = "other"),
+    (f) => (f.tasks.get(160).conversationId = 50),
+    (f) => (f.tasks.get(160).abortRequested = true),
+    (f) => (f.inputs.get(161).answer = 499),
+    (f) => f.steers[0].answer++,
+    (f) => (f.steers[0].requestId = "unrelated"),
+    (f) =>
+      (f.group[0].entries[1].data = {
+        author: { kind: "person", name: "Guest" },
+      }),
+    (f) => f.group[2].report.answer--,
+    (f) =>
+      f.main.splice(
+        -1,
+        0,
+        input(480, { kind: "person", person: "guest", name: "Guest" }),
+      ),
+    (f) => (f.main.at(-1).model[0].content[1].text = "copy: internal note"),
+    (f) => (f.main.at(-1).model[0].content[1].text = "copy: raw 5"),
+    (f) => f.main.push(answer(501, "Later")),
+  ]);
 });

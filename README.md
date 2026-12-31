@@ -8,7 +8,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | --- | --- | --- | --- | --- |
 | [Pi Ask](plugins/ask/) | Private clarification choices with drafts and partial replies on the web. Optional single questions in Telegram. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/ask/SKILL.md) |
 | [Pi Backups](plugins/backups/) | Owner-only file checks and offline encrypted copies for Scheduler, Proactive, Telegram and optional Pi Skills drafts. | 0.3.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/backups/SKILL.md) |
-| [Pi Bot Inbox](plugins/bot-inbox/) | **Requires the Bot Inbox app in Executor via MCP and Pi Telegram.** Private watches, optional direct replies and batch history. | 0.4.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/bot-inbox/SKILL.md) |
+| [Pi Bot Inbox](plugins/bot-inbox/) | **Requires the Bot Inbox app in Executor via MCP and Pi Telegram.** Private watches, optional direct replies and batch history. | 0.4.1 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/bot-inbox/SKILL.md) |
 | [Pi Browser](plugins/browser/) | Shared live tab in private sessions, with manual takeover. Optional Chromium installer. | 0.5.10 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/browser/SKILL.md) |
 | [Pi Clean UI](plugins/clean-ui/) | Optional theme with personal accent and contrast settings. Keeps native controls. | 0.2.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/clean-ui/SKILL.md) |
 | [Pi Stats](plugins/stats/) | Private main conversation stats with token counts, costs, latency and prompt-cache diagnostics. | 0.3.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/stats/SKILL.md) |

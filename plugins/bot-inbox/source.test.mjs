@@ -9,9 +9,18 @@ import {
   withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { McpServerKind, McpServerInput } from "@earendil-works/pi-roam/v1/mcp";
-import { ThingBlocks, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+  McpConnectionClosedError,
+  McpHttpError,
+  McpSessionExpiredError,
+  McpTimeoutError,
+  ThingBlocks,
+  thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { kindServer } from "@earendil-works/pi-roam/v1/testing";
 
+import { DatabaseSync } from "node:sqlite";
+import { inboxWatch, TemporaryRead } from "./inbox.ts";
 import { inboxSource } from "./source.ts";
 const alias = "inbox_demo";
 const source = `demo_${"a".repeat(32)}`;
@@ -49,6 +58,7 @@ const state = {
 // Real Things admission and public MCP contract; no MCP implementation or network.
 test("Pi 1.12 server root can read the server and call its wrapper", async () => {
   const ctx = withAbortSignal(AbortSignal.timeout(5000), BACKGROUND_CONTEXT);
+  let fault;
   const server = defineFacet((host) => {
     thingServer(host, McpServerKind, {
       policy: {
@@ -70,6 +80,7 @@ test("Pi 1.12 server root can read the server and call its wrapper", async () =>
             tool: "bot_inbox",
             arguments: { operation: op, input: {} },
           });
+          if (fault) throw fault;
           return { structuredContent: ok(baseline) };
         },
         setTransport: assert.fail,
@@ -95,6 +106,30 @@ test("Pi 1.12 server root can read the server and call its wrapper", async () =>
         ...preview,
         page: baseline,
       });
+      for (fault of [
+        new McpConnectionClosedError(),
+        new McpTimeoutError(1200),
+        new McpSessionExpiredError(),
+        ...[408, 502, 503, 504].map(
+          (status) => new McpHttpError(status, "fixture"),
+        ),
+      ]) {
+        await assert.rejects(
+          inboxSource(workspace, root, {}, preview.key),
+          TemporaryRead,
+        );
+      }
+      for (fault of [
+        new Error("HTTP 503"),
+        ...[401, 403, 404, 429].map(
+          (status) => new McpHttpError(status, "fixture"),
+        ),
+      ]) {
+        await assert.rejects(
+          inboxSource(workspace, root, {}, preview.key),
+          denied,
+        );
+      }
     }, ctx);
   } finally {
     await world.close();
@@ -400,7 +435,6 @@ test("only known network errors defer a read; no retry inside the source", async
       cause: Object.assign(Error(), { code: "ECONNRESET" }),
     });
   };
-  const { TemporaryRead } = await import("./inbox.ts");
   await assert.rejects(f.read(cursor), TemporaryRead);
   assert.equal(calls, 1);
   f.ref.call = async () => {
@@ -431,4 +465,79 @@ test("selective reads require an ordered subset, exact transport agreement and n
   }
   value = changes;
   await assert.rejects(read(cursor), denied);
+});
+
+test("MCP reconnecting: use native categories, not arbitrary provider text", async () => {
+  const f = fake();
+  const read = (key, params = []) => {
+    f.ref.status.value = {
+      kind: "failed",
+      problem: {
+        message: { namespace: "pi.mcp", key, params },
+        details: "HTTP 503",
+      },
+    };
+    return f.read(cursor);
+  };
+  await assert.rejects(read("httpStatus", [503]), TemporaryRead);
+  await assert.rejects(read("closed"), TemporaryRead);
+  await assert.rejects(read("timedOut"), TemporaryRead);
+  await assert.rejects(read("httpStatus", [403]), denied);
+  await assert.rejects(read("serverError"), denied);
+  assert.equal(f.calls.length, 0);
+  f.ref.status.value = { kind: "connected" };
+  f.ref.call = async () => {
+    f.ref.signedIn.value = false;
+    throw new McpHttpError(503, "fixture");
+  };
+  await assert.rejects(f.read(cursor), denied);
+});
+
+test("a gateway interruption leaves the same watch and cursor for the next slot only", async (t) => {
+  const f = fake(),
+    db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  let at = Date.UTC(2031, 0, 1),
+    calls = 0;
+  const link = {
+    session,
+    owner: "owner",
+    target: "f".repeat(64),
+    main: async () => "main",
+  };
+  const watch = inboxWatch(
+    db,
+    (_, request, signal, key, ready) =>
+      inboxSource(session, f.root, request, key, ready),
+    () => at,
+  );
+  f.ref.call = async ({ arguments: { input } }) => {
+    calls++;
+    if (calls === 1) return { structuredContent: ok(baseline) };
+    assert.deepEqual(input, cursor);
+    if (calls === 2) throw new McpHttpError(503, "temporary");
+    return { structuredContent: ok(changes) };
+  };
+  const { token } = await watch.review(link);
+  assert.match(await watch.change(link, token, "notice"), /enabled/);
+  const state = () => ({
+    ...db
+      .prepare("SELECT grant,pin,expires,budget,cursor,failed FROM inbox_watch")
+      .get(),
+  });
+  const before = state();
+  at += 60000;
+  assert.equal(await watch.dispatchCheck(link), undefined);
+  assert.equal(await watch.dispatchCheck(link), undefined);
+  assert.deepEqual(state(), before);
+  assert.equal(calls, 2);
+  at += 15000;
+  const hit = await watch.dispatchCheck(link);
+  assert.deepEqual(hit.ids, changes.ids);
+  assert.ok(await hit.current(true));
+  assert.ok(hit.claim());
+  hit.ack();
+  assert.deepEqual(state(), { ...before, budget: 929, cursor: 6 });
+  assert.equal(calls, 3);
+  assert.equal(hit.claim(), false);
 });

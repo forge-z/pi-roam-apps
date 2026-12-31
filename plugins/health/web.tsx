@@ -35,7 +35,7 @@ import {
   prefRows,
   rowsOptions,
 } from "./plugin.ts";
-import { Continuous, Review } from "./contract.ts";
+import { Continuous, Resources, Review } from "./contract.ts";
 import { Panel } from "./editor.tsx";
 import { useState } from "react";
 const pane = plugin("forge.health").sidePart<undefined>("pane");
@@ -103,12 +103,28 @@ function Enabled({ session }: { session: SessionId }) {
   const watch = useHeld(Continuous, { session }, []);
   const continuous = watch.kind === "ready" ? watch.held.plain : undefined;
   const manage = useAction(continuous);
+  const meter = useHeld(Resources, { session }, []);
+  const resources = meter.kind === "ready" ? meter.held.plain : undefined;
+  const check = useAction(resources);
   const rows = useDisplay(prefRows);
   if (!api || !continuous) return <p>Open Health in an owner-only session.</p>;
   return (
     <Panel
       key={session}
       rows={Number(rows)}
+      resources={
+        resources &&
+        (async () => {
+          const result = await check.run((ctx) =>
+            resources.read(
+              {},
+              withAbortSignal(AbortSignal.timeout(5_000), ctx),
+            ),
+          );
+          if (result.kind !== "done") throw Error("Unavailable");
+          return result.value;
+        })
+      }
       control={async (action) => {
         const result = await manage.overlap((ctx) =>
           continuous.control(

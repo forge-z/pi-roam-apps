@@ -23,6 +23,16 @@ export type Period = Static<typeof period>;
 const timing = obj({ samples: int(), median: opt(num()), p90: opt(num()) });
 const row = { name: str(), count: int(), errors: int(), time: timing };
 const amount = obj({ count: int(), value: num() });
+const cache = obj({
+  samples: int(),
+  prompt: num(),
+  read: num(),
+  write: num(),
+  pairs: int(),
+  drops: int(),
+  reprocessed: num(),
+  exposure: amount,
+});
 const snapshot = obj({
   at: int(),
   period,
@@ -40,12 +50,13 @@ const snapshot = obj({
   deferred: int(),
   time: timing,
   models: arr(
-    obj({ ...row, total: amount, provider: amount, estimated: amount }),
+    obj({ ...row, total: amount, provider: amount, estimated: amount, cache }),
   ),
   tools: arr(obj(row)),
   results: int(),
   toolErrors: int(),
   pluginInputs: int(),
+  cache,
   total: amount,
   input: amount,
   output: amount,
@@ -59,7 +70,7 @@ const snapshot = obj({
 });
 export type Snapshot = Static<typeof snapshot>;
 export const Review = stats.remote("review", {
-  version: 2,
+  version: 3,
   params: { session: SessionId },
   hostAddress: () => Server(),
   admission: obj({}),
@@ -67,7 +78,7 @@ export const Review = stats.remote("review", {
   methods: { read: method(obj({ period, limit: opt(limit) }), snapshot) },
 });
 export const Gate = stats.remote("gate", {
-  version: 2,
+  version: 3,
   params: { session: SessionId },
   hostAddress: ({ session }) => Session({ session }),
   admission: obj({}),

@@ -31,6 +31,18 @@ const sample = {
 const batch = obj(sample);
 export type Batch = Static<typeof batch>;
 
+// One manual server snapshot, independent of both tool-observation modes.
+const percent = opt(int({ min: 0, max: 100 }));
+const reading = obj({ at: int(), cpu: percent, ram: percent, disk: percent });
+export type Reading = Static<typeof reading>;
+export const Resources = health.remote("resources", {
+  version: 1,
+  params: { session: SessionId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  methods: { read: method(obj({}), reading) },
+});
+
 // Each panel has its own short-lived cursor. No arbitrary history queries.
 export const Review = health.remote("review", {
   version: 1,

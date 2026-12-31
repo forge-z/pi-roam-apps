@@ -1,6 +1,6 @@
 # Pi Stats
 
-[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.2.8 · Pi Roam 1.12.0
+[Português](README.pt-BR.md) · [Install](SKILL.md) · 0.3.0 · Pi Roam 1.12.0
 
 In an owner-only session, choose **Stats** on the sidebar or phone drawer (under **Tools** when grouped), or run **Open Stats**. **Read stats** defaults to the last 24 hours within the newest 250 entries. Selecting a period or an **Entry limit** starts a fresh read, as does **Refresh**. For a longer history, choose **2,500** or **10,000** entries. **Cancel** stops the scan and discards its results. Nothing polls or collects in the background.
 
@@ -12,6 +12,14 @@ In an owner-only session, choose **Stats** on the sidebar or phone drawer (under
 - Latency uses available `durationMs` including failures: full model response or tool execution, not first token or end-to-end turn. Median averages the two middle values for even samples; p90 uses nearest rank. These statistics use all valid samples across the scanned pages, not averages of page percentiles. Bars compare counts with the most frequent row in each group. Each list keeps the first 64 distinct labels and combines the rest under **(additional labels)**.
 - Model token counters are summed independently with coverage per field. Reported total is not reconstructed. Reasoning and images are included in output, 1h writes in cache writes. Zero may be a provider default. Tool usage is excluded. **—** means no usable value.
 - USD `usage.cost.total` with `totalFromProvider: true` is provider-reported; otherwise only positive totals count as catalog estimates. A zero estimate can mean unavailable pricing. The model rows also break out reported tokens and both cost sources by provider/model. Never add these as an invoice or infer subscription usage.
+
+## Prompt cache · 0.3.0
+
+**Cache read share** compares read tokens with all prompt tokens (`input + cacheRead + cacheWrite`) across requests with all three counters valid and a positive sum. The 1h write subset is not added again. Check coverage: the independent totals above may include partial records. Zero reads alone do not prove a miss or even cache support.
+
+**Possible repeat** flags a drop in reuse between consecutive requests in entry order to the same provider/model. It asks: what if the earlier cached prefix (reads + writes) was still present? Count the positive gap to the next read, capped at that next request’s input + writes. Each later request contributes at most once. Pairs require an earlier cached prefix, ordered timestamps, complete counters, identifiable labels and normal completions (including tool calls and length limits). No comparable pair means unknown. See the model rows to locate drops.
+
+**Repeat share · est. USD** prorates the later request’s catalog input and write costs by that fraction of non-read tokens. Coverage is priced drops / drops; missing or zero prices for nonempty components are unknown. This estimate overlaps existing costs: do not add it to totals. Compaction, expiry or intentional changes to the prefix can explain a drop. Check whether repeated instructions or tools are changing; Stats does not inspect prompt content, prove duplicate billing or predict savings.
 
 ## Access and retention
 

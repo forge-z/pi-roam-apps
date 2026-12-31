@@ -1,9 +1,9 @@
 {
   "name": "forge-stats",
-  "version": "0.2.8",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
-  "description": "Private, on-demand stats for the main conversation: tokens, model costs, latency and errors across up to 10,000 entries.",
+  "description": "Private main conversation stats: prompt-cache diagnostics, tokens, model costs, latency and errors across up to 10,000 entries.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

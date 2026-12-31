@@ -1,7 +1,7 @@
 {
   "name": "forge.usage",
   "title": "Pi Usage",
-  "description": "Owner-only subscription usage in the cost popover and optional Telegram Status.",
-  "version": "0.1.9",
+  "description": "Owner-only subscription usage with web quota pacing estimates and optional Telegram Status.",
+  "version": "0.2.0",
   "requires": ["pi.transcript"]
 }

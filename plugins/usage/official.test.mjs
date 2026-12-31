@@ -11,7 +11,7 @@ test("Codex quota snapshot, zero preserved and unrelated buckets ignored", () =>
   };
   const rows = windows("ChatGPT", { rateLimits }, now);
   assert.deepEqual(rows, [
-    { label: "5h", used: 0, reset: reset * 1000 },
+    { label: "5h", used: 0, reset: reset * 1000, minutes: 300 },
     { label: "Weekly", used: 60 },
   ]);
   assert.match(
@@ -37,7 +37,9 @@ test("Claude Code uses plan limits, never context fill or transcript metadata", 
     },
     now,
   );
-  assert.deepEqual(rows, [{ label: "Weekly", used: 33, reset: reset * 1000 }]);
+  assert.deepEqual(rows, [
+    { label: "Weekly", used: 33, reset: reset * 1000, minutes: 10080 },
+  ]);
   assert.equal(status("Claude", rows, "UTC", reset * 1000), "");
 });
 test("missing or invalid quota is not a zero", () => {

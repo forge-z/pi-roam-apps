@@ -21,6 +21,41 @@
         0 1px 2px #0000000a, 0 5px 16px light-dark(#00000008, #00000029);
     }
 
+    :root.clean.blue {
+      --clean-accent: light-dark(#59a8ff, #245a9e);
+      --clean-ink: light-dark(#114d90, #a4cfff);
+    }
+    :root.clean.teal {
+      --clean-accent: light-dark(#26bfac, #00645d);
+      --clean-ink: light-dark(#005c56, #75ddd2);
+    }
+    :root.clean.rose {
+      --clean-accent: light-dark(#ff789b, #943455);
+      --clean-ink: light-dark(#971940, #ffabc6);
+    }
+
+    /* In High, the accent doubles as readable ink and the send icon inverts. */
+    :root.clean.high {
+      --clean-accent: var(--clean-ink);
+      --clean-on-accent: light-dark(#ffffff, #000000);
+      --clean-ink: light-dark(#723400, #e2d3ff);
+      --clean-canvas: light-dark(#ffffff, #000000);
+      --clean-panel: var(--clean-canvas);
+      --clean-raised: var(--clean-canvas);
+      --clean-text: light-dark(#000000, #ffffff);
+      --clean-muted: light-dark(#404040, #c7c7c7);
+      --clean-edge: light-dark(#666666, #999999);
+    }
+    :root.clean.high.blue {
+      --clean-ink: light-dark(#083765, #b8ddff);
+    }
+    :root.clean.high.teal {
+      --clean-ink: light-dark(#003e38, #93f7e6);
+    }
+    :root.clean.high.rose {
+      --clean-ink: light-dark(#73092f, #ffcade);
+    }
+
     .clean :is([data-coding-app], [data-title-bar], [data-transcript-session]) {
       --semantic-color-background-canvas: var(--clean-canvas);
       --semantic-color-background-surface: var(--clean-panel);

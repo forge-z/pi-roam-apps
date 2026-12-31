@@ -5,11 +5,17 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { owner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { Availability, prefLook } from "./plugin.ts";
+import {
+  accents,
+  Availability,
+  prefAccent,
+  prefContrast,
+  prefLook,
+} from "./plugin.ts";
 
 const css = readFileSync(new URL("web.module.css", import.meta.url), "utf8");
-function pair(variable) {
-  const colors = css.match(
+function pair(variable, block = css) {
+  const colors = block.match(
     new RegExp(
       `--clean-${variable}: light-dark\\((#[a-f0-9]{6}), (#[a-f0-9]{6})\\)`,
       "i",
@@ -44,6 +50,53 @@ test("both schemes preserve the requested accents and readable labels", () => {
         (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
         `${ink} on ${fill}, scheme ${mode}`,
       );
+    }
+  }
+});
+
+test("preset labels, selection wash and send icon stay readable in both schemes", () => {
+  const rule = (suffix) => css.split(`:root.clean${suffix} {`)[1].split("}")[0];
+  const high = rule(".high");
+  assert.match(high, /--clean-accent: var\(--clean-ink\)/);
+  assert.match(high, /--clean-panel: var\(--clean-canvas\)/);
+  assert.match(css, /var\(--clean-accent\) 15%,/);
+  for (const name of accents) {
+    const suffix = name === "Classic" ? "" : "." + name.toLowerCase();
+    for (const mode of [0, 1]) {
+      for (const strong of [false, true]) {
+        const common = strong ? high : rule("");
+        const colors = rule((strong ? ".high" : "") + suffix);
+        const ink = pair("ink", colors)[mode];
+        const fill = strong ? ink : pair("accent", colors)[mode];
+        const panel = pair(strong ? "canvas" : "panel", common)[mode];
+        const wash =
+          "#" +
+          fill
+            .slice(1)
+            .match(/../g)
+            .map((c, i) => {
+              const bg = parseInt(panel.slice(1 + 2 * i, 3 + 2 * i), 16);
+              return Math.round(0.15 * parseInt(c, 16) + 0.85 * bg)
+                .toString(16)
+                .padStart(2, "0");
+            })
+            .join("");
+        for (const [label, background] of [
+          [ink, wash],
+          [ink, panel],
+          [pair("on-accent", common)[mode], fill],
+          [pair("muted", common)[mode], panel],
+          [pair("text", common)[mode], panel],
+        ]) {
+          const a = luminance(label),
+            b = luminance(background);
+          assert.ok(
+            (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >=
+              (strong ? 7 : 4.5),
+            `${name}: ${label} on ${background}`,
+          );
+        }
+      }
     }
   }
 });
@@ -84,6 +137,32 @@ test("an isolated Pi serves the theme without any other catalog plugin", async (
       (v) => v?.value.base === "Native",
       within("saved", ctx),
     );
+    for (const [choice, base, selected] of [
+      [prefAccent, "Classic", "Teal"],
+      [prefContrast, "Standard", "High"],
+    ]) {
+      const row = await root.get(MyPreferences, { key: choice.name });
+      assert.deepEqual(row.current.value?.value, { base, overrides: [] });
+      const choose = (value) =>
+        row.set(
+          {
+            version: 1,
+            value: {
+              base,
+              overrides: [{ workspace: crypto.randomUUID(), value }],
+            },
+          },
+          root,
+        );
+      await assert.rejects(choose("custom-class"));
+      await choose(selected);
+      await until(
+        row.current,
+        (v) => v?.value.overrides[0]?.value === selected,
+        within("saved", ctx),
+      );
+    }
+    assert.equal(pref.current.value.value.base, "Native");
     assert.equal(Availability.name, "forge.clean-ui.availability");
   }, ctx);
 });

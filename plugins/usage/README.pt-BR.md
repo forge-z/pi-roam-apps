@@ -1,8 +1,14 @@
 # Pi Usage
 
-[English](README.md) · 0.1.9 · Pi Roam 1.12.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
+[English](README.md) · 0.2.0 · Pi Roam 1.12.0, Linux, conta de sistema privada. Desativado até a configuração. Mostra o **percentual consumido** informado pelo provedor, sem estimar pelo custo em tokens. Não acessa credenciais OAuth do Pi. Cada CLI usa seu próprio login, que pode ser diferente do Pi.
 
 Abra o painel de custos para ver as barras monocromáticas e os horários da leitura e das renovações no fuso do navegador. A integração depende da estrutura do painel do Pi 1.12 e pode sumir se ela mudar. Só o proprietário acessa a consulta web. Com o Pi Telegram 0.26.1, Status (`/status` ou menu) mostra as cotas disponíveis e renovações em horário de São Paulo. Ao ativar uma fonte, os indicadores também ficam disponíveis nos chats privados verificados do proprietário, salvo se ocultados no Telegram 0.26.1 ou superior. O Telegram mantém as mensagens enviadas. Sem novos botões ou ferramentas do agente.
+
+## Ritmo de consumo da cota · 0.2.0
+
+O painel web mostra o percentual restante de cada janela informada. Quando a fonte informa a renovação e a duração (`windowDurationMins` no Codex ou `five_hour` / `seven_day` no Claude), também compara o uso com a parcela da janela já transcorrida. **pts/h** indica pontos percentuais consumidos por hora. Com essa média, o painel estima quando você atingiria o limite ou quanto usaria até a renovação. Por exemplo, 50% consumidos nas primeiras duas horas de uma janela de cinco horas equivalem a 25 pontos por hora. Nesse ritmo, faltariam duas horas para atingir o limite.
+
+São **estimativas lineares**, não previsões do provedor. Pressupõem uma janela fixa que começa em zero e consumo constante. Limites móveis, picos ou atrasos nas leituras podem mudar o resultado. O cálculo usa o horário da leitura exibida, não o da reabertura do painel. Sem dados de tempo coerentes ou antes de completar um minuto de janela, não há projeção. O cálculo não usa custo em tokens, não grava histórico, não faz novas consultas nem acrescenta campos ao Telegram. As regras de atualização e autorização continuam iguais.
 
 ## Configuração opcional
 

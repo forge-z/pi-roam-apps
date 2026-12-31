@@ -22,6 +22,7 @@ Independent plugins for [Pi Roam](https://pi.dev). Install just the folder you n
 | [Pi Tasks](plugins/tasks/) | Local chat checklist, next step and optional progress card. | 0.1.9 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/tasks/SKILL.md) |
 | [Pi Fallback](plugins/fallback/) | Opt-in automatic routing for explicit usage limits in private chat, plus manual answer recovery. | 0.2.5 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/) | Bounded checklist runs. Private evidence reviews and deadlines survive restarts; approval does not. | 0.4.8 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/goals/SKILL.md) |
+| [Pi GitHub Tracker](plugins/github-tracker/) | Manually refresh open pull requests and issues from public GitHub repositories in a private chat. | 0.1.0 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/github-tracker/SKILL.md) |
 | [Pi Proactive](plugins/proactive/) | Tasks and Goals defaults by project and chat, optional Telegram bot exceptions and private follow-ups. | 0.7.7 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/proactive/SKILL.md) |
 | [Pi Voice](plugins/voice/) | Microphone beside Send, main-agent calls, local mic checks and optional verified Live playback. | 0.4.7 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/voice/SKILL.md) |
 | [Pi CRM](plugins/crm/) | Private session pipeline, companies, contacts and manual follow-ups. | 0.1.8 | Pi Roam 1.12.0 (isolated) | [Installation skill](plugins/crm/SKILL.md) |
@@ -45,6 +46,7 @@ Open **Settings** in the chat (including a bot's session) or project, not the in
 - **Agent tools**: Ask, Browser, Office and Scheduler. Disabling the whole inherited entry is distinct from switching off one agent tool. Existing Crons still run; pause them separately. Stop Bot Inbox before excluding either plugin.
 - **[Plugin] access**: Clean UI, CRM, Exa, Fallback, Goals, Health, Logins (Browser use only), Memory, Proactive, Skills, Stats, Tasks, Telegram, Token Speed, Usage and Voice. Pi 1.12 exempts these admin-protected entries from the broad **Inherit things** switch. Use **Disable here** explicitly. First finish active work. Pause Fallback and select a regular model before excluding it. Review saved permissions before re-enabling.
 - **Usage access** blocks both web and Telegram Status reads. Personal **Hide** affects only the web display. **Backups** and the owner vault are instance-wide, not individual chat features.
+- **GitHub Tracker access** blocks new queries without deleting that chat’s repository list.
 - **Telegram**: use **Telegram access → Disable here** on the idle bot’s session. The owner can also enforce a separate stop with `"disabled": true` in the private config. Unchanged bots stay connected. Do not send commands while paused: Telegram can deliver queued updates when you resume. See the [safe procedure](plugins/telegram/).
 
 ## Get started

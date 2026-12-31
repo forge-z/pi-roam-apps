@@ -1,0 +1,7 @@
+{
+  "name": "forge.github-tracker",
+  "title": "Pi GitHub Tracker",
+  "version": "0.1.0",
+  "description": "Manually check open pull requests and issues in public GitHub repositories from a private chat.",
+  "requires": ["pi.sessions", "pi.transcript"]
+}

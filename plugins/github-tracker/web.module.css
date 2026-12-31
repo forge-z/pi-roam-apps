@@ -1,0 +1,75 @@
+.panel {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  line-height: 1.45;
+  --line: color-mix(in srgb, currentColor 18%, transparent);
+}
+.panel p {
+  margin-block: 6px 12px;
+}
+.panel input,
+.panel button {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font: inherit;
+  color: inherit;
+  box-sizing: border-box;
+  min-height: 40px;
+  max-width: 100%;
+}
+.panel input {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.panel button {
+  cursor: pointer;
+}
+.panel button:hover:enabled {
+  background: var(--line);
+}
+.panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin-block: 6px;
+}
+.panel small {
+  opacity: 0.8;
+}
+.panel ul {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.panel article,
+.panel li {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.panel article {
+  margin-top: 12px;
+}
+.panel a {
+  color: inherit;
+  text-decoration: underline;
+}
+.panel [role="status"]:not(:empty) {
+  position: sticky;
+  top: 0;
+  background: Canvas;
+  color: CanvasText;
+  padding: 10px;
+}

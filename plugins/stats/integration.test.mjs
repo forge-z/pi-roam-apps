@@ -41,37 +41,33 @@ test(
       guest = await person(server, { name: "Guest" }, ctx);
     const call = async (
       who = admin,
-      remote = Review,
       query = { period: "sample" },
+      remote = Review,
     ) =>
       (await server.client(who, ctx)).root(
         async (root) =>
-          (await root.get(remote, { session: h.session })).read(
-            remote === Gate ? { ...query, main: "1", limit: 250 } : query,
-            root,
-          ),
+          (await root.get(remote, { session: h.session })).read(query, root),
         ctx,
       );
     await assert.rejects(call(guest));
-    await assert.rejects(call(admin, Gate));
+    await assert.rejects(
+      call(admin, { period: "sample", main: "1", limit: 250 }, Gate),
+    );
     assert.equal((await call()).requests, 0);
     // The server-routed worker (not the in-process harness's separate directory).
-    await (
-      await server.client(admin, ctx)
-    ).root(async (root) => {
-      const chat = await root.get(AgentConversation, {
-        session: h.session,
-        conversation: "1",
-      });
-      await chat.submit(
-        {
-          parts: ["private-fixture"],
-          requestId: "synthetic",
-          whenBusy: "followUp",
-        },
-        root,
-      );
-    }, ctx);
+    const submit = async (messages) =>
+      (await server.client(admin, ctx)).root(async (root) => {
+        const chat = await root.get(AgentConversation, {
+          session: h.session,
+          conversation: "1",
+        });
+        for (const message of messages)
+          await chat.submit(
+            { parts: ["private-fixture"], whenBusy: "followUp", ...message },
+            root,
+          );
+      }, ctx);
+    await submit([{ requestId: "synthetic" }]);
     let report;
     for (let i = 0; i < 80; i++) {
       report = await call();
@@ -85,29 +81,18 @@ test(
     assert.equal((await call()).requests, 1);
 
     // Push the only response past the old cutoff with passive synthetic entries.
-    await (await server.client(admin, ctx)).root(async (root) => {
-      const chat = await root.get(AgentConversation, {
-        session: h.session,
-        conversation: "1",
-      });
-      for (let i = 0; i < 251; i++) {
-        await chat.submit(
-          {
-            parts: ["private-fixture"],
-            requestId: `passive-${i}`,
-            to: "people",
-            whenBusy: "followUp",
-          },
-          root,
-        );
-      }
-    }, ctx);
+    await submit(
+      Array.from({ length: 251 }, (_, i) => ({
+        requestId: `passive-${i}`,
+        to: "people",
+      })),
+    );
     const recent = await call();
     assert.equal(recent.scanned, 250);
     assert.equal(recent.more, true);
     assert.equal(recent.requests, 0);
     const deep = { period: "90d", limit: 2500 };
-    const history = await call(admin, Review, deep);
+    const history = await call(admin, deep);
     assert.ok(history.scanned > 250);
     assert.equal(history.pages, 3);
     assert.equal(history.more, false);
@@ -116,7 +101,7 @@ test(
     assert.deepEqual(history.models[0].total, report.total);
     assert.deepEqual(history.time, report.time);
     assert.doesNotMatch(JSON.stringify(history), /private-fixture/);
-    await assert.rejects(call(admin, Review, { ...deep, limit: 10001 }));
+    await assert.rejects(call(admin, { ...deep, limit: 10001 }));
     await (
       await server.client(admin, ctx)
     ).root(async (root) => {
@@ -126,7 +111,7 @@ test(
         root,
       );
     }, ctx);
-    await assert.rejects(call(admin, Review, deep));
-    await assert.rejects(call(guest, Review, deep));
+    await assert.rejects(call(admin, deep));
+    await assert.rejects(call(guest, deep));
   },
 );

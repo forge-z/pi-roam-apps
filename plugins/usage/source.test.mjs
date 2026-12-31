@@ -69,7 +69,7 @@ test("stdio read only protocol, no requests for API key accounts, failed reads b
   const { version } = JSON.parse(
     await readFile(new URL("./package.json", import.meta.url), "utf8"),
   );
-  const script = `#!${process.execPath}
+  const script = (accountType) => `#!${process.execPath}
 const expected = ['initialize', 'initialized', 'account/read', 'account/rateLimits/read'];
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
   const q = JSON.parse(line);
@@ -77,13 +77,13 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   if (q.method === 'initialize' && q.params.clientInfo.version !== ${JSON.stringify(version)}) process.exit(1);
   if (!q.id) return;
   const result = q.id === 1 ? {} : q.id === 2
-    ? { account: { type: 'chatgpt' } }
+    ? { account: { type: ${JSON.stringify(accountType)} } }
     : { rateLimits: { primary: { windowDurationMins: 300, usedPercent: 5 } } };
   console.log(JSON.stringify({ id: q.id, result }));
 });`;
-  await writeFile(bin, script, { mode: 0o700 });
+  await writeFile(bin, script("chatgpt"), { mode: 0o700 });
   assert.deepEqual(await codex(bin, home), [{ label: "5h", used: 5 }]);
-  await writeFile(bin, script.replace("chatgpt", "apiKey"));
+  await writeFile(bin, script("apiKey"));
   assert.deepEqual(await codex(bin, home), []);
   await writeFile(bin, `#!${process.execPath}\nsetTimeout(()=>{},5000)`);
   assert.deepEqual(await codex(bin, home, 80), []);

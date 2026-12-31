@@ -50,23 +50,25 @@ test("history is read-only, private, and revoked with the verified listener", as
   }
   assert.deepEqual(read(), []);
 });
-for (const type of [
-  "isolated",
-  "main",
-  "uncertain",
-  "inbox",
-  "inbox-uncertain",
+for (const [type, expected] of [
+  ["isolated", ["dispatched"]],
+  ["main", ["dispatched"]],
+  ["uncertain", []],
+  ["inbox", ["ack", "answered"]],
+  ["inbox-uncertain", ["unconfirmed"]],
 ])
   test("history cannot cause a second dispatch: " + type, async () => {
     const events = [],
       sent = [];
+    const inbox = type.startsWith("inbox");
+    const uncertain = type.endsWith("uncertain");
+    const send = async (body) => sent.push(body);
     let calls = 0;
     const start = async () => {
       calls++;
-      if (type.endsWith("uncertain")) throw Error();
+      if (uncertain) throw Error();
       return "lane";
     };
-    const inbox = type.startsWith("inbox");
     const record = (value) => {
       events.push(value);
       throw Error("Storage unavailable");
@@ -90,31 +92,22 @@ for (const type of [
           };
         if (q.op === "finish") return true;
       },
-      async (body) => sent.push(body),
+      send,
       new AbortController().signal,
       () => true,
       async () => ({
         claim: () => true,
         main: "main",
         text: "start",
-        send: async (body) => sent.push(body),
+        send,
         current: async () => true,
         ack: () => events.push("ack"),
         settle: record,
       }),
     );
     await tick(1);
-    if (!type.endsWith("uncertain")) await tick(2);
+    if (!uncertain) await tick(2);
     assert.equal(calls, 1);
     assert.equal(sent.length, 1);
-    assert.deepEqual(
-      events,
-      inbox
-        ? type.endsWith("uncertain")
-          ? ["unconfirmed"]
-          : ["ack", "answered"]
-        : type === "uncertain"
-          ? []
-          : ["dispatched"],
-    );
+    assert.deepEqual(events, expected);
   });

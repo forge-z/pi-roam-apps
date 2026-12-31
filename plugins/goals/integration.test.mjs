@@ -31,6 +31,27 @@ import { Store } from "./reviews.ts";
 import { Review, Gate } from "./contract.ts";
 const dir = fileURLToPath(new URL("./", import.meta.url)),
   tasks = fileURLToPath(new URL("../tasks/", import.meta.url));
+
+async function startChecklist(h, goal, steps) {
+  const data = { action: "start", goal, steps, revision: 0 };
+  const code = `return await tools.forge__tasks__board__plan(${JSON.stringify(data)})`;
+  h.respond([
+    fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+      stopReason: "toolUse",
+    }),
+    fauxAssistantMessage([fauxText("OK")]),
+  ]);
+  await h.ask("Synthetic checklist", ctx);
+  assert.match(h.results().at(-1).text, /Saved/, goal);
+}
+
+function record(server, key) {
+  return server.host.root(
+    async (root) => (await root.get(Store, {})).read(key, root),
+    ctx,
+  );
+}
+
 test(
   "bounded continuation; only the private assessment survives isolated server restarts",
   { timeout: 120000 },
@@ -73,38 +94,26 @@ test(
       ),
     );
     assert.equal((await get()).ready, false);
-    const data = {
-      action: "start",
-      goal: "Review example",
-      steps: ["Read", "Check"],
-      revision: 0,
-    };
-    const code = `return await tools.forge__tasks__board__plan(${JSON.stringify(data)})`;
-    h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
-      fauxAssistantMessage([fauxText("OK")]),
-    ]);
-    await h.ask("Synthetic checklist", ctx);
-    assert.match(h.results().at(-1).text, /Saved/);
+    const goal = "Review example";
+    await startChecklist(h, goal, ["Read", "Check"]);
     const provider = await testModelProvider(
       server,
       { workspace: h.workspace, by: admin, script: ["GOALS_CONTINUE"] },
       ctx,
     );
+    async function sessionThing(root, kind) {
+      const workspace = h.session;
+      const list = await root.get(ThingsList, {
+        workspace,
+        kind: kind.name,
+        from: "",
+      });
+      const { rows } = await until(list.list, Boolean, root);
+      return root.get(kind.contract, { workspace, thing: rows[0].thing });
+    }
     const useModel = async (provider) =>
       (await server.client(admin, ctx)).root(async (root) => {
-        const list = await root.get(ThingsList, {
-          workspace: h.session,
-          kind: AgentKind.name,
-          from: "",
-        });
-        const { rows } = await until(list.list, (v) => !!v, root);
-        const agent = await root.get(AgentKind.contract, {
-          workspace: h.session,
-          thing: rows[0].thing,
-        });
+        const agent = await sessionThing(root, AgentKind);
         const conversation = await until(agent.main, (v) => !!v, root);
         await agent.setModel(
           {
@@ -128,7 +137,7 @@ test(
     t.after(() => bus.unsubscribe(offer));
     let s = await get();
     assert.equal(s.ready, true);
-    assert.equal(s.goal, data.goal);
+    assert.equal(s.goal, goal);
     const limits = { turns: 3, tokens: 60000, minutes: 1 };
     const act = async (action, notify = false) =>
       (s = await call({
@@ -246,16 +255,7 @@ test(
     // the real Tasks write contract while each turn awaits settlement.
     const advance = async (revision) =>
       (await server.client(admin, ctx)).root(async (root) => {
-        const list = await root.get(ThingsList, {
-          workspace: h.session,
-          kind: Board.name,
-          from: "",
-        });
-        const { rows } = await until(list.list, (v) => !!v, root);
-        const board = await root.get(Board.contract, {
-          workspace: h.session,
-          thing: rows[0].thing,
-        });
+        const board = await sessionThing(root, Board);
         return withTicks(board, "write").change(
           { action: "advance", revision },
           root,
@@ -301,12 +301,7 @@ test(
       );
     }
     const key = { session: h.session, person: admin.person };
-    const record = () =>
-      server.host.root(
-        async (root) => (await root.get(Store, {})).read(key, root),
-        ctx,
-      );
-    const saved = (await record()).review;
+    const saved = (await record(server, key)).review;
     assert.deepEqual(Object.keys(saved).sort(), [
       "goal",
       "match",
@@ -398,7 +393,7 @@ test(
       undefined,
     );
     assert.equal(await attention(), null);
-    assert.equal((await record()).review, undefined);
+    assert.equal((await record(server, key)).review, undefined);
     assert.deepEqual(notices, ["Blocked"]);
   },
 );
@@ -428,14 +423,7 @@ test(
         ctx,
       );
     const inspect = (h, person = admin.person) =>
-      server.host.root(
-        async (root) =>
-          (await root.get(Store, {})).read(
-            { session: h.session, person },
-            root,
-          ),
-        ctx,
-      );
+      record(server, { session: h.session, person });
     for (const item of ["A", "B"]) {
       const h = await testHarness(
         server,
@@ -443,25 +431,7 @@ test(
         ctx,
       );
       harnesses.push(h);
-      const data = {
-        action: "start",
-        goal: `Sample ${item}`,
-        steps: ["Check"],
-        revision: 0,
-      };
-      h.respond([
-        fauxAssistantMessage(
-          [
-            fauxToolCall("codemode", {
-              code: `return await tools.forge__tasks__board__plan(${JSON.stringify(data)})`,
-            }),
-          ],
-          { stopReason: "toolUse" },
-        ),
-        fauxAssistantMessage([fauxText("OK")]),
-      ]);
-      await h.ask("Synthetic checklist", ctx);
-      assert.match(h.results().at(-1).text, /Saved/);
+      await startChecklist(h, `Sample ${item}`, ["Check"]);
     }
     const [a, b] = harnesses;
     const limits = { turns: 2, minutes: 5, tokens: 10000 };
@@ -589,11 +559,6 @@ test(
           (await root.get(Store, {})).swap({ ...key, expected, next }, root),
         ctx,
       );
-    const record = (key) =>
-      server.host.root(
-        async (root) => (await root.get(Store, {})).read(key, root),
-        ctx,
-      );
     const sample = (delay) => ({
       stamp: crypto.randomUUID(),
       status: "Unknown",
@@ -610,7 +575,7 @@ test(
     for (const key of [first, second, third])
       assert.equal(await change(key, "", soon), true);
     await wait(1600);
-    assert.equal((await record(first)).review, undefined);
+    assert.equal((await record(server, first)).review, undefined);
     assert.equal(await change(second, soon.stamp, live), false);
     await server.host.root(
       async (root) => (await root.get(Store, {})).sweep({}, root),
@@ -619,13 +584,13 @@ test(
     // A put with no predecessor succeeds only after physical deletion.
     assert.equal(await change(third, "", live), true);
     assert.equal(await change(third, soon.stamp), false);
-    assert.deepEqual((await record(third)).review, live);
+    assert.deepEqual((await record(server, third)).review, live);
     await server.host.root(
       async (root) =>
         (await root.get(Store, {})).forgetPerson({ person }, root),
       ctx,
     );
-    assert.equal((await record(third)).review, undefined);
+    assert.equal((await record(server, third)).review, undefined);
     assert.equal(await change(third, live.stamp, sample(90000)), false);
   },
 );

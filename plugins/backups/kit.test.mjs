@@ -38,12 +38,11 @@ function fixture(t) {
     [sources.scheduler, ["reminders", "history", "reports", "receipts"]],
     [sources.proactive, ["reviews"]],
   ]) {
-    const db = new DatabaseSync(path(name));
+    using db = new DatabaseSync(path(name));
     for (const table of tables)
       db.exec(
         `CREATE TABLE ${table}(body TEXT); INSERT INTO ${table} VALUES ('synthetic content');`,
       );
-    db.close();
   }
   privateWrite(
     path(sources.telegram),
@@ -79,28 +78,28 @@ function fixture(t) {
 function addLibrary(f) {
   const file = f.path(skills);
   mkdirSync(dirname(file), { mode: 0o700 });
-  const db = new DatabaseSync(file);
-  try {
-    db.exec(`CREATE TABLE drafts(owner TEXT NOT NULL,id TEXT NOT NULL,
+  using db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE drafts(owner TEXT NOT NULL,id TEXT NOT NULL,
       versions TEXT NOT NULL,PRIMARY KEY(owner,id))`);
-    const insert = db.prepare("INSERT INTO drafts VALUES (?,?,?)");
-    for (const owner of ["first", "second"]) {
-      const history = [2, 1].map((revision) => ({
-        revision,
-        at: revision * 100,
-        draft: {
-          name: "fixture",
-          description: "Synthetic example",
-          triggers: "review example",
-          body: `Private example ${owner} revision ${revision}`,
-        },
-      }));
-      insert.run(owner, "same-id", JSON.stringify(history));
-    }
-  } finally {
-    db.close();
+  const insert = db.prepare("INSERT INTO drafts VALUES (?,?,?)");
+  for (const owner of ["first", "second"]) {
+    const history = [2, 1].map((revision) => ({
+      revision,
+      at: revision * 100,
+      draft: {
+        name: "fixture",
+        description: "Synthetic example",
+        triggers: "review example",
+        body: `Private example ${owner} revision ${revision}`,
+      },
+    }));
+    insert.run(owner, "same-id", JSON.stringify(history));
   }
   return file;
+}
+function editLibrary(file, sql) {
+  using db = new DatabaseSync(file);
+  db.exec(sql);
 }
 test("encrypted round trip without Skills; allowlisted files only, private modes, no overwrites", (t) => {
   const f = fixture(t);
@@ -292,8 +291,8 @@ test("populated Skills library: isolated private restore keeps owner boundaries 
   assert.equal(statSync(dirname(restored)).mode & 0o777, 0o700);
   assert.equal(statSync(restored).mode & 0o777, 0o600);
   assert.deepEqual(readFileSync(restored), original);
-  const db = new DatabaseSync(restored);
-  try {
+  {
+    using db = new DatabaseSync(restored);
     const find = db.prepare(
       "SELECT versions FROM drafts WHERE owner=? AND id=?",
     );
@@ -309,8 +308,6 @@ test("populated Skills library: isolated private restore keeps owner boundaries 
       );
     }
     db.exec("DELETE FROM drafts");
-  } finally {
-    db.close();
   }
   assert.deepEqual(readFileSync(file), original);
   assert.throws(f.extract);
@@ -351,9 +348,7 @@ test("Skills is not optional when unsafe, linked, corrupt, swapped or left with 
     assert.throws(f.create);
   }
   privateWrite(file, bytes);
-  const db = new DatabaseSync(file);
-  db.exec("UPDATE drafts SET versions='invalid'");
-  db.close();
+  editLibrary(file, "UPDATE drafts SET versions='invalid'");
   assert.throws(f.create);
   rmSync(file);
   symlinkSync(file + ".absent", file);
@@ -372,9 +367,7 @@ test("Skills changed between stopped reads cannot produce an archive", (t) => {
     DatabaseSync.prototype,
     "deserialize",
     function (data) {
-      const db = new DatabaseSync(file);
-      db.exec("DELETE FROM drafts");
-      db.close();
+      editLibrary(file, "DELETE FROM drafts");
       return deserialize.call(this, data);
     },
     { times: 1 },
@@ -458,16 +451,14 @@ test("reject incomplete Skills revisions, including a damaged older version", (t
     {},
     { revision: 1, at: 100, draft: { name: "name" } },
   ]) {
-    const db = new DatabaseSync(file);
-    try {
+    {
+      using db = new DatabaseSync(file);
       const [head] = JSON.parse(
         db.prepare("SELECT versions FROM drafts LIMIT 1").get().versions,
       );
       db.prepare("UPDATE drafts SET versions=?").run(
         JSON.stringify([head, bad]),
       );
-    } finally {
-      db.close();
     }
     assert.throws(f.create);
     assert.ok(!existsSync(f.archive));

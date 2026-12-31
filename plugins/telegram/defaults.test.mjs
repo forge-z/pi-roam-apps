@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { quiet, resolveBindings } from "./options.ts";
 import { appendBinding, validate } from "./service.ts";
-import { transport } from "./transport.ts";
+import { mockApi } from "./fixtures.mjs";
 
 const account = { person: crypto.randomUUID(), user: "42" };
 const schedule = { start: 22, end: 6, zone: "UTC" };
@@ -21,8 +21,8 @@ const bot = (n, fields = {}) => ({
   ...fields,
 });
 const noRead = () => assert.fail("unexpected secret lookup");
-const resolve = async (file) =>
-  validate(await resolveBindings(JSON.stringify(file), noRead));
+const resolve = async (file, read = noRead) =>
+  validate(await resolveBindings(JSON.stringify(file), read));
 
 test("legacy arrays stay arrays; opting in with no preferences preserves behavior", async () => {
   const original = [
@@ -77,9 +77,9 @@ test("only matching person AND account inherit, with independent overrides and n
   assert.deepEqual(await resolve({ bots: [plain], defaults: [] }), [plain]);
   const commands = [];
   for (const c of [resolved[0], resolved[3]]) {
-    await transport(c, new AbortController().signal, async (_, init) => {
-      commands.push(JSON.parse(init.body).commands.length);
-      return Response.json({ ok: true, result: true });
+    await mockApi(c, (_, body) => {
+      commands.push(body.commands.length);
+      return true;
     }).registerCommands();
   }
   assert.ok(commands[0] > 1);
@@ -100,11 +100,9 @@ test("setup preserves references and exceptions, never materializes defaults, an
     defaults: file.defaults,
     bots: [...file.bots, late],
   });
-  const load = async () =>
-    validate(await resolveBindings(JSON.stringify(next), read));
-  assert.deepEqual((await load())[1], { ...late, ...defaults });
+  assert.deepEqual((await resolve(next, read))[1], { ...late, ...defaults });
   next.defaults[0].progress = false;
-  const [prior, current] = await load();
+  const [prior, current] = await resolve(next, read);
   assert.equal(prior.menu, "essential");
   assert.equal(prior.quiet, undefined);
   assert.equal(current.progress, false);
@@ -129,6 +127,7 @@ test("reject malformed or overbroad defaults before secret lookup, even with no 
     await assert.rejects(
       resolve({ defaults: [{ ...account, [key]: true }], bots: [] }),
       /field/,
+      key,
     );
   }
   const bots = [bot(1)];
@@ -140,28 +139,36 @@ test("reject malformed or overbroad defaults before secret lookup, even with no 
     { defaults: [], bots, extra: 1 },
     { defaults: [defaults, defaults], bots },
     { defaults: [], bots: Array(33).fill(bots[0]) },
-    ...[
-      null,
-      { user: 42 },
-      { person: "*" },
-      { menu: "all" },
-      { progress: 1 },
-      { receipts: null },
-      { usage: 1 },
-      { quiet: false },
-      { quiet: { ...schedule, end: 22 } },
-      { quiet: { ...schedule, zone: "invalid" } },
-      { quiet: { ...schedule, extra: true } },
-    ].map((x) => ({ defaults: [x && { ...account, ...x }], bots: [] })),
-    ...[
-      { receipts: null },
-      { reciepts: false },
-      { quiet: {} },
-      { followupRounds: true },
-      { secret: "pi_telegram_fixture" },
-    ].map((x) => ({ defaults: [defaults], bots: [bot(1, x)] })),
+    { defaults: [null], bots: [] },
   ])
     await assert.rejects(resolve(bad));
+  for (const fields of [
+    { user: 42 },
+    { person: "*" },
+    { menu: "all" },
+    { progress: 1 },
+    { receipts: null },
+    { usage: 1 },
+    { quiet: false },
+    { quiet: { ...schedule, end: 22 } },
+    { quiet: { ...schedule, zone: "invalid" } },
+    { quiet: { ...schedule, extra: true } },
+  ])
+    await assert.rejects(
+      resolve({ defaults: [{ ...account, ...fields }], bots: [] }),
+      `default: ${JSON.stringify(fields)}`,
+    );
+  for (const fields of [
+    { receipts: null },
+    { reciepts: false },
+    { quiet: {} },
+    { followupRounds: true },
+    { secret: "pi_telegram_fixture" },
+  ])
+    await assert.rejects(
+      resolve({ defaults: [defaults], bots: [bot(1, fields)] }),
+      `bot: ${JSON.stringify(fields)}`,
+    );
   let reads = 0;
   const raw = JSON.stringify({
     defaults: [{ ...account, memory: true }],

@@ -115,9 +115,9 @@ test("both share lists require the actual owner and exclude every foreign party"
   ]) {
     const { requirePrivate } = await import(`../plugins/${name}/private.ts`);
     const check = () => requirePrivate("here", fixture);
+    shares.set(NO_THING, valid).set("agent", valid);
+    await check();
     for (const thing of [NO_THING, "agent"]) {
-      shares.set(NO_THING, valid).set("agent", valid);
-      await check();
       for (const rows of [
         [],
         [agent],
@@ -129,6 +129,7 @@ test("both share lists require the actual owner and exclude every foreign party"
         shares.set(thing, rows);
         await assert.rejects(check(), /owner-only/, name);
       }
+      shares.set(thing, valid);
     }
   }
 });

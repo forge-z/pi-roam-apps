@@ -29,13 +29,16 @@ async function input(id, text, user = 42) {
     pi,
   );
 }
-test("private commands → isolated queue → muted Telegram delivery without model", async (t) => {
-  const a = openAgenda(":memory:");
-  t.after(() => a.close());
+function timedAgenda(t) {
+  const agenda = openAgenda(":memory:");
+  t.after(() => agenda.close());
   t.mock.timers.enable({
     apis: ["Date"],
     now: Date.parse("2026-12-20T12:00Z"),
   });
+}
+test("private commands → isolated queue → muted Telegram delivery without model", async (t) => {
+  timedAgenda(t);
   await input(10, "/agenda em 1m unauthorized", 99);
   assert.equal(sent.length, 0);
   await input(11, "/agenda em 1m Pausa");
@@ -165,12 +168,7 @@ test("verified binding exposes agent operations only to its session; buttons req
 import { panel } from "../plugins/telegram/menu.ts";
 import { ask } from "../plugins/telegram/agenda.ts";
 function dashboard(t) {
-  const agenda = openAgenda(":memory:");
-  t.after(() => agenda.close());
-  t.mock.timers.enable({
-    apis: ["Date"],
-    now: Date.parse("2026-12-20T12:00Z"),
-  });
+  timedAgenda(t);
   let buttons = [],
     body = "";
   const transport = {
@@ -182,13 +180,13 @@ function dashboard(t) {
     send: async () => assert.fail("unexpected send"),
   };
   const open = () => panel(cfg, pi, transport, {}, "crons", Date.now());
-  const click = async (label) => {
-    const b = buttons.find((b) => b.text.startsWith(label));
-    assert.ok(
-      b,
-      `${label} missing: ${JSON.stringify(buttons.map((x) => x.text))}`,
-    );
-    await panel(cfg, pi, transport, {}, b.callback_data, Date.now(), 7);
+  const labels = () => buttons.map((b) => b.text);
+  const click = async (...path) => {
+    for (const label of path) {
+      const b = buttons.find((b) => b.text.startsWith(label));
+      assert.ok(b, `${label} missing: ${JSON.stringify(labels())}`);
+      await panel(cfg, pi, transport, {}, b.callback_data, Date.now(), 7);
+    }
   };
   const manage = (input) => ask(cfg, { op: "manage", input });
   return {
@@ -196,7 +194,7 @@ function dashboard(t) {
     click,
     manage,
     text: () => body,
-    labels: () => buttons.map((b) => b.text),
+    labels,
     rows: () => ask(cfg, { op: "rows" }),
   };
 }
@@ -215,8 +213,7 @@ test("Cron filters distinguish approvals, withdrawn tasks and active reminders w
     "Paused · 0",
     "Pending · 1",
   ]);
-  await click("Pending");
-  await click("#1");
+  await click("Pending", "#1");
   assert.match(text(), /3 run/);
   assert.ok(labels().includes("Enable AI task"));
   await click("Edit");
@@ -226,8 +223,7 @@ test("Cron filters distinguish approvals, withdrawn tasks and active reminders w
   manage({ action: "pause", id: 1 });
   await open();
   assert.ok(labels().includes("Paused · 1"));
-  await click("Paused");
-  await click("#1");
+  await click("Paused", "#1");
   assert.ok(!labels().includes("Resume"));
   assert.ok(labels().includes("Enable AI task"));
   assert.equal(rows()[1].target, null);
@@ -237,10 +233,7 @@ test("time edits preview first, reject stale saves, retain recurrence and pause,
   manage({ action: "create", when: "weekdays 09:30", text: "Stretch" });
   manage({ action: "pause", id: 1 });
   await open();
-  await click("Paused");
-  await click("#1");
-  await click("Edit");
-  await click("+30");
+  await click("Paused", "#1", "Edit", "+30");
   assert.match(text(), /weekdays 10:00/);
   assert.equal(rows()[0].clock, "09:30");
   manage({ action: "update", id: 1, text: "Changed" });
@@ -248,20 +241,13 @@ test("time edits preview first, reject stale saves, retain recurrence and pause,
   assert.match(text(), /changed or removed/);
   assert.equal(rows()[0].clock, "09:30");
   await open();
-  await click("Paused");
-  await click("#1");
-  await click("Edit");
-  await click("-60");
-  await click("Save");
+  await click("Paused", "#1", "Edit", "-60", "Save");
   assert.equal(rows()[0].clock, "08:30");
   assert.equal(rows()[0].paused, 1);
   assert.equal(rows()[0].mode, "uteis");
   manage({ action: "create", when: "2026-12-20T23:45", text: "One" });
   await open();
-  await click("Active");
-  await click("#2");
-  await click("Edit");
-  await click("+30");
+  await click("Active", "#2", "Edit", "+30");
   assert.match(text(), /2026-12-21T00:15/);
   await click("Save");
   assert.equal(
@@ -288,15 +274,10 @@ test("history pages isolate bindings and items, expose no prompt and return to t
   assert.doesNotMatch(text(), /Hidden|failed/);
   await click("Next");
   assert.match(text(), /#1 .*failed/);
-  await click("← Crons");
-  await click("Active");
-  await click("Next");
-  await click("#8");
-  await click("History");
+  await click("← Crons", "Active", "Next", "#8", "History");
   assert.match(text(), /#8 .*sent/);
   assert.doesNotMatch(text(), /#9|Hidden/);
-  await click("← Cron #8");
-  await click("← Active");
+  await click("← Cron #8", "← Active");
   assert.ok(labels().includes("← Previous"));
 });
 
@@ -304,8 +285,7 @@ test("AI checks need no delivery setting, literal NOTHING reminders still delive
   const { open, click, manage, labels } = dashboard(t);
   manage({ action: "propose", when: "1h", text: "Check queue" });
   await open();
-  await click("Pending");
-  await click("#1");
+  await click("Pending", "#1");
   assert.ok(!labels().includes("Delivery"));
   assert.ok(labels().includes("Enable AI task"));
   manage({ action: "create", when: "1m", text: "NOTHING" });

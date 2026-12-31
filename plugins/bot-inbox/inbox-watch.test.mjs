@@ -10,7 +10,7 @@ const thread = "12345678-1234-4123-8456-123456789abc";
 const post = "t_" + thread;
 const reply = (n) => `r_${thread}_${n}`;
 const source = "fixture_box_" + "a".repeat(32);
-function fixture(t) {
+function fixture(t, capabilities = {}) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   const f = {
@@ -31,19 +31,19 @@ function fixture(t) {
   };
   const probe = async (link, q, signal, expected) => {
     if (!f.key) throw Error("sensitive");
-    const { key, bot } = f;
+    const identity = { ...capabilities, key: f.key, bot: f.bot };
     if (q === undefined) {
       f.local++;
-      return { key, bot };
+      return identity;
     }
     f.reads.push({ q, expected, aborted: signal.aborted });
-    if (expected !== key) throw Error();
+    if (expected !== identity.key) throw Error();
     const { after } = q;
     const page = { source, head: f.events.length };
     if (after !== undefined)
       Object.assign(page, { after, ids: f.events.slice(after, after + 16) });
     await f.during?.();
-    return { key, bot, page: { ...page, ...f.patch } };
+    return { ...identity, page: { ...page, ...f.patch } };
   };
   f.open = () => inboxWatch(db, probe, () => f.at);
   f.watch = f.open();
@@ -254,24 +254,29 @@ test("invalid pages or unclassified failures stop with one revocable generic war
   }
 });
 
+function holdRead(f) {
+  const entered = Promise.withResolvers(),
+    gate = Promise.withResolvers();
+  f.during = () => {
+    entered.resolve();
+    return gate.promise;
+  };
+  return { entered: entered.promise, release: gate.resolve };
+}
+
 test("one durable reservation; stop during baseline or poll wins; no ambient transactions", async (t) => {
   for (const baseline of [true, false]) {
     const f = fixture(t);
     if (!baseline) await f.enable();
-    const entered = Promise.withResolvers(),
-      gate = Promise.withResolvers();
-    f.during = () => {
-      entered.resolve();
-      return gate.promise;
-    };
+    const gate = holdRead(f);
     const other = f.open();
     const blocked = baseline ? f.change((await f.review()).token) : f.check(1);
-    await entered.promise;
+    await gate.entered;
     assert.equal(other.due(f.link), false);
     assert.equal(await other.dispatchCheck(f.link), undefined);
     const { token } = await other.review(f.link);
     await other.change(f.link, token, "off");
-    gate.resolve();
+    gate.release();
     const result = await blocked;
     if (!baseline) assert.equal(result, undefined);
     assert.equal(f.row(), undefined);
@@ -311,17 +316,12 @@ test("a superseded read cannot claim twice or cancel the newer slot", async (t) 
   const f = fixture(t);
   await f.enable();
   f.events.push(reply(1));
-  const entered = Promise.withResolvers(),
-    gate = Promise.withResolvers();
-  f.during = () => {
-    entered.resolve();
-    return gate.promise;
-  };
+  const gate = holdRead(f);
   const first = f.check(1);
-  await entered.promise;
+  await gate.entered;
   f.during = undefined;
   const second = await f.check(1, 15);
-  gate.resolve();
+  gate.release();
   assert.equal(await first, undefined);
   assert.ok(await second.current());
   assert.equal(f.row().budget, 929);
@@ -386,37 +386,21 @@ test("a late result cannot claim after its 15-second slot or lose the unread ite
 });
 
 test("direct replies require separate live approval on an existing agent watch", async (t) => {
-  const f = fixture(t);
-  const open = (canReply) =>
-    inboxWatch(
-      f.db,
-      async (link, q) => {
-        const page = { source, head: f.events.length };
-        if (q?.after !== undefined)
-          Object.assign(page, { after: q.after, ids: f.events.slice(q.after) });
-        return {
-          key: f.key,
-          bot: f.bot,
-          shared: "d".repeat(64),
-          canReply,
-          page,
-        };
-      },
-      () => f.at,
-    );
-  f.watch = open(false);
+  const access = { shared: "d".repeat(64), canReply: false };
+  const f = fixture(t, access);
   await f.enable("agent");
   const unavailable = await f.review();
   assert.equal(unavailable.toggle, undefined);
   assert.match(await f.change(unavailable.token, "reply"), /unavailable/);
-  f.watch = open(true);
+  access.canReply = true;
+  f.watch = f.open();
   const card = await f.review();
   assert.equal(card.toggle, "reply");
   const before = f.row();
   assert.match(await f.change(card.token, "reply"), /enabled/);
   assert.match(await f.change(card.token, "reply"), /unavailable/);
   assert.deepEqual(f.row(), before);
-  f.watch = open(true);
+  f.watch = f.open();
   f.events.push("t_" + thread.replace("1234", "2234"));
   const hit = await f.check(1);
   assert.equal(hit.replies, true);
@@ -451,40 +435,23 @@ test("direct replies require separate live approval on an existing agent watch",
 
 test("one approval starts direct replies only for a reviewed writable agent mailbox", async (t) => {
   for (const mode of ["agent", "notice"]) {
-    const f = fixture(t);
-    let canReply = true;
-    const open = () =>
-      inboxWatch(
-        f.db,
-        async (_, q) => ({
-          bot: f.bot,
-          key: f.key,
-          shared: "d".repeat(64),
-          canReply,
-          page: {
-            source,
-            head: q?.after === undefined ? 0 : 1,
-            ...(q?.after === undefined ? {} : { after: 0, ids: [post] }),
-          },
-        }),
-        () => f.at,
-      );
-    f.watch = open();
+    const access = { shared: "d".repeat(64), canReply: true };
+    const f = fixture(t, access);
+    f.events = [];
     const card = await f.review();
     assert.equal(card.toggle, "reply");
     assert.match(card.text, /Watch & reply.*fixture_box\.reply/);
-    canReply = false;
     if (mode === "agent") {
+      access.canReply = false;
       assert.match(await f.change(card.token, mode), /not started/);
       assert.equal(f.row(), undefined);
-      canReply = true;
+      access.canReply = true;
       await f.enable(mode);
-    } else {
-      canReply = true;
-      await f.change(card.token, mode);
-    }
-    f.watch = open();
+    } else await f.change(card.token, mode);
+    f.watch = f.open();
+    f.events.push(post);
     const hit = await f.check(1);
+    assert.deepEqual(f.reads.map((r) => r.q), [{}, { source, after: 0 }]);
     assert.equal(hit.replies, mode === "agent");
     assert.equal(
       (await f.review()).toggle,

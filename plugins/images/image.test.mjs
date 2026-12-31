@@ -31,39 +31,16 @@ function png(width = 12, height = 9) {
   return file(header);
 }
 function gif(frameWidth = 12) {
+  const screen = [12, 0, 9, 0, 0x80, 0, 0];
+  const palette = [0, 0, 0, 255, 255, 255];
+  const control = [0x21, 0xf9, 4, 0, 0, 0, 0, 0];
+  const frame = [0x2c, 0, 0, 0, 0, frameWidth, 0, 9, 0, 0];
   return file([
     ...Buffer.from("GIF89a"),
-    12,
-    0,
-    9,
-    0,
-    0x80,
-    0,
-    0,
-    0,
-    0,
-    0,
-    255,
-    255,
-    255,
-    0x21,
-    0xf9,
-    4,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0x2c,
-    0,
-    0,
-    0,
-    0,
-    frameWidth,
-    0,
-    9,
-    0,
-    0,
+    ...screen,
+    ...palette,
+    ...control,
+    ...frame,
   ]);
 }
 
@@ -121,9 +98,11 @@ test("mismatched decoded dimensions release the bitmap", async (t) => {
 test("crop in either direction, inclusive edges and proportional defaults", () => {
   const a = { x: 12, y: 9 },
     b = { x: 2, y: 1 };
-  assert.deepEqual(selection(a, b), { ...b, width: 10, height: 8 });
-  assert.deepEqual(selection(a, b), selection(b, a));
-  assert.equal(validCrop(size, selection(a, b)), true);
+  const expected = { ...b, width: 10, height: 8 };
+  const crop = selection(a, b);
+  assert.deepEqual(crop, expected);
+  assert.deepEqual(selection(b, a), expected);
+  assert.equal(validCrop(size, crop), true);
   assert.equal(validCrop(size, selection(a, a)), false);
   assert.deepEqual(fit(size), size);
   assert.deepEqual(fit({ width: 8000, height: 2000 }), {
@@ -147,26 +126,16 @@ const plan = {
   quality: 85,
 };
 test("invalid settings fail before any allocation", async () => {
+  const invalid = (patch) =>
+    assert.rejects(makeCopy(size, { ...plan, ...patch }), /Invalid settings/);
   for (const n of [NaN, 0, 1.5, -1, Infinity, 4097]) {
-    await assert.rejects(
-      makeCopy(size, { ...plan, crop: { ...plan.crop, width: n } }),
-      /Invalid settings/,
-    );
-    await assert.rejects(
-      makeCopy(size, { ...plan, size: { ...size, height: n } }),
-      /Invalid settings/,
-    );
+    await invalid({ crop: { ...plan.crop, width: n } });
+    await invalid({ size: { ...size, height: n } });
   }
-  for (const patch of [
-    { format: "GIF" },
-    { quality: 101 },
-    { crop: { ...plan.crop, x: -1 } },
-    { crop: { ...plan.crop, y: 4 } },
-  ])
-    await assert.rejects(
-      makeCopy(size, { ...plan, ...patch }),
-      /Invalid settings/,
-    );
+  await invalid({ format: "GIF" });
+  await invalid({ quality: 101 });
+  await invalid({ crop: { ...plan.crop, x: -1 } });
+  await invalid({ crop: { ...plan.crop, y: 4 } });
 });
 
 test("isolate crop before resizing, matte only for JPEG, reject silent type fallback and release resources", async (t) => {

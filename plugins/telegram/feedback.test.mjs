@@ -1,31 +1,30 @@
 import assert from "node:assert/strict";
 import { privateMessage } from "./fixtures.mjs";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { startTyping, feedback, Targets } from "./feedback.ts";
 import { transport } from "./transport.ts";
 import { step } from "./bridge.ts";
-test("typing pulses immediately, does not overlap and is stopped", async () => {
-  let calls = 0,
-    signal;
-  let release;
-  const block = new Promise((r) => (release = r));
-  const stop = startTyping(async (s) => {
-    signal = s;
-    calls++;
-    await block;
+test("typing pulses immediately, does not overlap and is stopped", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { promise, resolve } = Promise.withResolvers();
+  const signals = [];
+  const stop = startTyping((signal) => {
+    signals.push(signal);
+    return promise;
   }, 10);
-  assert.equal(calls, 1);
-  await sleep(30);
-  assert.equal(calls, 1);
-  release();
-  await sleep(30);
+  assert.equal(signals.length, 1);
+  t.mock.timers.tick(30);
+  assert.equal(signals.length, 1);
+  resolve();
+  await promise;
+  t.mock.timers.tick(10);
+  assert.equal(signals.length, 2);
   stop();
-  const total = calls;
-  assert.ok(total >= 2);
-  assert.ok(signal.aborted);
-  await sleep(25);
-  assert.equal(calls, total);
+  assert.ok(signals[1].aborted);
+  // Finish the in-flight pulse so its busy guard cannot hide a stray tick.
+  await promise;
+  t.mock.timers.tick(25);
+  assert.equal(signals.length, 2);
 });
 test("keep literal replies and questions as text", () => {
   assert.equal(feedback("ok", "Apenas responda ok"), undefined);
@@ -131,16 +130,17 @@ test("reaction event goes to the same conversation, never a different main", asy
   await step(c, { offset: 0, since: 1 }, async () => {}, api, pi);
   assert.match(text, /❤️/);
 });
-for (const mode of [
-  "normal",
-  "batch",
-  "rejected",
-  "muted",
-  "quiet",
-  "off",
-  "recovery",
-  "wrong topic",
-  "ack",
+const seen = [[20, "👀"]];
+for (const [mode, expected] of [
+  ["normal", seen],
+  ["batch", [[21, "👀"]]],
+  ["rejected", seen],
+  ["muted", []],
+  ["quiet", []],
+  ["off", []],
+  ["recovery", seen],
+  ["wrong topic", []],
+  ["ack", [...seen, [20, "👍"]]],
 ])
   test("seen receipt: " + mode, async () => {
     const reactions = [],
@@ -195,7 +195,7 @@ for (const mode of [
     let turn = await begin();
     if (mode === "wrong topic") {
       assert.equal(turn, undefined);
-      assert.deepEqual(reactions, []);
+      assert.deepEqual(reactions, expected);
       return;
     }
     await turn.poll();
@@ -203,16 +203,6 @@ for (const mode of [
     await turn.poll();
     waiting = false;
     await turn.poll();
-    assert.deepEqual(
-      reactions,
-      mode === "ack"
-        ? [
-            [20, "👀"],
-            [20, "👍"],
-          ]
-        : ["muted", "quiet", "off"].includes(mode)
-          ? []
-          : [[mode === "batch" ? 21 : 20, "👀"]],
-    );
+    assert.deepEqual(reactions, expected);
     assert.deepEqual(sent, mode === "ack" ? [] : ["Full answer"]);
   });

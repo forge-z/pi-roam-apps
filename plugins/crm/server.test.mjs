@@ -25,48 +25,40 @@ test(
       { plugins: [dir, TEST_MODEL_PROVIDER] },
       ctx,
     );
-    const sessions = [];
-    t.after(async () => {
-      try {
-        for (const h of sessions) await h.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
-    for (let i = 0; i < 2; i++)
-      sessions.push(
-        await testHarness(
-          server,
-          { plugins: [], settings: "agent thing" },
-          ctx,
-        ),
-      );
-    const admin = await owner(server, ctx),
-      guest = await person(server, { name: "Guest" }, ctx);
-    const call = async (input, which = 0, who = admin) =>
-      (await server.client(who, ctx)).root(
-        async (root) =>
-          (await root.get(Review, { session: sessions[which].session })).change(
-            input,
-            root,
-          ),
+    const cleanup = new AsyncDisposableStack();
+    t.after(() => cleanup.disposeAsync());
+    cleanup.defer(() => server.close(ctx));
+    const open = async () => {
+      const h = await testHarness(
+        server,
+        { plugins: [], settings: "agent thing" },
         ctx,
       );
+      cleanup.defer(() => h.close(ctx));
+      return h;
+    };
+    const here = await open();
+    const other = await open();
+    const admin = await owner(server, ctx),
+      guest = await person(server, { name: "Guest" }, ctx);
+    const review =
+      (input, { session }) =>
+      async (root) =>
+        (await root.get(Review, { session })).change(input, root);
+    const call = async (input, chat = here, who = admin) =>
+      (await server.client(who, ctx)).root(review(input, chat), ctx);
     const get = { action: "get" };
     const make = (name) => ({
       action: "save",
       revision: 0,
       draft: { ...blank("Company"), name },
     });
-    await assert.rejects(call(get, 0, guest));
-    await assert.rejects(call(make("Denied"), 0, guest));
-    const session = sessions[0].session;
+    await assert.rejects(call(get, here, guest));
+    await assert.rejects(call(make("Denied"), here, guest));
     await assert.rejects(
-      server.host.root(
-        async (root) => (await root.get(Review, { session })).change(get, root),
-        ctx,
-        { principal: { kind: "worker", session } },
-      ),
+      server.host.root(review(get, here), ctx, {
+        principal: { kind: "worker", session: here.session },
+      }),
     );
     const pair = await Promise.all([
       call(make("Sample A")),
@@ -76,16 +68,19 @@ test(
     const { board } = await call(get);
     assert.equal(board.revision, 1);
     assert.equal(board.entries.length, 1);
-    assert.deepEqual((await call(get, 1)).board, { revision: 0, entries: [] });
+    assert.deepEqual((await call(get, other)).board, {
+      revision: 0,
+      entries: [],
+    });
     const foreign = await call(
       { action: "delete", revision: 0, id: board.entries[0].id },
-      1,
+      other,
     );
     assert.match(foreign.message, /not found/);
     assert.deepEqual((await call(get)).board, board);
     await assert.rejects(
       call({
-        ...make("X"),
+        action: "save",
         revision: 1,
         draft: { ...blank("Deal"), name: "X", stage: "Bad" },
       }),
@@ -101,13 +96,13 @@ test(
     assert.match((await call(batch)).message, /Reload/);
     assert.match((await call({ ...batch, revision: 2 })).message, /Duplicate/);
     assert.deepEqual((await call(get)).board, imported.board);
-    assert.deepEqual((await call(get, 1)).board.entries, []);
+    assert.deepEqual((await call(get, other)).board.entries, []);
     await (
       await server.client(admin, ctx)
     ).root(
       async (root) =>
         withTicks(
-          await root.get(Workspace, { workspace: sessions[0].workspace }),
+          await root.get(Workspace, { workspace: here.workspace }),
           "share",
         ).setRole(
           { party: { kind: "person", person: guest.person }, role: "viewer" },
@@ -117,6 +112,6 @@ test(
     );
     await assert.rejects(call(get));
     await assert.rejects(call({ ...make("Blocked"), revision: 2 }));
-    await assert.rejects(call(get, 0, guest));
+    await assert.rejects(call(get, here, guest));
   },
 );

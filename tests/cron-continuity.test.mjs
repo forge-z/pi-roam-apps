@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { roam, mockTools } from "./fixtures/roam.mjs";
+import { roam, mockTools, runTool } from "./fixtures/roam.mjs";
 import { schedule } from "./fixtures/cron.mjs";
 import {
   constant,
@@ -34,7 +34,7 @@ function fixture(db, scope, now, main = "root") {
     },
   };
   const run = (q, at = now) => db.handle({ ...q, scope }, at);
-  const queue = () => schedule((q) => run(q, now - 61000), { target: main });
+  const queue = () => schedule(run, { at: now - 61000, target: main });
   const tick = taskTick(
     pi,
     run,
@@ -128,12 +128,9 @@ test(
     };
     cleanup.defer(offerPairing(cfg, () => true));
     const code = `const {book}=await tools.forge__memory__book__make({name:'Testing'});await tools.forge__memory__book__remember({book,key:'memory.auto',text:'on:${who.person}',source:'test',expected:''});return {book}`;
-    h.respond([
-      reply([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
-      reply("Created"),
-    ]);
-    await h.ask("Create a test notebook.", ctx);
-    const msg = h.results()[0].text;
+    const msg = await runTool(h, code, "Create a test notebook.", {
+      reply: "Created",
+    });
     const { book } = JSON.parse(msg.slice(msg.indexOf("{")));
     const held = await h.held(book, (t) => t.granted.has("write"), ctx);
     h.respond([reply("OK")]);

@@ -14,8 +14,8 @@ const issue = (number = 1) => ({
 });
 const read = (response) => readPublic(repo, undefined, async () => response);
 
-test("strict public names, bounded list and no outbound calls for unsafe input", async () => {
-  let calls = 0;
+test("strict public names, bounded list and no outbound calls for unsafe input", async (t) => {
+  const get = t.mock.fn();
   for (const input of [
     "",
     "-a/b",
@@ -40,16 +40,11 @@ test("strict public names, bounded list and no outbound calls for unsafe input",
     "a".repeat(40) + "/b",
     "a/" + "b".repeat(101),
   ]) {
-    assert.equal(repository(input), undefined);
-    assert.match(
-      await readPublic(input, undefined, async () => {
-        calls++;
-      }),
-      /Invalid/,
-    );
-    assert.deepEqual(edit([], { action: "add", name: input }).names, []);
+    assert.equal(repository(input), undefined, input);
+    assert.match(await readPublic(input, undefined, get), /Invalid/, input);
+    assert.equal(get.mock.callCount(), 0, input);
+    assert.deepEqual(edit([], { action: "add", name: input }).names, [], input);
   }
-  assert.equal(calls, 0);
   assert.equal(repository("A-b/.dot_1"), "a-b/.dot_1");
   assert.match(
     edit([repo], { action: "add", name: repo.toUpperCase() }).message,
@@ -59,7 +54,7 @@ test("strict public names, bounded list and no outbound calls for unsafe input",
   assert.match(edit(names, { action: "add", name: repo }).message, /Limit/);
 });
 
-test("one public GET, no credentials, projected results only and explicit truncation", async () => {
+test("one public GET, no credentials, projected results only and explicit truncation", async (t) => {
   const data = Array.from({ length: MAX_ITEMS + 1 }, (_, i) => issue(i + 1));
   data[0] = {
     ...issue(),
@@ -72,13 +67,10 @@ test("one public GET, no credentials, projected results only and explicit trunca
     comments: 42,
   };
   data[1].title = "😺".repeat(MAX_TITLE + 1);
-  const calls = [];
-  const result = await readPublic(repo, undefined, async (...args) => {
-    calls.push(args);
-    return Response.json(data);
-  });
-  assert.equal(calls.length, 1);
-  const [[url, options]] = calls;
+  const get = t.mock.fn(async () => Response.json(data));
+  const result = await readPublic(repo, undefined, get);
+  assert.equal(get.mock.callCount(), 1);
+  const [url, options] = get.mock.calls[0].arguments;
   assert.equal(
     url,
     `https://api.github.com/repos/sample/project/issues?state=open&sort=updated&direction=desc&per_page=${MAX_ITEMS + 1}`,

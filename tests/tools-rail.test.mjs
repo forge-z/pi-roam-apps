@@ -32,13 +32,15 @@ const fixture =
  export const ChevronRightIcon=()=>null,ExpandMoreIcon=()=>null;`);
 const { setKind, count } = await import(fixture);
 const entries = [];
+const reference = readFileSync(
+  new URL("../plugins/browser/tools.tsx", import.meta.url),
+  "utf8",
+);
 for (const [i, name] of names.entries()) {
   const root = new URL("../plugins/" + name + "/", import.meta.url);
   const tools = new URL("tools.tsx", root);
-  assert.equal(
-    readFileSync(tools, "utf8"),
-    readFileSync(new URL("../browser/tools.tsx", root), "utf8"),
-  );
+  if (name !== "browser")
+    assert.equal(readFileSync(tools, "utf8"), reference, name);
   const { tool } = await facet(
     tools,
     fixture,
@@ -68,17 +70,23 @@ function render(members) {
   );
 }
 
-test("one collapsed disclosure by default even without browser storage", (t) => {
+function storage(t, descriptor) {
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    get() {
-      throw Error("Disabled");
-    },
+    ...descriptor,
   });
   t.after(() => {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;
+  });
+}
+
+test("one collapsed disclosure by default even without browser storage", (t) => {
+  storage(t, {
+    get() {
+      throw Error("Disabled");
+    },
   });
   const html = render(entries);
   assert.match(html, /Search<button.*aria-expanded="false"/);
@@ -86,9 +94,7 @@ test("one collapsed disclosure by default even without browser storage", (t) => 
   assert.doesNotMatch(html, /<a>/);
 });
 test("expanded order, independent bundles, disabled plugins and no unrelated rows", (t) => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
+  storage(t, {
     value: {
       getItem(key) {
         assert.equal(key, "forge.rail.tools.open.v1");
@@ -97,25 +103,16 @@ test("expanded order, independent bundles, disabled plugins and no unrelated row
       },
     },
   });
-  t.after(() => {
-    if (original) Object.defineProperty(globalThis, "localStorage", original);
-    else delete globalThis.localStorage;
-    setKind("session");
-  });
+  t.after(() => setKind("session"));
   for (let mask = 0; mask < 2 ** entries.length; mask++) {
     count.views = count.reads = 0;
     const members = entries.filter((_, i) => mask & (1 << i)),
       html = render(members);
     assert.equal(count.reads, Number(members.length > 0));
     assert.equal(count.views, count.reads);
-    assert.equal(
-      (html.match(/<button/g) ?? []).length,
-      Number(members.length > 1),
-    );
-    assert.equal(
-      (html.match(/role="group"/g) ?? []).length,
-      Number(members.length > 1),
-    );
+    const disclosures = Number(members.length > 1);
+    assert.equal((html.match(/<button/g) ?? []).length, disclosures);
+    assert.equal((html.match(/role="group"/g) ?? []).length, disclosures);
     assert.deepEqual(
       [...html.matchAll(/<a>(.*?)<\/a>/g)].map((m) => m[1]),
       names.filter((_, i) => mask & (1 << i)),

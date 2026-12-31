@@ -15,8 +15,7 @@ import {
 test("an observed return becomes a review, never a duplicate dispatch", async (t) => {
   const start = Date.parse("2030-01-01T12:00Z");
   let now = start;
-  const clock = t.mock.method(Date, "now", () => now);
-  t.after(() => clock.mock.restore());
+  t.mock.method(Date, "now", () => now);
   const cfg = {
     followups: true,
     person: "owner",

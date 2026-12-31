@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { ModelError, maxTriangles } from "./geometry.ts";
 import { load, maxBytes, parse } from "./mesh.ts";
 
-const bytes = (s) => new TextEncoder().encode(s).buffer;
+const encoder = new TextEncoder();
+const bytes = (s) => encoder.encode(s).buffer;
 const decode = (type, s) => parse(`part.${type}`, bytes(s));
 const triangle = `solid example
 facet normal 0 0 1
@@ -19,32 +20,31 @@ v 3 0 0 1
 v 3 4 0
 v 0 4 0`;
 
-function binary() {
+function binary(x = 3) {
   const data = new ArrayBuffer(134);
-  new Uint8Array(data).set(
-    new Uint8Array(bytes("solid <script>not a text file")),
-  );
+  encoder.encodeInto("solid <script>not a text file", new Uint8Array(data));
   const view = new DataView(data);
   view.setUint32(80, 1, true);
-  view.setFloat32(108, 3, true);
+  view.setFloat32(108, x, true);
   view.setFloat32(124, 4, true);
   view.setUint16(132, 65535, true);
   return data;
 }
 
 test("binary STL with solid header, ASCII STL and OBJ: same normalized 3D triangle", () => {
-  const a = parse("part.STL", binary());
-  const b = decode("stl", triangle.replaceAll("\n", "\r\n"));
-  const c = decode("obj", quad + "\nf 1 2 4");
-  for (const mesh of [a, b, c]) {
-    assert.deepEqual(mesh.size, [3, 4, 0]);
+  for (const [mesh, format] of [
+    [parse("part.STL", binary()), "Binary STL"],
+    [decode("stl", triangle.replaceAll("\n", "\r\n")), "ASCII STL"],
+    [decode("obj", quad + "\nf 1 2 4"), "OBJ"],
+  ]) {
+    assert.equal(mesh.format, format);
+    assert.deepEqual(mesh.size, [3, 4, 0], format);
     assert.deepEqual(
       mesh.positions,
       new Float32Array([-0.6, -0.8, 0, 0.6, -0.8, 0, -0.6, 0.8, 0]),
+      format,
     );
   }
-  assert.equal(a.format, "Binary STL");
-  assert.equal(b.format, "ASCII STL");
   assert.equal(decode("stl", triangle + "\n" + triangle).positions.length, 18);
 });
 
@@ -62,11 +62,8 @@ test("strict STL lengths, grammar, numeric range and degenerate-only rejection",
     bytes("solid\nendsolid"),
   ])
     assert.throws(() => parse("part.stl", bad), ModelError);
-  for (const number of [Infinity, -Infinity, NaN, 1e35]) {
-    const data = binary();
-    new DataView(data).setFloat32(108, number, true);
-    assert.throws(() => parse("part.stl", data), ModelError);
-  }
+  for (const x of [Infinity, -Infinity, NaN, 1e35])
+    assert.throws(() => parse("part.stl", binary(x)), ModelError, `x=${x}`);
   const large = new ArrayBuffer(84 + 50 * (maxTriangles + 1));
   new DataView(large).setUint32(80, maxTriangles + 1, true);
   assert.throws(() => parse("part.stl", large), /150,000/);
@@ -152,26 +149,31 @@ test("faceted STEP resolves forward references, not names or comments; rejects h
     assert.equal(mesh.positions.length, 36);
     assert.deepEqual(mesh.size, [3, 4, 5]);
   }
-  for (const bad of [
-    step.replace("#2=CLOSED_SHELL", "#1=CLOSED_SHELL"),
-    step.replace("(#20)", "(#20,#21)"),
-    step.replace("#40,#41", "#30,#41"),
-    step.replace("#40,#41", "#90,#41"),
-    step.replace("FACETED_BREP", "MANIFOLD_SOLID_BREP"),
-    step.replace("#30=POLY_LOOP", "#30=EDGE_LOOP"),
-    step.replace("5.E+0", "5.E+999"),
-    step.replace("/*", "'"),
-    step.replace("*/", ""),
-    step.replace("DATA;", "DATA;#99=MAPPED_ITEM('',#2,#3);"),
-    step.replace("DATA;", "DATA;#99=FACETED_BREP('',#2);"),
-    step.slice(0, -1),
-  ])
-    assert.throws(() => decode("stp", bad), ModelError);
+  for (const [from, to] of [
+    ["#2=CLOSED_SHELL", "#1=CLOSED_SHELL"],
+    ["(#20)", "(#20,#21)"],
+    ["#40,#41", "#30,#41"],
+    ["#40,#41", "#90,#41"],
+    ["FACETED_BREP", "MANIFOLD_SOLID_BREP"],
+    ["#30=POLY_LOOP", "#30=EDGE_LOOP"],
+    ["5.E+0", "5.E+999"],
+    ["/*", "'"],
+    ["*/", ""],
+    ["DATA;", "DATA;#99=MAPPED_ITEM('',#2,#3);"],
+    ["DATA;", "DATA;#99=FACETED_BREP('',#2);"],
+  ]) {
+    const bad = step.replace(from, to);
+    assert.throws(() => decode("stp", bad), ModelError, `${from} → ${to}`);
+  }
+  assert.throws(() => decode("stp", step.slice(0, -1)), ModelError);
 });
 
 test("guard before reading; cancellation discards in-flight reads; no names in parser errors", async () => {
   const request = new AbortController();
   let reads = 0;
+  function arrayBuffer() {
+    reads++;
+  }
   for (const [name, size] of [
     ["x.html", 20],
     ["x.svg", 20],
@@ -179,17 +181,9 @@ test("guard before reading; cancellation discards in-flight reads; no names in p
     ["x.stl", 0],
   ]) {
     await assert.rejects(
-      load(
-        {
-          name,
-          size,
-          arrayBuffer() {
-            reads++;
-          },
-        },
-        request.signal,
-      ),
+      load({ name, size, arrayBuffer }, request.signal),
       ModelError,
+      name,
     );
   }
   assert.equal(reads, 0);

@@ -1,11 +1,11 @@
 import { Desk } from "./contract.ts";
 import { executable, version } from "./engine.ts";
-import { builtInPlugin } from "@earendil-works/pi-roam/v1/testing";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import {
+  builtInPlugin,
   testServer,
   owner,
   person,
@@ -28,8 +28,15 @@ test(
     );
     const prev = process.env.HOME;
     process.env.HOME = server.home;
-    t.after(() => {
-      process.env.HOME = prev;
+    let h;
+    t.after(async () => {
+      if (prev === undefined) delete process.env.HOME;
+      else process.env.HOME = prev;
+      try {
+        await h?.close(ctx);
+      } finally {
+        await server.close(ctx);
+      }
     });
     if (process.env.OFFICE_WORKER_TEST) {
       const fs = await import("node:fs/promises");
@@ -43,14 +50,6 @@ test(
           "dir",
         );
     }
-    let h;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server.close(ctx);
-      }
-    });
     h = await testHarness(
       server,
       {
@@ -59,24 +58,39 @@ test(
       },
       ctx,
     );
-    const setup = `return await tools.forge__office__tools__make({})`;
-    h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code: setup })], {
-        stopReason: "toolUse",
-      }),
-      fauxAssistantMessage([fauxText("OK")]),
-    ]);
-    await h.ask("Enable test", ctx);
-    assert.match(h.results().at(-1).text, /in-effect|already/);
-    const code = `return await tools.forge__office__tools__document({action:'inspect',format:'xlsx',file:'../sample.xlsx'})`;
-    h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
-      fauxAssistantMessage([fauxText("OK")]),
-    ]);
-    await h.ask("Check attachment boundary", ctx);
-    assert.match(h.results().at(-1).text, /No verified output/);
+    async function run(code, prompt, { expectError = false } = {}) {
+      h.respond([
+        fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage([fauxText("OK")]),
+      ]);
+      assert.equal((await h.ask(prompt, ctx)).status, "done", prompt);
+      const result = h.results().at(-1);
+      assert.equal(result.isError, expectError, result.text);
+      return result.text;
+    }
+    const documentCall = (req) =>
+      `await tools.forge__office__tools__document(${JSON.stringify(req)})`;
+    const ask = (req, prompt = "Synthetic only") =>
+      run(`return ${documentCall(req)}`, prompt);
+    const inspect = { action: "inspect", format: "xlsx" };
+    // The worker can use inherited Office tools but cannot create a local override.
+    assert.match(
+      await run(
+        "return await tools.forge__office__tools__make({})",
+        "Create a local override",
+        { expectError: true },
+      ),
+      /may not make forge__office__tools .*needs Admin/,
+    );
+    assert.match(
+      await ask(
+        { ...inspect, file: "../sample.xlsx" },
+        "Check attachment boundary",
+      ),
+      /No verified output/,
+    );
     const actor = await owner(server, ctx),
       guest = await person(server, { name: "Guest" }, ctx);
     const panel = async (input, who = actor) =>
@@ -95,17 +109,6 @@ test(
       (await panel({ action: "release", revision: start.revision })).taken,
       true,
     );
-    const ask = async (req) => {
-      const code = `return await tools.forge__office__tools__document(${JSON.stringify(req)})`;
-      h.respond([
-        fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-          stopReason: "toolUse",
-        }),
-        fauxAssistantMessage([fauxText("OK")]),
-      ]);
-      await h.ask("Synthetic only", ctx);
-      return h.results().at(-1).text;
-    };
     const create = {
       action: "create",
       format: "xlsx",
@@ -142,12 +145,7 @@ test(
         assert.equal(image.pages, 1);
         assert.equal(image.revision, manual.revision);
         assert.match(
-          await ask({
-            action: "inspect",
-            file: manual.active,
-            format: "xlsx",
-            view: "visual",
-          }),
+          await ask({ ...inspect, file: manual.active, view: "visual" }),
           /Human control/,
         );
       }
@@ -168,11 +166,10 @@ test(
         file: manual.active,
         revision: imported.revision,
       });
-      manual.revision = reopened.revision;
       assert.match(reopened.content, /Example/);
       const saved = await panel({
         action: "save",
-        revision: manual.revision,
+        revision: reopened.revision,
         request: {
           action: "edit",
           file: manual.active,
@@ -192,15 +189,15 @@ test(
       ]) {
         const stale = await panel({
           action,
-          revision: manual.revision,
+          revision: reopened.revision,
           file: manual.active,
           target: "/Sheet1/A1",
           request: create,
         });
-        assert.equal(stale.active, saved.active);
-        assert.equal(stale.revision, saved.revision);
+        assert.equal(stale.active, saved.active, action);
+        assert.equal(stale.revision, saved.revision, action);
         for (const key of ["content", "field", "image", "grid", "download"])
-          assert.equal(stale[key], undefined);
+          assert.equal(stale[key], undefined, `${action}: ${key}`);
       }
       const download = await panel({
         action: "download",
@@ -219,31 +216,23 @@ test(
         /current revision/,
       );
       if (process.env.OFFICE_VISUAL_TEST) {
-        const code = `const r=await tools.forge__office__tools__document(${JSON.stringify({ action: "inspect", file: handback.active, format: "xlsx", view: "visual", page: 1 })});return [r.status,r.image?.mimeType]`;
-        h.respond([
-          fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-            stopReason: "toolUse",
-          }),
-          fauxAssistantMessage([fauxText("OK")]),
-        ]);
-        await h.ask("Inspect visual preview", ctx);
-        assert.match(h.results().at(-1).text, /image\/png/);
-      }
-      assert.match(
-        await ask({
-          action: "inspect",
-          format: "xlsx",
+        const preview = documentCall({
+          ...inspect,
           file: handback.active,
-          view: "text",
-        }),
-        /Revised/,
-      );
-      const inspected = await ask({
-        action: "inspect",
-        format: "xlsx",
-        file: manual.active,
-        view: "text",
-      });
+          view: "visual",
+          page: 1,
+        });
+        assert.match(
+          await run(
+            `const r = ${preview}; return [r.status, r.image?.mimeType]`,
+            "Inspect visual preview",
+          ),
+          /image\/png/,
+        );
+      }
+      const text = { ...inspect, view: "text" };
+      assert.match(await ask({ ...text, file: handback.active }), /Revised/);
+      const inspected = await ask({ ...text, file: manual.active });
       assert.match(inspected, /Example/);
       const current = await panel({ action: "list" });
       assert.ok(inspected.includes(current.revision));

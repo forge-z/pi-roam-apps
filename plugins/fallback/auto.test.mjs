@@ -77,62 +77,37 @@ test(
       }),
     );
     const { FauxModelProvider } = await import(join(fixture, "contract.ts"));
-    const testModelProvider = (server, { name, script, by, workspace }, ctx) =>
-      server.host.root(
-        async (root) =>
-          (
-            await makeThing(
-              await root.get(Things, {}),
-              FauxModelProvider,
-              {
-                workspace,
-                by: { kind: "person", person: by.person },
-                name,
-                input: { script },
-              },
-              root,
-            )
-          ).thing,
-        ctx,
-      );
     const server = await testServer({ plugins: [dir, fixture] }, ctx);
     t.after(() => server.close(ctx));
     const admin = await owner(server, ctx);
+    const by = { kind: "person", person: admin.person };
     const workspace = await server.host.root(
       async (root) => (await root.get(Things, {})).pi({}, root),
       ctx,
     );
-    const primary = await testModelProvider(
-      server,
-      {
-        workspace,
-        by: admin,
-        name: "First",
-        script: [
-          callAnswer("codemode", { code: "return 41" }),
-          "LIMIT",
-          "Wrong primary",
-          "Primary again",
-          "LIMIT",
-          "LIMIT",
-        ],
-      },
-      ctx,
-    );
-    const backup = await testModelProvider(
-      server,
-      {
-        workspace,
-        by: admin,
-        name: "Second",
-        script: [
-          "Missing steps",
-          callAnswer("codemode", { code: "return 42" }),
-          "Recovered",
-        ],
-      },
-      ctx,
-    );
+    const provider = (name, script) =>
+      server.host.root(async (root) => {
+        const { thing } = await makeThing(
+          await root.get(Things, {}),
+          FauxModelProvider,
+          { workspace, by, name, input: { script } },
+          root,
+        );
+        return thing;
+      }, ctx);
+    const primary = await provider("First", [
+      callAnswer("codemode", { code: "return 41" }),
+      "LIMIT",
+      "Wrong primary",
+      "Primary again",
+      "LIMIT",
+      "LIMIT",
+    ]);
+    const backup = await provider("Second", [
+      "Missing steps",
+      callAnswer("codemode", { code: "return 42" }),
+      "Recovered",
+    ]);
     const { workspace: session } = await server.host.root(
       async (root) =>
         makeWorkspace(
@@ -148,7 +123,7 @@ test(
                 thinking: "off",
               },
             },
-            by: { kind: "person", person: admin.person },
+            by,
           },
           root,
         ),

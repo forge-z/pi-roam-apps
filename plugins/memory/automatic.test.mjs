@@ -5,15 +5,14 @@ import { update } from "./core.ts";
 import { capture } from "./capture.ts";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 const author = { kind: "person", person: "tester", name: "Alex" };
-const data = JSON.stringify([
-  {
-    key: "memory.auto",
-    text: "on:tester",
-    source: "test",
-    date: "today",
-    revision: "1",
-  },
-]);
+const setting = {
+  key: "memory.auto",
+  text: "on:tester",
+  source: "test",
+  date: "today",
+  revision: "1",
+};
+const data = JSON.stringify([setting]);
 test("finite bilingual vocabulary, never copy arbitrary content", () => {
   assert.equal(
     extract("Prefiro respostas curtas e diretas.").key,
@@ -53,43 +52,50 @@ test("opt-in, manual entries, sender and stale revisions", () => {
 });
 test("rank matching terms and bound the result", () => {
   const notes = JSON.stringify([
-    ...JSON.parse(data),
+    setting,
     ...Array.from({ length: 10 }, (_, i) => ({
       key: `item.${i}`,
       text: "Programação ".repeat(35),
     })),
   ]);
-  assert.equal(relevant(notes, "tester", "programacao").length, 4);
-  assert.equal(relevant(notes, "tester", "programacao")[0].text.length, 220);
+  const hits = relevant(notes, "tester", "programacao");
+  assert.equal(hits.length, 4);
+  assert.equal(hits[0].text.length, 220);
   assert.deepEqual(relevant(notes, "tester", "inexistente"), []);
 });
-test("generation hook saves, corrects, recalls without modifying history, respects grants", async () => {
+
+function notebook(optIn) {
   const ref = {
     granted: new Set(["write"]),
-    data: { value: data },
+    data: { value: JSON.stringify([optIn]) },
     async change(input) {
-      const out = update(ref.data.value, input);
-      if (out.data) ref.data.value = out.data;
+      const out = update(this.data.value, input);
+      if (out.data) this.data.value = out.data;
       return out.status;
     },
   };
-  const held = { ref, granted: ref.granted, depth: 0 };
+  return { ref, granted: ref.granted, depth: 0 };
+}
+
+async function request(hook, sender, text, id) {
+  const draft = inputDraft(sender, text, []);
+  const messages = [{ role: "user", content: draft.content }];
+  const conversationId = "main";
+  const entry = { ...draft.entry, id, conversationId, model: messages };
+  const api = { conversationId, entries: async () => ({ items: [entry] }) };
+  const out = await hook({ messages }, api, {});
+  assert.equal(messages[0].content.length, 2, text);
+  return out;
+}
+
+test("generation hook saves, corrects, recalls without modifying history, respects grants", async () => {
+  const held = notebook(setting);
+  const { ref } = held;
   // The account hook also runs without a notebook, but must never use an inherited one.
   const inherited = capture([{ ...held, depth: 1 }])[0].handlers.beforeRequest;
   const hook = capture([held])[0].handlers.beforeRequest;
   async function send(text, id, who = author, run = hook) {
-    const draft = inputDraft(who, text, []);
-    const messages = [{ role: "user", content: draft.content }];
-    const api = {
-      conversationId: "main",
-      entries: async () => ({
-        items: [
-          { ...draft.entry, id, conversationId: "main", model: messages },
-        ],
-      }),
-    };
-    const out = await run({ messages }, api, {});
-    assert.equal(messages[0].content.length, 2);
+    const out = await request(run, who, text, id);
     return out?.messages[0].content.at(-1).text;
   }
   assert.equal(await send("Prefiro inglês", 1, author, inherited), undefined);
@@ -149,7 +155,7 @@ test("corrections normalize to the original category, not a new note", () => {
 });
 test("Portuguese questions recover OS and programming preferences, not unrelated topics", () => {
   const notes = JSON.stringify([
-    ...JSON.parse(data),
+    setting,
     { key: "auto.os", text: "os: Linux", source: "auto:tester:1" },
     {
       key: "auto.programming",
@@ -176,35 +182,12 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
     plugin: "forge.telegram",
     name: `Telegram 123456/8 @${person}:42`,
   };
-  const ref = {
-    granted: new Set(["write"]),
-    data: { value: data.replace("on:tester", "on:" + person) },
-    async change(input) {
-      const out = update(this.data.value, input);
-      if (out.data) this.data.value = out.data;
-      return out.status;
-    },
-  };
-  const hook = capture([
-    { workspace: "here", ref, granted: ref.granted, depth: 0 },
-  ])[0].handlers.beforeRequest;
+  const held = notebook({ ...setting, text: "on:" + person });
+  const { ref } = held;
+  const hook = capture([{ ...held, workspace: "here" }])[0].handlers
+    .beforeRequest;
   let id = 0;
-  async function send(sender, text) {
-    const d = inputDraft(sender, text, []);
-    const messages = [{ role: "user", content: d.content }];
-    return hook(
-      { messages },
-      {
-        conversationId: "main",
-        entries: async () => ({
-          items: [
-            { ...d.entry, id: ++id, conversationId: "main", model: messages },
-          ],
-        }),
-      },
-      {},
-    );
-  }
+  const send = (sender, text) => request(hook, sender, text, ++id);
   const pin = "Pi Memory: Telegram on 123456 42";
   await send(bot, "Ativar memória do Telegram");
   await send(bot, "Pi Memory: Telegram on");
@@ -249,7 +232,7 @@ test("Telegram requires a direct local pin and exact trusted binding, no AI or p
 
 test("resume keeps only the latest three personal episodes, never other senders or control notes", () => {
   const notes = JSON.stringify([
-    ...JSON.parse(data),
+    setting,
     ...[5, 4, 3, 2, 1].map((id) => ({
       key: `episode.${id}`,
       text: `decision ${id}`,
@@ -277,7 +260,7 @@ test("repeated personal episodes consume one slot without merging manual keys or
     revision: "r",
   });
   const row = [
-    ...JSON.parse(data),
+    setting,
     note(6, "Review stock", "other"),
     note(5, "Review stock"),
     note(4, "Review stock"),

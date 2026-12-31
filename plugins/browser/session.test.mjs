@@ -24,7 +24,9 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		other = await person(server, { name: "Guest" }, ctx);
 	const run = async (who, fn) => (await server.client(who, ctx)).root(fn, ctx);
 	const session = h.session;
-	const attach = (who) => run(who, async (root) => (await root.get(BrowserView, { session })).attach({}, root));
+	const call = (who, contract, method, input = {}) =>
+		run(who, async (root) => (await root.get(contract, { session }))[method](input, root));
+	const attach = (who) => call(who, BrowserView, "attach");
 	assert.ok((await attach(admin)).url);
 	const { url } = await server.host.root(async (root) => {
 		const auth = await root.get(SignIns, {});
@@ -43,22 +45,13 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 		closed,
 	]);
 	assert.equal(state.type, "state");
-	const setup = (who, op) =>
-		run(who, async (root) =>
-			(await root.get(Setup, { session }))[op](op === "install" ? { download: false } : {}, root),
-		);
-	assert.match(await setup(admin, "status"), /^(missing|present|unsupported)$/);
-	await assert.rejects(setup(other, "install"));
+	const install = (who) => call(who, Setup, "install", { download: false });
+	assert.match(await call(admin, Setup, "status"), /^(missing|present|unsupported)$/);
+	await assert.rejects(install(other));
 	await assert.rejects(attach(other));
-	const options = (who) =>
-		run(who, async (root) =>
-			(await root.get(Login, { session })).options({ origin: "https://test.example", tab: "t1" }, root),
-		);
+	const options = (who) => call(who, Login, "options", { origin: "https://test.example", tab: "t1" });
+	const approve = (who) => call(who, Login, "grant", { days: 30, ticket: "stale", id: "fake" });
 	assert.equal((await options(admin)).items.length, 0);
-	const approve = (who) =>
-		run(who, async (root) =>
-			(await root.get(Login, { session })).grant({ days: 30, ticket: "stale", id: "fake" }, root),
-		);
 	await assert.rejects(approve(other));
 	assert.match(await approve(admin), /expired/);
 	await assert.rejects(options(other));
@@ -84,7 +77,7 @@ test("owner-only session pane, agent and no-login fallback", { timeout: 50000 },
 	);
 	await closed;
 	await assert.rejects(notifyHandback(server.host, session, admin, ctx, () => true));
-	await assert.rejects(setup(admin, "install"));
+	await assert.rejects(install(admin));
 	await assert.rejects(attach(other));
 	await assert.rejects(attach(admin));
 	assert.match(await script(command), /owner-only|forbidden|denied/i);

@@ -37,56 +37,57 @@ function setup(config = {}) {
     inspect: async () => result,
     send: async (r) => inputs.push(r),
   };
+  function receive(data) {
+    update = { update_id: state.offset + 1, ...data };
+    return step(
+      { ...cfg, ...config },
+      state,
+      async (s) => (state = s),
+      api,
+      pi,
+      () => time,
+    );
+  }
   return {
     api,
     inputs,
     pi,
     sent,
-    button: (label) =>
-      sent
+    click(label, from = msg.from) {
+      const button = sent
         .at(-1)[1]
         .flat()
-        .find((b) => b.text === label).callback_data,
+        .find((b) => b.text === label);
+      assert.ok(button, label);
+      const data = button.callback_data;
+      assert.ok(data.length < 64 && !data.includes("model|"), label);
+      return receive({
+        callback_query: { id: "callback", message: msg, from, data },
+      });
+    },
     state: () => state,
     advance: (t) => (time += t),
     wait: () => (result = { kind: "wait" }),
-    async send(text, extra = {}) {
-      update = {
-        update_id: state.offset + 1,
-        message: { ...msg, text },
-        ...extra,
-      };
-      return step(
-        { ...cfg, ...config },
-        state,
-        async (s) => (state = s),
-        api,
-        pi,
-        () => time,
-      );
-    },
+    receive,
+    send: (text) => receive({ message: { ...msg, text } }),
   };
 }
 test("commands and authenticated buttons do not use the model; mute persists", async () => {
   const h = setup();
   await h.send("/status");
   assert.match(h.sent[0][0], /Connected/);
-  const click = async (label, from = msg.from) => {
-    const data = h.button(label);
-    await h.send("", { callback_query: { id: "a", message: msg, from, data } });
-  };
-  await click("← Menu");
-  await click("Tools");
+  await h.click("← Menu");
+  await h.click("Tools");
   assert.ok(
     !h.sent
       .at(-1)[1]
       .flat()
       .some((b) => b.text === "Last reply as TXT"),
   );
-  await click("Notifications");
-  await click("Mute", { ...msg.from, id: 11 });
+  await h.click("Notifications");
+  await h.click("Mute", { ...msg.from, id: 11 });
   assert.ok(!h.state().muted);
-  await click("Mute");
+  await h.click("Mute");
   assert.equal(h.sent.at(-1)[2], 3);
   assert.equal(h.inputs.length, 0);
   assert.ok(h.state().muted);
@@ -165,12 +166,12 @@ test("attachments are gated before download; no memory tag for files", async () 
     called++;
     return "data";
   };
-  await h.send("", { message: { ...msg, document: doc, forward_origin: {} } });
-  await h.send("", {
+  await h.receive({ message: { ...msg, document: doc, forward_origin: {} } });
+  await h.receive({
     message: { ...msg, document: { ...doc, file_size: 6000000 } },
   });
   assert.equal(called, 0);
-  await h.send("", { message: { ...msg, document: doc } });
+  await h.receive({ message: { ...msg, document: doc } });
   assert.equal(called, 1);
   assert.ok(!h.inputs[0].tag.includes("@"));
   assert.equal(
@@ -178,19 +179,19 @@ test("attachments are gated before download; no memory tag for files", async () 
     undefined,
   );
 });
+function fileSource(path, data) {
+  return async (url) =>
+    url.endsWith("getFile")
+      ? Response.json({ ok: true, result: { file_path: path } })
+      : new Response(data);
+}
 test("download is bounded and local filenames never trust the sender; expired files removed", async (t) => {
   const dir = await tempDir(t);
   const signal = new AbortController().signal;
   const api = transport(
     { ...cfg, media: true },
     signal,
-    async (url) =>
-      url.endsWith("getFile")
-        ? Response.json({
-            ok: true,
-            result: { file_path: "documents/file_1.txt" },
-          })
-        : new Response("hello"),
+    fileSource("documents/file_1.txt", "hello"),
     dir,
   );
   await api.attachment({
@@ -252,7 +253,8 @@ test("essential menu edits one message, expires, rejects replay, and closes", as
       .reply_markup.inline_keyboard.flat()
       .find((x) => x.text === name).callback_data;
   const click = (data, origin = msg) =>
-    h.send("", {
+    h.receive({
+      message: { ...msg, text: "" },
       callback_query: { id: "cb", from: msg.from, message: origin, data },
     });
   const token = button("Tools");
@@ -280,50 +282,36 @@ test("model picker pages and thinking buttons select only through fresh authenti
   }));
   let current = { provider: "p", model: "model|0", thinking: "low" };
   const picks = [];
-  const pi = {
-    models: async (pick) => {
-      if (pick) {
-        assert.equal(pick.expected, String(version++));
-        picks.push(pick);
-        current = {
-          provider: pick.provider,
-          model: pick.model,
-          thinking: pick.effort ?? current.thinking,
-        };
-      }
-      return {
-        providers: [{ id: "p", name: "Provider", models }],
-        levels: ["low", "high"],
-        version: String(version),
-        current,
+  h.pi.models = async (pick) => {
+    if (pick) {
+      assert.equal(pick.expected, String(version++));
+      picks.push(pick);
+      current = {
+        provider: pick.provider,
+        model: pick.model,
+        thinking: pick.effort ?? current.thinking,
       };
-    },
-  };
-  let n = 0;
-  const send = async (text, from = msg.from) => {
-    const data = text.startsWith("/") ? undefined : h.button(text);
-    if (data) assert.ok(data.length < 64 && !data.includes("model|"));
-    const update = {
-      update_id: ++n,
-      ...(data
-        ? { callback_query: { id: "callback", from, message: msg, data } }
-        : { message: { ...msg, text } }),
+    }
+    return {
+      providers: [{ id: "p", name: "Provider", models }],
+      levels: ["low", "high"],
+      version: String(version),
+      current,
     };
-    h.api.next = async () => update;
-    await step(cfg, { offset: n, since: 1 }, async () => {}, h.api, pi);
   };
-  await send("/menu");
-  await send("Model");
+  await h.send("/menu");
+  await h.click("Model");
   assert.equal(h.sent.at(-1)[1][0][0].text, "✓ Name 0");
-  await send("Next →");
-  await send("Name 9", { ...msg.from, id: 88 });
+  await h.click("Next →");
+  await h.click("Name 9", { ...msg.from, id: 88 });
   assert.equal(picks.length, 0);
-  await send("Name 9");
+  await h.click("Name 9");
   assert.equal(current.model, "model|9");
-  await send("Thinking");
-  await send("high");
+  await h.click("Thinking");
+  await h.click("high");
   assert.equal(current.thinking, "high");
   assert.equal(picks.length, 2);
+  assert.equal(h.inputs.length, 0);
 });
 test("thinking menu offers only the levels supplied by the native catalog", async () => {
   const { modelPage } = await import("./models.ts");
@@ -352,7 +340,7 @@ test("/memory only gives private setup instructions when enabled; no token, mode
   assert.match(off.sent[0][0], /disabled/);
   assert.doesNotMatch(off.sent[0][0], /123456/);
   const h = setup({ memory: true });
-  await h.send("/memory", {
+  await h.receive({
     message: { ...msg, from: { id: 77, is_bot: false }, text: "/memory" },
   });
   assert.equal(h.sent.length, 0);
@@ -413,7 +401,7 @@ test("ZIP gate precedes download; private access must also survive the download"
       calls++;
       return "Untrusted archive";
     };
-    await h.send("", {
+    await h.receive({
       message: {
         ...msg,
         ...(mode === "other" ? { from: { ...msg.from, id: 11 } } : {}),
@@ -435,25 +423,12 @@ test("real transport stores one opaque, private ZIP without extracting or trusti
   const dir = await tempDir(t);
   const bytes = Buffer.alloc(22);
   bytes.writeUInt32LE(0x06054b50);
-  let calls = 0;
+  const http = t.mock.fn(fileSource("documents/file_1.zip", bytes));
   const api = (config) =>
-    transport(
-      { ...cfg, ...config },
-      new AbortController().signal,
-      async (url) => {
-        calls++;
-        return url.endsWith("getFile")
-          ? Response.json({
-              ok: true,
-              result: { file_path: "documents/file_1.zip" },
-            })
-          : new Response(bytes);
-      },
-      dir,
-    );
+    transport({ ...cfg, ...config }, new AbortController().signal, http, dir);
   const input = { document: zipDoc, caption: "Review only" };
   await assert.rejects(api({ media: true }).attachment(input));
-  assert.equal(calls, 0);
+  assert.equal(http.mock.callCount(), 0);
   const note = await api({ zip: true }).attachment(input);
   assert.match(note, /untrusted data/);
   assert.match(note, /Review only$/);

@@ -168,8 +168,19 @@ test("only the settled main answer qualifies, including across a native compacti
   f.task.state.status = "sleeping";
   assert.equal((await f.check()).kind, "wait");
 });
+async function expectSkips(makeFixture, changes) {
+  for (const change of changes) {
+    const f = makeFixture();
+    change(f);
+    assert.deepEqual(
+      await f.check(),
+      { kind: "skip", text: "" },
+      String(change),
+    );
+  }
+}
 test("missing spawn, actor, atomic receipt, owner edge or settlement closes the route", async () => {
-  for (const mutate of [
+  await expectSkips(fixture, [
     (f) => (f.spawn.subject = undefined),
     (f) => (f.spawn.status = "error"),
     (f) => (f.spawn.subject.conversation = "12"),
@@ -200,15 +211,7 @@ test("missing spawn, actor, atomic receipt, owner edge or settlement closes the 
     (f) => f.main.push(answer(23, "later")),
     (f) => f.inbox.items.push({}),
     (f) => (f.tx.scanEntries = () => ({ items: f.main, next: {} })),
-  ]) {
-    const f = fixture();
-    mutate(f);
-    assert.deepEqual(
-      await f.check(),
-      { kind: "skip", text: "" },
-      String(mutate),
-    );
-  }
+  ]);
 });
 test("resets, steers and mixed authors in either conversation never qualify", async () => {
   for (const key of ["main", "child"])
@@ -292,7 +295,7 @@ test("seven fresh children: six reported is not enough; only the final main synt
   assert.equal((await fanout(9).check()).kind, "skip");
 });
 test("one stale, mixed, ambiguous or unproven member closes the whole seven-child route", async () => {
-  for (const change of [
+  await expectSkips(fanout, [
     (f) => (f.group[5].author.conversation = "999"),
     (f) => (f.group[1].author.kind = "person"),
     (f) => (f.group[3].author.outcome = "failed"),
@@ -317,10 +320,7 @@ test("one stale, mixed, ambiguous or unproven member closes the whole seven-chil
     (f) => (f.main.at(-1).model[0].content[1].text = "copy: raw 4"),
     (f) => f.commits.at(-1).push(f.commits.at(-2)[1]),
     (f) => f.commits.at(-3).splice(1),
-    (f) =>
-      f.commits.push([
-        { type: "submission", value: { ...f.group[4].assignment, id: 999 } },
-      ]),
+    (f) => f.commits.push([sub({ ...f.group[4].assignment, id: 999 })]),
     (f) => f.calls.pop(),
     (f) => f.calls.push(f.calls[0]),
     (f) => f.calls.push({ name: "pi__subagents__tools__send", status: "ok" }),
@@ -333,20 +333,15 @@ test("one stale, mixed, ambiguous or unproven member closes the whole seven-chil
     },
     (f) => (f.calls[4].subject.conversation = "999"),
     (f) => (f.calls[2].status = "error"),
-  ]) {
-    const f = fanout();
-    change(f);
-    assert.deepEqual(
-      await f.check(),
-      { kind: "skip", text: "" },
-      String(change),
-    );
-  }
+  ]);
 });
 
 test("only registered newer tags of the same binding may join; each must bind to its exact input", async () => {
-  const { join } = receipts(1, true);
+  const { join, advance } = receipts(1, true);
   const owner = tag + " @person:42";
+  const next = "Telegram 123456/8 @person:42";
+  assert.equal(join(owner, next), false, "no child yet");
+  for (const changes of fixture().commits.slice(0, -1)) advance({ changes });
   for (const bad of [
     owner,
     "Telegram 123456/8",
@@ -354,7 +349,8 @@ test("only registered newer tags of the same binding may join; each must bind to
     "Telegram 123456/8 @person:43",
     "not a tag",
   ])
-    assert.equal(join(owner, bad), false);
+    assert.equal(join(owner, bad), false, bad);
+  assert.equal(join(owner, next), true);
   for (const mode of [
     "valid",
     "default",
@@ -387,11 +383,9 @@ test("only registered newer tags of the same binding may join; each must bind to
       }),
       answer(17, "Acknowledged"),
     );
-    group.advance({ changes: [{ type: "submission", value: second }] });
+    group.advance({ changes: [sub(second)] });
     if (mode === "unexpected")
-      group.advance({
-        changes: [{ type: "submission", value: { ...second, id: 23 } }],
-      });
+      group.advance({ changes: [sub({ ...second, id: 23 })] });
     group.advance({ changes: f.commits.at(-1) });
     assert.equal(
       (await completion(f.tx, f.settings, 1, tag, group.chain)).kind,

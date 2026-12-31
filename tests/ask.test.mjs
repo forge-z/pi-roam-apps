@@ -1,127 +1,67 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import { Availability as BridgeAccess } from "../plugins/telegram/plugin.ts";
-import {
-  testModelProvider,
-  ids,
-  callAnswer,
-} from "@earendil-works/pi-roam/v1/testing";
-import { roam, seed } from "./fixtures/roam.mjs";
-import { Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
-import {
-  SessionWorkspace,
-  AgentConversation,
-} from "@earendil-works/pi-roam/v1/sessions";
-import { adapter } from "../plugins/telegram/pi.ts";
+import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { plugin } from "./fixtures/roam.mjs";
 import { step } from "../plugins/telegram/bridge.ts";
-import { transport } from "../plugins/telegram/transport.ts";
+import { mockApi, privateMessage } from "../plugins/telegram/fixtures.mjs";
+import {
+  session,
+  pollUntilDone,
+} from "../plugins/telegram/session-fixture.mjs";
+
 test(
   "native Telegram input → private Ask card → one tool result and one final reply",
   { timeout: 45000 },
   async (t) => {
     const {
       server,
-      admin: principal,
-      by,
-      store,
-    } = await roam(t, ["telegram", "ask"]);
-    const workspace = store.pi;
-    const provider = await testModelProvider(
-      server,
-      {
-        workspace,
-        by: principal,
-        script: [
-          callAnswer("codemode", {
-            code: 'return await tools.forge__ask__tools__choose({question:"Qual formato?",choices:["Lista","Tabela"],language:"pt-BR"})',
-          }),
-          "Concluído",
-        ],
-      },
-      ctx,
+      principal,
+      cfg: c,
+      pi,
+    } = await session(
+      t,
+      "Test",
+      () => [
+        callAnswer("codemode", {
+          code: 'return await tools.forge__ask__tools__choose({question:"Qual formato?",choices:["Lista","Tabela"],language:"pt-BR"})',
+        }),
+        "Concluído",
+      ],
+      { extraPlugins: [plugin("ask")] },
     );
-    const h = await server.host.root(
-      async (root) =>
-        makeWorkspace(
-          await root.get(Things, {}),
-          SessionWorkspace,
-          {
-            workspace,
-            name: "Test",
-            input: {
-              model: { provider, model: ids.model("faux-1"), thinking: "off" },
-            },
-            by,
-          },
-          root,
-        ),
-      ctx,
-    );
-    const c = {
-      session: h.workspace,
-      person: principal.person,
-      user: "42",
-      token: "123456:synthetic",
-    };
-    // A real listener retries while Pi is seeding; this fixture calls the adapter directly.
-    await server.host.root(async (root) => {
-      await seed(
-        root,
-        c.session,
-        BridgeAccess.name,
-        (r) => r.available && r.letIn,
-      );
-    }, ctx);
-    const pi = adapter(server.host, c, ctx);
     const sent = [],
       requests = [];
     let callback;
-    const chat = { type: "private", id: 42 },
-      from = { id: 42, is_bot: false };
-    const original = {
-      update_id: 11,
-      message: { chat, from, date: 100, text: "Formato" },
-    };
-    const http = async (url, opts) => {
-      const method = url.split("/").at(-1),
-        body = JSON.parse(opts.body);
+    const message = privateMessage(100, "Formato");
+    const original = { update_id: 11, message };
+    const api = mockApi(c, (method, body) => {
       requests.push({ method, body });
-      let result = true;
-      if (method === "getUpdates")
-        result =
-          body.offset >= 12
-            ? [callback]
-            : callback
-              ? [original, callback]
-              : [original];
-      if (method === "sendMessage") {
-        sent.push(body);
-        result = { message_id: 200 };
-        if (body.reply_markup)
-          callback = {
-            update_id: 12,
-            callback_query: {
-              id: "q",
-              from,
-              message: { chat, date: 101, message_id: 200 },
-              data: body.reply_markup.inline_keyboard[1][0].callback_data,
-            },
-          };
+      if (method === "getUpdates") {
+        if (body.offset >= 12) return [callback];
+        return callback ? [original, callback] : [original];
       }
-      return Response.json({ ok: true, result });
-    };
-    const api = transport(c, new AbortController().signal, http);
+      if (method !== "sendMessage") return true;
+      sent.push(body);
+      if (body.reply_markup) {
+        callback = {
+          update_id: 12,
+          callback_query: {
+            id: "q",
+            from: message.from,
+            message: { chat: message.chat, date: 101, message_id: 200 },
+            data: body.reply_markup.inline_keyboard[1][0].callback_data,
+          },
+        };
+      }
+      return { message_id: 200 };
+    });
     let state = { since: 1, offset: 0 };
     const save = async (s) => {
       state = s;
     };
-    const pending = await step(c, state, save, api, pi);
-    for (let i = 0; i < 80; i++) {
-      if (await pending.poll()) break;
-      await delay(100);
-    }
+    await pollUntilDone(await step(c, state, save, api, pi), 80, 100);
     assert.equal(state.offset, 12);
     assert.equal(sent.length, 2);
     assert.match(sent[0].text, /Qual formato/);
@@ -145,7 +85,7 @@ test(
     const client = await server.client(principal, ctx);
     await client.root(async (root) => {
       const conv = await root.get(AgentConversation, {
-        session: h.workspace,
+        session: c.session,
         conversation: await pi.main(),
       });
       const { items } = await conv.entries({ limit: 20 }, root);

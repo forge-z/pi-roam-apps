@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { channel } from "node:diagnostics_channel";
 import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as context,
@@ -10,7 +11,7 @@ import { memory } from "./plugin.ts";
 import { Book } from "./contract.ts";
 import server from "./server.ts";
 
-test("independent books, persisted updates and read-only access", async (t) => {
+async function bookServer(t) {
   const root = fileURLToPath(new URL("./", import.meta.url));
   const k = await kindServer(
     { name: memory.name, root, server },
@@ -18,6 +19,11 @@ test("independent books, persisted updates and read-only access", async (t) => {
     context,
   );
   t.after(() => k.close());
+  return k;
+}
+
+test("independent books, persisted updates and read-only access", async (t) => {
+  const k = await bookServer(t);
   const ann = await k.person("Ann");
   const a = await k.thingIn(k.pi),
     b = await k.thingIn(k.pi);
@@ -98,18 +104,9 @@ test("independent books, persisted updates and read-only access", async (t) => {
     assert.equal(ref.merge, undefined);
   });
 });
-import { channel } from "node:diagnostics_channel";
+
 test("Dream: explicit book-level opt-in, scheduled refresh and clean opt-out", async (t) => {
-  const k = await kindServer(
-    {
-      name: memory.name,
-      root: fileURLToPath(new URL("./", import.meta.url)),
-      server,
-    },
-    Book,
-    context,
-  );
-  t.after(() => k.close());
+  const k = await bookServer(t);
   const who = await k.person("Editor");
   const book = await k.thingIn(k.pi);
   const bus = channel("forge.scheduler.maintenance.v1");
@@ -122,38 +119,21 @@ test("Dream: explicit book-level opt-in, scheduled refresh and clean opt-out", a
       assert.equal(await ref.reviewBook({ action: "enable" }, ctx), "reviewed");
       await until(ref.dream, (v) => !!v, within("opt in", ctx));
       assert.equal(JSON.parse(ref.dream.value).notes, 0);
-      await ref.change(
-        {
-          key: "sample",
-          text: "Synthetic retention 10 days",
+      for (const [key, revision, text] of [
+        ["sample", "first", "Synthetic retention 10 days"],
+        ["duration", "second", "Synthetic retention 20 days"],
+      ]) {
+        const note = {
+          key,
+          text,
+          revision,
           source: "manual",
-          revision: "first",
           expected: "",
           date: "2025-01-01",
-        },
-        ctx,
-      );
-      await until(
-        ref.data,
-        (v) => v.includes("Synthetic"),
-        within("note", ctx),
-      );
-      await ref.change(
-        {
-          key: "duration",
-          text: "Synthetic retention 20 days",
-          source: "manual",
-          revision: "second",
-          expected: "",
-          date: "2025-01-01",
-        },
-        ctx,
-      );
-      await until(
-        ref.data,
-        (v) => v.includes("20 days"),
-        within("second note", ctx),
-      );
+        };
+        assert.equal(await ref.change(note, ctx), "saved", key);
+        await until(ref.data, (v) => v.includes(text), within(key, ctx));
+      }
       const before = ref.data.value;
       clock.mock.mockImplementation(() => time);
       bus.publish(null);

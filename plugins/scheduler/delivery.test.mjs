@@ -25,15 +25,18 @@ function setup(db, scope = "one") {
   const manage = (input, m = 0) => run({ op: "manage", input }, m);
   const watch = () => run({ op: "rows" }).find((r) => r.mode === "delivery-v1");
   const propose = () => assert.match(manage(input), /Pending delivery watch/);
-  const approval = () => ({
-    op: "enableTask",
-    id: watch().id,
-    isolated: true,
-    target: "main",
-    snapshot: JSON.stringify(watch()),
-    predicate: claim.predicate,
-  });
-  const enable = () => assert.equal(run(approval()), true);
+  const approval = () => {
+    const row = watch();
+    return {
+      op: "enableTask",
+      id: row.id,
+      isolated: true,
+      target: "main",
+      snapshot: JSON.stringify(row),
+      predicate: claim.predicate,
+    };
+  };
+  const enable = (m) => assert.equal(run(approval(), m), true);
   const deliver = (m, ok = false) => {
     manage({ action: "create", when: "1m", text: "untrusted-fixture" }, m - 1);
     const item = run({ op: "claim" }, m);
@@ -69,7 +72,7 @@ test("dedicated bounded proposals are inert; only exact private review can activ
     { predicate: "other" },
     { isolated: false },
     { inline: true },
-    { snapshot: grant.snapshot.replace('"remaining":5', '"remaining":4') },
+    { snapshot: JSON.stringify({ ...watch(), remaining: 4 }) },
   ])
     assert.equal(run({ ...grant, ...patch }), false);
   assert.equal(run(grant, 10), false);
@@ -136,19 +139,7 @@ test("pause clears evidence, late polls do not launch, expiry drops queued failu
   enable();
   deliver(3);
   manage({ action: "pause", id: watch().id }, 4);
-  assert.ok(
-    run(
-      {
-        op: "enableTask",
-        target: "main",
-        id: watch().id,
-        isolated: true,
-        predicate: claim.predicate,
-        snapshot: JSON.stringify(watch()),
-      },
-      5,
-    ),
-  );
+  enable(5);
   assert.equal(run(claim, 10), null);
   deliver(15);
   assert.equal(run(claim, 41), null);

@@ -38,29 +38,30 @@ async function fixture(t) {
   );
   const admin = await owner(server, ctx),
     client = await server.client(admin, ctx);
-  return { server, h, client, admin };
+  const guest = await person(server, { name: "Guest" }, ctx);
+  return { server, h, client, admin, guest };
+}
+function choose(input) {
+  const code = `return await tools.forge__ask__tools__choose(${JSON.stringify(input)})`;
+  return fauxAssistantMessage([fauxToolCall("codemode", { code })], {
+    stopReason: "toolUse",
+  });
 }
 test(
   "native main: owner answers a pending tool once without a new input",
   { timeout: 30000 },
   async (t) => {
-    const { server, h, client } = await fixture(t);
+    const { server, h, client, guest } = await fixture(t);
     const input = {
       question: "Which format?",
       choices: ["Plain", "Table"],
       language: "en",
     };
-    const code = `return await tools.forge__ask__tools__choose(${JSON.stringify(input)})`;
     h.respond([
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
-      fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-        stopReason: "toolUse",
-      }),
+      choose(input),
+      choose(input),
       fauxAssistantMessage([fauxText("Done")]),
     ]);
-    const guest = await person(server, { name: "Guest" }, ctx);
     await assert.rejects(
       (await server.client(guest, ctx)).root(
         async (root) =>
@@ -99,13 +100,7 @@ const grouped = {
   more: [{ question: "Length?", choices: ["Brief", "Detailed"] }],
 };
 function start(h) {
-  const code = `return await tools.forge__ask__tools__choose(${JSON.stringify(grouped)})`;
-  h.respond([
-    fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-      stopReason: "toolUse",
-    }),
-    fauxAssistantMessage([fauxText("Done")]),
-  ]);
+  h.respond([choose(grouped), fauxAssistantMessage([fauxText("Done")])]);
   return h.ask("Example", ctx);
 }
 const pendingCard = (p, run, root) =>
@@ -120,14 +115,12 @@ test(
   "native group: private drafts survive reconnect, partial replies stay pending, concurrent submissions are checked",
   { timeout: 30000 },
   async (t) => {
-    const { server, h, client, admin } = await fixture(t);
-    const guest = await person(server, { name: "Guest" }, ctx);
+    const { server, h, client, admin, guest } = await fixture(t);
     const params = { session: h.session };
     const run = start(h);
     const id = await client.root(async (root) => {
       const p = await root.get(Panel, params);
-      const card = await pendingCard(p, run, root);
-      const id = card.id;
+      const { id } = await pendingCard(p, run, root);
       assert.equal(await p.pick({ id, index: 0 }, root), false);
       const save = { id, revision: 0, action: "save", item: 0, index: 1 };
       const concurrent = await Promise.all([
@@ -186,8 +179,7 @@ test(
   "sharing a private chat withdraws drafts and submitted items even without another click",
   { timeout: 30000 },
   async (t) => {
-    const { server, h, client } = await fixture(t);
-    const guest = await person(server, { name: "Guest" }, ctx);
+    const { h, client, guest } = await fixture(t);
     await client.root(async (root) => {
       const p = await root.get(Panel, { session: h.session });
       const run = start(h);

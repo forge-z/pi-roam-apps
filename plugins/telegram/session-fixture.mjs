@@ -19,11 +19,16 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { adapter } from "./pi.ts";
 const ROOT = fileURLToPath(new URL("./", import.meta.url));
 
-// Scripted providers only. Both fixtures call the adapter directly rather
+// Scripted providers only. The tests call the adapter directly rather
 // than retrying like the live listener, so wait for Telegram to seed.
-export async function session(t, name, script, options = {}) {
+export async function session(
+  t,
+  name,
+  script,
+  { extraPlugins = [], ...options } = {},
+) {
   const server = await testServer(
-    { plugins: [ROOT, TEST_MODEL_PROVIDER] },
+    { plugins: [ROOT, ...extraPlugins, TEST_MODEL_PROVIDER] },
     ctx,
   );
   t.after(() => server.close(ctx));

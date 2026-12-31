@@ -59,10 +59,11 @@ test("private projection only reports counts and fixed milestone categories, nev
   ]) {
     const value = summarize([comment(line), user], tag);
     assert.equal(value.stage, stage);
-    if (stage === "pr") assert.match(notice(value, minute, true, true), /#23/);
     assert.equal(value.event, 9);
     assert.ok(!JSON.stringify(value).includes(line));
-    assert.ok(notice(value, minute, true, true));
+    const text = notice(value, minute, true, true);
+    assert.ok(text);
+    if (stage === "pr") assert.match(text, /#23/);
   }
   for (const entries of [
     [tool],
@@ -114,6 +115,7 @@ function setup(config = {}, muted = false) {
     progress: async () => pulse,
     inspect: async () => result,
   };
+  const advance = (ms) => (now += ms);
   return {
     pi,
     api,
@@ -121,7 +123,11 @@ function setup(config = {}, muted = false) {
     removed,
     dispatches: () => dispatched,
     read: () => state,
-    advance: (ms) => (now += ms),
+    advance,
+    pollAfter(turn, ms) {
+      advance(ms);
+      return turn.poll();
+    },
     finish: () => (result = { kind: "reply", text: "Final" }),
     stage: (line) => (pulse = summarize([comment(line), user], tag)),
     start: () =>
@@ -140,28 +146,22 @@ function setup(config = {}, muted = false) {
 test("one minute cadence, single milestone across reopen, then normal delivery beyond fifteen minutes", async () => {
   const h = setup();
   let turn = await h.start();
-  h.advance(48000);
-  await turn.poll();
+  await h.pollAfter(turn, 48000);
   assert.equal(h.sent.length, 0);
-  h.advance(12000);
-  await turn.poll();
+  await h.pollAfter(turn, 12000);
   assert.match(h.sent[0][0], /1 min.*ferramentas: 1.*Erros: 1/);
   assert.equal(h.sent[0][1], true);
-  h.advance(48000);
-  await turn.poll();
+  await h.pollAfter(turn, 48000);
   assert.equal(h.sent.length, 1);
-  h.advance(12000);
-  await turn.poll();
+  await h.pollAfter(turn, 12000);
   assert.equal(h.sent.length, 2);
   assert.equal(h.sent[1][2], 81);
   h.stage("PR #23 publicado.");
-  h.advance(12000);
-  await turn.poll();
+  await h.pollAfter(turn, 12000);
   assert.match(h.sent[2][0], /PR/);
   assert.doesNotMatch(JSON.stringify(h.read()), /sample|publicado|Final/);
   turn = await h.start();
-  h.advance(12000);
-  await turn.poll();
+  await h.pollAfter(turn, 12000);
   assert.equal(h.sent.length, 3);
   assert.equal(h.dispatches(), 1);
   h.advance(15 * minute);
@@ -171,25 +171,25 @@ test("one minute cadence, single milestone across reopen, then normal delivery b
   assert.deepEqual(h.sent[3], ["Final", false, "main"]);
 });
 test("opt-out, mute, quiet hours, mismatched and unavailable private sessions withhold updates", async () => {
-  for (const h of [
-    setup({ progress: false }),
-    setup({}, true),
-    setup({ quiet: { start: 23, end: 7, zone: "UTC" } }),
-    Object.assign(setup(), { change: true }),
-    Object.assign(setup(), { fail: true }),
+  const changed = setup();
+  changed.pi.privateMain = async () => "changed";
+  const offline = setup();
+  offline.pi.progress = async () => {
+    throw Error("offline");
+  };
+  for (const [mode, h] of [
+    ["opt-out", setup({ progress: false })],
+    ["muted", setup({}, true)],
+    ["quiet", setup({ quiet: { start: 23, end: 7, zone: "UTC" } })],
+    ["changed main", changed],
+    ["offline", offline],
   ]) {
-    if (h.change) h.pi.privateMain = async () => "changed";
-    if (h.fail)
-      h.pi.progress = async () => {
-        throw Error("offline");
-      };
     const t = await h.start();
-    h.advance(3 * minute);
-    await t.poll();
-    assert.equal(h.sent.length, 0);
+    await h.pollAfter(t, 3 * minute);
+    assert.equal(h.sent.length, 0, mode);
     h.finish();
     await t.poll();
-    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent.length, 1, mode);
   }
 });
 test("ambiguous progress delivery is not retried and does not hide final answer", async () => {
@@ -200,11 +200,9 @@ test("ambiguous progress delivery is not retried and does not hide final answer"
     return 9;
   };
   let t = await h.start();
-  h.advance(2 * minute);
-  await t.poll();
+  await h.pollAfter(t, 2 * minute);
   t = await h.start();
-  h.advance(6 * minute);
-  await t.poll();
+  await h.pollAfter(t, 6 * minute);
   assert.equal(attempts, 1);
   h.finish();
   await t.poll();
@@ -228,15 +226,12 @@ test("one temporary Telegram message across recovery, cleanup targets only its c
     send: api.send,
   });
   let t = await h.start();
-  h.advance(2 * minute);
-  await t.poll();
+  await h.pollAfter(t, 2 * minute);
   assert.equal(h.read().pending.progressId, 81);
   t = await h.start();
-  h.advance(5 * minute);
-  await t.poll();
+  await h.pollAfter(t, 5 * minute);
   h.stage("Aguardando sua confirmação.");
-  h.advance(12000);
-  await t.poll();
+  await h.pollAfter(t, 12000);
   h.finish();
   await t.poll();
   assert.deepEqual(
@@ -261,8 +256,7 @@ test("one cleanup on timeout, supersession, suppression and recovery expiry", as
   for (const mode of ["timeout", "skip", "empty", "expired"]) {
     const h = setup(),
       t = await h.start();
-    h.advance(2 * minute);
-    await t.poll();
+    await h.pollAfter(t, 2 * minute);
     if (mode === "timeout" || mode === "expired") h.advance(60 * minute);
     else
       h.pi.inspect = async () =>
@@ -276,15 +270,13 @@ test("one cleanup on timeout, supersession, suppression and recovery expiry", as
 test("failed edits never create replacement messages; deletion failure cannot swallow the final reply", async () => {
   const h = setup();
   const t = await h.start();
-  h.advance(2 * minute);
-  await t.poll();
-  let edits = 0;
+  await h.pollAfter(t, 2 * minute);
+  const requests = [];
   const api = transport(
     { user: "42", token: "test" },
     new AbortController().signal,
     async (url) => {
-      edits++;
-      assert.ok(url.endsWith("/editMessageText"));
+      requests.push(url);
       return Response.json({ ok: false, error_code: 400 });
     },
   );
@@ -292,9 +284,9 @@ test("failed edits never create replacement messages; deletion failure cannot sw
   h.api.clearProgress = async () => {
     throw Error("unavailable");
   };
-  h.advance(5 * minute);
-  await t.poll();
-  assert.equal(edits, 1);
+  await h.pollAfter(t, 5 * minute);
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].endsWith("/editMessageText"));
   h.finish();
   await t.poll();
   assert.deepEqual(h.sent.at(-1), ["Final", false, "main"]);
@@ -303,8 +295,7 @@ test("failed edits never create replacement messages; deletion failure cannot sw
 test("a failed final delivery still clears only the temporary status", async () => {
   const h = setup();
   const t = await h.start();
-  h.advance(2 * minute);
-  await t.poll();
+  await h.pollAfter(t, 2 * minute);
   h.finish();
   h.api.send = async () => {
     assert.deepEqual(h.removed, []);
@@ -331,12 +322,10 @@ test("every minute uses one temporary message; milestones, recovery and missed p
     h.sent.map(([, , id]) => id),
     [undefined, undefined, 81, 81, 81],
   );
-  h.advance(4 * minute + 2500);
-  await turn.poll();
+  await h.pollAfter(turn, 4 * minute + 2500);
   assert.equal(h.sent.length, 6);
   assert.match(h.sent.at(-1)[0], /8 min/);
-  h.advance(12000);
-  await turn.poll();
+  await h.pollAfter(turn, 12000);
   assert.equal(h.sent.length, 6);
   h.finish();
   await turn.poll();
@@ -346,13 +335,11 @@ test("every minute uses one temporary message; milestones, recovery and missed p
 test("an uncertain edit is counted, never replaced or marked confirmed", async () => {
   const h = setup(),
     t = await h.start();
-  h.advance(minute);
-  await t.poll();
+  await h.pollAfter(t, minute);
   h.api.progress = async () => {
     throw Error("uncertain");
   };
-  h.advance(minute);
-  await t.poll();
+  await h.pollAfter(t, minute);
   h.finish();
   await t.poll();
   assert.deepEqual(h.read().edits, { attempted: 1, confirmed: 0 });
@@ -382,12 +369,8 @@ test("private commentary: silent, bounded, reserved once and independent of the 
     if (updates.length === 1) throw Error("uncertain");
   };
   const t = await h.start();
-  h.advance(3000);
-  await t.poll();
-  for (let i = 0; i < 6; i++) {
-    h.advance(12000);
-    await t.poll();
-  }
+  await h.pollAfter(t, 3000);
+  for (let i = 0; i < 6; i++) await h.pollAfter(t, 12000);
   assert.deepEqual(updates, [
     "Public update 1",
     "Public update 2",
@@ -440,8 +423,7 @@ test("no commentary on opt-out, recovery, changed proof or access, mute or quiet
     if (mode === "private") h.pi.privateMain = async () => "different";
     let t = await h.start();
     if (mode === "recovery") t = await h.start();
-    h.advance(12000);
-    await t.poll();
+    await h.pollAfter(t, 12000);
     assert.equal(attempts, 0, mode);
     h.finish();
     await t.poll();

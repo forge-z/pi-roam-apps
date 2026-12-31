@@ -161,13 +161,16 @@ test(
           },
         });
     });
-    for (const i of [0, 1]) {
-      const s = await call(i, { action: "enable", revision: 0 });
-      await call(i, { action: "alertsOn", revision: s.revision });
-    }
     const get = (i) => call(i, { action: "get" });
+    const enable = (i) => call(i, { action: "enable", revision: 0 });
+    const act = (i, state, action) =>
+      call(i, { action, revision: state.revision });
     const choice = (i, s, action, source, mode, who) =>
       call(i, setting(s, action, source, mode), who);
+    for (const i of [0, 1]) {
+      const state = await enable(i);
+      await act(i, state, "alertsOn");
+    }
     const a = await get(0),
       b = await get(1);
     assert.ok(a.settings);
@@ -181,54 +184,45 @@ test(
     const stale = await choice(1, b, "universal", "goals", "on");
     assert.match(stale.message, /Refresh/);
     assert.equal(stale.goals, false);
-    assert.equal((await get(1)).returns, true);
-    let one = await choice(1, await get(1), "override", "returns", "off");
+    let one = await get(1);
+    assert.equal(one.returns, true);
+    one = await choice(1, one, "override", "returns", "off");
     assert.equal(one.returns, false);
     assert.equal(one.settings.rows[0].levels.at(-1).mode, "off");
-    assert.equal((await get(0)).returns, true);
-    assert.equal(
-      (await choice(0, await get(0), "universal", "goals", "on")).goals,
-      true,
-    );
+    const fresh = await get(0);
+    assert.equal(fresh.returns, true);
+    const updated = await choice(0, fresh, "universal", "goals", "on");
+    assert.equal(updated.goals, true);
     one = await get(1);
     assert.equal(one.goals, true);
     assert.equal(one.returns, false);
-    const future = await call(2, { action: "enable", revision: 0 });
+    const future = await enable(2);
     assert.equal(future.alerts, false);
     assert.equal(future.returns, false);
     assert.deepEqual(
       future.settings.rows.map((r) => r.source),
       ["tasks", "goals"],
     );
-    const paired = await call(2, {
-      action: "alertsOn",
-      revision: future.revision,
-    });
+    const paired = await act(2, future, "alertsOn");
     assert.equal(paired.returns, true);
     assert.equal(paired.goals, true);
     assert.equal(
       (await choice(1, one, "override", "returns", "default")).returns,
       true,
     );
-    const current = await get(1);
-    const bypass = await call(1, {
-      action: "returnsOff",
-      revision: current.revision,
-    });
+    const bypass = await act(1, await get(1), "returnsOff");
     assert.ok(bypass.message);
     assert.equal(bypass.returns, true);
-    const off = await call(1, {
-      action: "alertsOff",
-      revision: bypass.revision,
-    });
+    const off = await act(1, bypass, "alertsOff");
     assert.deepEqual(
       off.settings.rows.map((r) => r.source),
       ["tasks", "goals"],
     );
     assert.equal(off.returns, false);
     assert.equal(off.goals, false);
-    assert.equal((await get(0)).returns, true);
-    await choice(0, await get(0), "universal", "returns", "off");
+    const beforeOff = await get(0);
+    assert.equal(beforeOff.returns, true);
+    await choice(0, beforeOff, "universal", "returns", "off");
     assert.equal((await get(2)).returns, false);
     // A background tick resolves the universal policy without opening bot 3.
     // Disable the source after the offer, before the claim. Nothing is sent.

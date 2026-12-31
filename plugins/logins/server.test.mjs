@@ -20,6 +20,14 @@ const fixture = {
   username: "synthetic-user",
   password: "synthetic-only",
 };
+
+function browserAdapter() {
+  const adapters = [];
+  channel("forge.logins.browser.v1").publish(adapters);
+  assert.equal(adapters.length, 1);
+  return adapters[0];
+}
+
 test("isolated Pi vault: access, validation, private results, conflict and deletion", async (t) => {
   let server = await testServer(
     { plugins: [fileURLToPath(new URL("./", import.meta.url))] },
@@ -35,11 +43,10 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     }, ctx);
   const admin = await owner(server, ctx),
     other = await person(server, { name: "Other" }, ctx);
+  const inspect = (principal, fn) => server.host.root(fn, ctx, { principal });
   const call = (principal, method, data = {}) =>
-    server.host.root(
-      async (root) => (await root.get(Account, {}))[method](data, root),
-      ctx,
-      { principal },
+    inspect(principal, async (root) =>
+      (await root.get(Account, {}))[method](data, root),
     );
   const list = () => call(admin, "list"),
     save = (data) => call(admin, "save", data);
@@ -56,7 +63,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     "javascript:void(0)",
     "https://example.org/#demo",
   ])
-    assert.notEqual(await save({ ...fixture, url }), "ok");
+    assert.notEqual(await save({ ...fixture, url }), "ok", url);
   assert.notEqual(await save({ ...fixture, password: "" }), "ok");
   // The isolated Pi seeds its file vault asynchronously. Never retry a write blindly.
   await ready();
@@ -127,12 +134,16 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     },
     ctx,
   );
-  const adapters = [];
-  channel("forge.logins.browser.v1").publish(adapters);
-  assert.equal(adapters.length, 1);
-  const adapter = adapters[0],
-    origin = new URL(fixture.url).origin;
-  const inspect = (principal, fn) => server.host.root(fn, ctx, { principal });
+  const adapter = browserAdapter();
+  const origin = new URL(fixture.url).origin;
+  const credentialsMatch = async (username, password) =>
+    username === fixture.username && password === fixture.password;
+  const deniedFill = async (root, broker, item) => {
+    assert.equal(
+      await broker.fill(root, item, () => assert.fail(), session),
+      false,
+    );
+  };
   await assert.rejects(
     inspect(other, (root) => adapter.choices(root, origin, session)),
   );
@@ -143,23 +154,12 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     );
     const [item] = await adapter.choices(root, origin, session);
     assert.equal(item.id, first.id);
+    await deniedFill(root, adapter, {
+      ...item,
+      origin: "https://elsewhere.example",
+    });
     assert.equal(
-      await adapter.fill(
-        root,
-        { ...item, origin: "https://elsewhere.example" },
-        () => assert.fail(),
-        session,
-      ),
-      false,
-    );
-    assert.equal(
-      await adapter.fill(
-        root,
-        { ...item, origin },
-        async (username, password) =>
-          username === fixture.username && password === fixture.password,
-        session,
-      ),
+      await adapter.fill(root, { ...item, origin }, credentialsMatch, session),
       true,
     );
   });
@@ -173,17 +173,14 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     url: fixture.url,
     shape: "synthetic-form",
   };
-  const grant = (who) =>
-    inspect(who, (root) => adapter.grant(root, session, choice));
+  const grant = (who, request = choice) =>
+    inspect(who, (root) => adapter.grant(root, session, request));
+  const allowed = () =>
+    inspect(admin, (root) => adapter.allowed(root, session, origin));
   const use = (who, url, fn = () => assert.fail()) =>
     inspect(who, (root) => adapter.submit(root, origin, url, fn));
   assert.equal(adapter.grantDays, 30);
-  assert.equal(
-    await inspect(admin, (root) =>
-      adapter.grant(root, session, { ...choice, days: 7 }),
-    ),
-    false,
-  );
+  assert.equal(await grant(admin, { ...choice, days: 7 }), false);
   await assert.rejects(grant(worker));
   await assert.rejects(grant(other));
   assert.equal(await use(worker, fixture.url), false);
@@ -194,10 +191,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   );
   assert.equal(await use(worker, fixture.url + "2"), false);
   assert.equal(await use(worker, "https://other.example/login"), false);
-  assert.equal(
-    await inspect(admin, (root) => adapter.allowed(root, session, origin)),
-    true,
-  );
+  assert.equal(await allowed(), true);
   const now = Date.now();
   const visibility = async (shown) =>
     inspect(admin, async (root) => {
@@ -213,21 +207,11 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   assert.equal(await grant(admin), false);
   await inspect(admin, async (root) => {
     assert.deepEqual(await adapter.choices(root, origin, session), []);
-    assert.equal(
-      await adapter.fill(
-        root,
-        { ...first, origin },
-        () => assert.fail(),
-        session,
-      ),
-      false,
-    );
+    await deniedFill(root, adapter, { ...first, origin });
   });
   await visibility(true);
   const clock = t.mock.method(Date, "now", () => now + 29 * 86400000);
   try {
-    const allowed = () =>
-      inspect(admin, (root) => adapter.allowed(root, session, origin));
     assert.equal(await allowed(), true);
     clock.mock.mockImplementation(() => now + 30 * 86400000);
     assert.equal(await allowed(), false);
@@ -255,22 +239,11 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     "ok",
   );
   assert.equal(await save(rename), "ok");
-  assert.equal(
-    await inspect(admin, (root) => adapter.allowed(root, session, origin)),
-    false,
-  );
+  assert.equal(await allowed(), false);
   assert.equal(await grant(admin), false);
   assert.notEqual(await save({ ...fixture, ...first }), "ok");
-  await inspect(admin, async (root) =>
-    assert.equal(
-      await adapter.fill(
-        root,
-        { ...first, origin },
-        () => assert.fail(),
-        session,
-      ),
-      false,
-    ),
+  await inspect(admin, (root) =>
+    deniedFill(root, adapter, { ...first, origin }),
   );
   const renamed = (await list())[0];
   assert.equal(renamed.name, "Renamed");
@@ -292,7 +265,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
     "https://name@example.org",
     "https://EXAMPLE.org:443/login",
   ]) {
-    assert.notEqual(await save({ ...fixture, websites: [bad] }), "ok");
+    assert.notEqual(await save({ ...fixture, websites: [bad] }), "ok", bad);
   }
   assert.notEqual(
     await save({ ...fixture, websites: [alias, alias + "/"] }),
@@ -309,10 +282,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   await ready();
   const [multi] = await list();
   assert.deepEqual(multi.websites, [aliasPage, "https://portal.example.org/"]);
-  const active = [];
-  channel("forge.logins.browser.v1").publish(active);
-  assert.equal(active.length, 1);
-  const broker = active[0];
+  const broker = browserAdapter();
   const permission = {
     ...choice,
     id: multi.id,
@@ -328,12 +298,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
       0,
     );
     assert.equal(
-      await broker.fill(
-        root,
-        permission,
-        async (u, p) => u === fixture.username && p === fixture.password,
-        session,
-      ),
+      await broker.fill(root, permission, credentialsMatch, session),
       true,
     );
     assert.equal(await broker.grant(root, session, permission), true);
@@ -363,10 +328,7 @@ test("isolated Pi vault: access, validation, private results, conflict and delet
   await inspect(admin, async (root) => {
     assert.equal(await broker.allowed(root, session, alias), false);
     assert.equal((await broker.choices(root, alias, session)).length, 0);
-    assert.equal(
-      await broker.fill(root, permission, () => assert.fail(), session),
-      false,
-    );
+    await deniedFill(root, broker, permission);
     assert.equal(
       (await broker.choices(root, "https://portal.example.org", session))
         .length,

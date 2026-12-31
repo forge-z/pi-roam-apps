@@ -32,7 +32,7 @@ export function press(
   cfg,
   pi,
   api,
-  { data, from, message, topic = cfg.topic, id = "cb" },
+  { data, from, message, topic = cfg.topic, id = "cb", since = 0 },
   now,
 ) {
   const update = {
@@ -51,5 +51,5 @@ export function press(
   };
   // Keep the original transport: the menu binds its callbacks by identity.
   api.next = async () => update;
-  return step(cfg, { offset: 0, since: 0 }, async () => {}, api, pi, now);
+  return step(cfg, { offset: 0, since }, async () => {}, api, pi, now);
 }

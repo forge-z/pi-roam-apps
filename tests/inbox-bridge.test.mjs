@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
 import { reminders } from "../plugins/telegram/agenda.ts";
-import { step } from "../plugins/telegram/bridge.ts";
+import { press } from "./fixtures/cron.mjs";
 import { bindInbox } from "../plugins/telegram/inbox.ts";
 import { panel } from "../plugins/telegram/menu.ts";
 import { taskTick } from "../plugins/telegram/tasks.ts";
@@ -66,6 +66,7 @@ function fixture(t) {
       return {
         text: "Review",
         active: !!f.active,
+        toggle: f.toggle,
         token: f.locked ? undefined : "hidden",
       };
     },
@@ -125,8 +126,14 @@ function fixture(t) {
   f.open = () => panel(f.c, f.pi, f.api, {}, "tools", 100);
   f.button = (label) =>
     f.card.rows.flat().find((b) => b.text === label)?.callback_data;
-  f.press = (label, key = f.button(label), now = 101) =>
-    panel(f.c, f.pi, f.api, {}, key, now, 7);
+  f.press = (label, key = f.button(label), now = 101) => {
+    assert.ok(key, `Missing button: ${label}`);
+    return panel(f.c, f.pi, f.api, {}, key, now, 7);
+  };
+  f.openInbox = async () => {
+    await f.open();
+    await f.press("Bot Inbox");
+  };
   f.menu = () => {
     const agenda = channel("forge.scheduler.telegram.v1");
     const answer = (q) => {
@@ -160,37 +167,20 @@ test("only live private owner controls can review, activate once or stop", async
   assert.equal(f.link.session, "test");
   assert.ok(f.button("Alerts only"));
   const key = f.button("Enable + agent");
-  f.api.next = async () => ({
-    update_id: 1,
-    callback_query: {
-      id: "callback",
-      data: key,
-      from: { id: 43, is_bot: false },
-      message: {
-        date: 1,
-        chat: { type: "private", id: 42 },
-        message_thread_id: 3,
-        message_id: 7,
-      },
-    },
-  });
-  await step(
+  await press(
     f.c,
-    { offset: 0, since: 1 },
-    async () => {},
-    f.api,
     f.pi,
+    f.api,
+    { data: key, from: 43, message: 7, topic: 3, id: "callback", since: 1 },
     () => 101,
   );
   assert.equal(f.changes.length, 0);
   await f.press("", key);
   await f.press("", key);
-  await f.open();
-  await f.press("Bot Inbox");
+  await f.openInbox();
   assert.equal(f.button("Enable + agent"), undefined);
   await f.press("Stop inbox watch");
-  await f.open();
-  await f.press("Bot Inbox");
+  await f.openInbox();
   await f.press("Alerts only");
   assert.deepEqual(
     f.changes,
@@ -208,8 +198,7 @@ test("menu rejects forged routes, stale reviews, exclusions, ambiguity and expir
   }
   f.offers = 1;
   f.locked = true;
-  await f.open();
-  await f.press("Bot Inbox");
+  await f.openInbox();
   assert.equal(f.button("Alerts only"), undefined);
   f.locked = false;
   for (const patch of [
@@ -218,18 +207,15 @@ test("menu rejects forged routes, stale reviews, exclusions, ambiguity and expir
     { verified: false },
     { offers: 0 },
   ]) {
-    await f.open();
-    await f.press("Bot Inbox");
+    await f.openInbox();
     const saved = { ...f };
     Object.assign(f, patch);
     await f.press("Alerts only");
     Object.assign(f, saved);
   }
-  await f.open();
-  await f.press("Bot Inbox");
+  await f.openInbox();
   await f.press("Alerts only", undefined, 900101);
-  await f.open();
-  await f.press("Bot Inbox");
+  await f.openInbox();
   await panel(f.c, f.pi, f.api, {}, "inbox:agent", 102);
   f.c.disabled = true;
   await f.open();
@@ -399,13 +385,8 @@ test("only a reviewed active watch offers replies", async (t) => {
   const f = fixture(t);
   f.menu();
   f.active = true;
-  const review = f.service.review;
-  f.service.review = async (link) => ({
-    ...(await review(link)),
-    toggle: "reply",
-  });
-  await f.open();
-  await f.press("Bot Inbox");
+  f.toggle = "reply";
+  await f.openInbox();
   await f.press("Enable replies");
   assert.deepEqual(f.changes, [[target, "hidden", "reply"]]);
 });
@@ -433,13 +414,8 @@ test("follow-ups stay read only even after opt-in", async (t) => {
 test("one owner button starts a writable watch with the reviewed agent action", async (t) => {
   const f = fixture(t);
   f.menu();
-  const review = f.service.review;
-  f.service.review = async (link) => ({
-    ...(await review(link)),
-    toggle: "reply",
-  });
-  await f.open();
-  await f.press("Bot Inbox");
+  f.toggle = "reply";
+  await f.openInbox();
   assert.equal(f.button("Enable replies"), undefined);
   assert.equal(f.button("Enable + agent"), undefined);
   await f.press("Watch & reply");

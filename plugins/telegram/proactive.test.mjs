@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import { offerProactive } from "./proactive.ts";
+
+function offers({ session, person }) {
+  const q = { session, person, offers: [] };
+  channel("forge.proactive.telegram.v1").publish(q);
+  return q.offers;
+}
+
 test("verified and idle only, muted defers, opaque count, abort and unsubscribe", async (t) => {
   const c = { person: "test", session: "fixture" },
     stop = new AbortController();
@@ -19,21 +26,16 @@ test("verified and idle only, muted defers, opaque count, abort and unsubscribe"
     stop.signal,
     () => verified,
   );
-  const offers = (args = {}) => {
-    const q = { ...c, ...args, offers: [] };
-    channel("forge.proactive.telegram.v1").publish(q);
-    return q.offers;
-  };
   const claim = async () => {
     claims++;
     return 2;
   };
   try {
-    assert.equal(offers().length, 0);
+    assert.equal(offers(c).length, 0);
     verified = true;
-    assert.equal(offers({ person: "other" }).length, 0);
-    assert.equal(offers({ session: "other" }).length, 0);
-    const [o] = offers();
+    assert.equal(offers({ ...c, person: "other" }).length, 0);
+    assert.equal(offers({ ...c, session: "other" }).length, 0);
+    const [o] = offers(c);
     await o.deliver(claim);
     idle = true;
     await o.deliver(claim);
@@ -80,9 +82,7 @@ test("return source exposes only timing and outcome on its exact live binding", 
     () => true,
   );
   t.after(close);
-  const q = { session: cfg.session, person: cfg.person, offers: [] };
-  channel("forge.proactive.telegram.v1").publish(q);
-  const source = q.offers[0].returns;
+  const source = offers(cfg)[0].returns;
   assert.deepEqual(await source(), [
     { started: 100, kind: "waiting" },
     { started: 50, kind: "uncertain" },
@@ -113,10 +113,9 @@ test("same-owner account comparison separates users without exposing their ident
         () => true,
       ),
     );
-    const q = { session, person: c.person, offers: [] };
-    channel("forge.proactive.telegram.v1").publish(q);
-    assert.equal(q.offers.length, 1);
-    return q.offers[0].defaultsScope;
+    const found = offers(c);
+    assert.equal(found.length, 1);
+    return found[0].defaultsScope;
   };
   const same = account("one", "first-example");
   assert.match(same, /^[a-f0-9]{64}$/);

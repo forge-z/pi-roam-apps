@@ -35,6 +35,10 @@ test(
     h = await testHarness(server, { plugins: [ROOT] }, ctx);
     const principal = await owner(server, ctx);
     const reply = (text) => fauxAssistantMessage([fauxText(text)]);
+    const ask = (prompt, answer = "OK.") => {
+      h.respond([reply(answer)]);
+      return h.ask(prompt, ctx);
+    };
     const code = `const {book}=await tools.forge__memory__book__make({name:'Testing'});await tools.forge__memory__book__remember({book,key:'memory.auto',text:'on:${principal.person}',source:'test',expected:''});return {book}`;
     h.respond([
       fauxAssistantMessage([fauxToolCall("codemode", { code })], {
@@ -55,8 +59,7 @@ test(
     const ambiguous = (q) => q.matches.push("654321:84");
     bus.subscribe(offer);
     try {
-      h.respond([reply("OK.")]);
-      await h.ask("Ativar memória do Telegram", ctx);
+      await ask("Ativar memória do Telegram");
       assert.equal(
         JSON.parse(held.ref.data.value).find((n) => n.key === "memory.telegram")
           ?.text,
@@ -64,21 +67,17 @@ test(
       );
       bus.subscribe(ambiguous);
       const pinned = held.ref.data.value;
-      h.respond([reply("Unavailable.")]);
-      await h.ask("Pi Memory: Telegram on", ctx);
+      await ask("Pi Memory: Telegram on", "Unavailable.");
       assert.equal(held.ref.data.value, pinned);
     } finally {
       bus.unsubscribe(ambiguous);
       bus.unsubscribe(offer);
     }
-    h.respond([reply("OK.")]);
-    await h.ask("Pi Memory: Telegram off", ctx);
-    assert.ok(!held.ref.data.value.includes("memory.telegram"));
-    h.respond([reply("OK.")]);
-    await h.ask("Pi Memory: Telegram on", ctx);
-    assert.ok(!held.ref.data.value.includes("memory.telegram"));
-    h.respond([reply("OK.")]);
-    await h.ask("Pi Memory: IA on", ctx);
+    for (const mode of ["off", "on"]) {
+      await ask(`Pi Memory: Telegram ${mode}`);
+      assert.ok(!held.ref.data.value.includes("memory.telegram"), mode);
+    }
+    await ask("Pi Memory: IA on");
     assert.ok(held.ref.data.value.includes("memory.ai"), held.ref.data.value);
     h.respond([reply("OK."), reply('{"category":"database"}')]);
     await h.ask(
@@ -91,16 +90,10 @@ test(
       within("AI note", ctx),
     );
     assert.match(held.ref.data.value, /PostgreSQL/);
-    h.respond([reply("Stopped.")]);
-    await h.ask("Pi Memory: IA off", ctx);
+    await ask("Pi Memory: IA off", "Stopped.");
     assert.ok(!held.ref.data.value.includes("memory.ai"));
-    for (const prompt of [
-      "Guarde que o painel usa um chat único",
-      "Remember that o painel usa um chat único",
-    ]) {
-      h.respond([reply("OK.")]);
-      await h.ask(prompt, ctx);
-    }
+    await ask("Guarde que o painel usa um chat único");
+    await ask("Remember that o painel usa um chat único");
     const episodes = JSON.parse(held.ref.data.value).filter((n) =>
       n.key.startsWith("episode."),
     );

@@ -15,6 +15,10 @@ const compact = {
   kind: CompactionEntry.kind,
   model: [{ role: "user", content: "Internal summary" }],
 };
+function telegramInput(name, text) {
+  return inputDraft({ kind: "plugin", plugin: "forge.telegram", name }, text, [])
+    .entry;
+}
 function fixture(inputTag = tag, text = "sample") {
   const sub = {
     type: "input",
@@ -24,17 +28,7 @@ function fixture(inputTag = tag, text = "sample") {
     conversationId: 1,
   };
   const run = { first: 1, inputs: [2] };
-  const rows = [
-    {
-      ...inputDraft(
-        { kind: "plugin", plugin: "forge.telegram", name: inputTag },
-        text,
-        [],
-      ).entry,
-      id: 1,
-      conversationId: 1,
-    },
-  ];
+  const rows = [{ ...telegramInput(inputTag, text), id: 1, conversationId: 1 }];
   const add = (e) =>
     rows.push({ ...e, id: rows.length + 2, conversationId: 1 });
   const tools = (n) => {
@@ -127,7 +121,7 @@ test("never cross a reset, real user input, steer, later reply or incomplete sub
   }
 });
 
-const marked = (text, phase = "commentary") => ({
+const marked = (text) => ({
   kind: AssistantEntry.kind,
   model: [
     {
@@ -138,7 +132,7 @@ const marked = (text, phase = "commentary") => ({
         {
           type: "text",
           text,
-          textSignature: JSON.stringify({ v: 1, id: "synthetic", phase }),
+          textSignature: '{"v":1,"id":"synthetic","phase":"commentary"}',
         },
         { type: "toolCall", name: "read", arguments: { path: "hidden" } },
       ],
@@ -183,14 +177,12 @@ test("unsigned text, model drafts, fake labels, final answers and sensitive upda
     (p) => (p.type = "thinking"),
     (p, m) => m.content.push({ ...p }),
     (p, m) => (m.stopReason = "stop"),
-    ...[
-      "x".repeat(701),
-      "password=fixture",
-      "https://example.invalid/?secret",
-      "PR #23 publicado.",
-      "<analysis>private",
-      "```example```",
-    ].map((s) => (p) => (p.text = s)),
+    (p) => (p.text = "x".repeat(701)),
+    (p) => (p.text = "password=fixture"),
+    (p) => (p.text = "https://example.invalid/?secret"),
+    (p) => (p.text = "PR #23 publicado."),
+    (p) => (p.text = "<analysis>private"),
+    (p) => (p.text = "```example```"),
   ]) {
     const { tx, run, add } = fixture(),
       e = marked("commentary");
@@ -206,19 +198,12 @@ test("unsigned text, model drafts, fake labels, final answers and sensitive upda
     { kind: ResetEntry.kind },
     inputDraft({ kind: "person", person: "owner", name: "Owner" }, "web", [])
       .entry,
-    userLike(),
+    telegramInput(tag, "different submission"),
   ]) {
     const { tx, run, add } = fixture();
     add(foreign);
     add(marked("another turn"));
     assert.equal((await pulse(tx, 1, run, tag, 0)).update, undefined);
-  }
-  function userLike() {
-    return inputDraft(
-      { kind: "plugin", plugin: "forge.telegram", name: tag },
-      "different submission",
-      [],
-    ).entry;
   }
 });
 

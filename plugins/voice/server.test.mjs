@@ -22,20 +22,19 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Index } from "./server.ts";
 import { Review } from "./contract.ts";
-test(
-  "isolated owner, Vault, manual review, one main-agent reply and disconnect",
-  { timeout: 45000 },
-  async (t) => {
-    const dir = await mkdtemp(join(tmpdir(), "voice-"));
-    let h, server;
-    t.after(async () => {
-      try {
-        await h?.close(ctx);
-      } finally {
-        await server?.close(ctx);
-        await rm(dir, { force: true, recursive: true });
-      }
-    });
+
+async function setup(t, { stubProviders }) {
+  let h, server, temp;
+  t.after(async () => {
+    try {
+      await h?.close(ctx);
+    } finally {
+      await server?.close(ctx);
+      if (temp) await rm(temp, { force: true, recursive: true });
+    }
+  });
+  if (stubProviders) {
+    temp = await mkdtemp(join(tmpdir(), "voice-"));
     for (const f of [
       "private.ts",
       "contract.ts",
@@ -44,45 +43,61 @@ test(
       "plugin.json",
       "package.json",
     ])
-      await copyFile(fileURLToPath(new URL(f, import.meta.url)), join(dir, f));
+      await copyFile(fileURLToPath(new URL(f, import.meta.url)), join(temp, f));
     await writeFile(
-      join(dir, "live.ts"),
+      join(temp, "live.ts"),
       `export const LIVE="gpt-live-1.2";let reads=0;export function liveSession(k,text){return {result:Promise.resolve(reads++?"":Buffer.from(text).toString("base64")),close(){}}}`,
     );
     await writeFile(
-      join(dir, "providers.ts"),
+      join(temp, "providers.ts"),
       `export async function catalog(){return ['synthetic','gpt-live-1.2']}export function stream(p,m,k){if(k!=='synthetic-example')throw Error();return {ready:Promise.resolve(true),append:()=> 'Draft',finish:async()=> 'Check the draft',close(){}}}`,
     );
-    server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
-    h = await testHarness(
-      server,
-      { plugins: [], settings: "agent thing" },
+  }
+  const dir = temp ?? fileURLToPath(new URL("./", import.meta.url));
+  server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
+  h = await testHarness(server, { plugins: [], settings: "agent thing" }, ctx);
+  const admin = await owner(server, ctx);
+  const call = async (input, who = admin) =>
+    (await server.client(who, ctx)).root(
+      async (root) =>
+        (await root.get(Review, { session: h.session })).change(
+          { provider: "OpenAI", ...input },
+          root,
+        ),
       ctx,
     );
-    const admin = await owner(server, ctx),
-      guest = await person(server, { name: "Guest" }, ctx);
-    const call = async (input, who = admin) =>
-      (await server.client(who, ctx)).root(
-        async (root) =>
-          (await root.get(Review, { session: h.session })).change(
-            { provider: "OpenAI", ...input },
-            root,
-          ),
-        ctx,
-      );
+  return { server, h, admin, call };
+}
+
+test(
+  "isolated owner, Vault, manual review, one main-agent reply and disconnect",
+  { timeout: 45000 },
+  async (t) => {
+    const { server, h, admin, call } = await setup(t, { stubProviders: true });
+    const guest = await person(server, { name: "Guest" }, ctx);
     await assert.rejects(call({ action: "get" }, guest));
     let s = await call({ action: "get" });
     assert.equal(s.revision, "");
-    const act = async (action, extra = {}) => {
-      const r = await call({
-        action,
-        id: s.id,
-        revision: s.revision,
-        ...extra,
-      });
+    const request = (action, extra) => ({
+      action,
+      id: s.id,
+      revision: s.revision,
+      ...extra,
+    });
+    const act = async (action, extra) => {
+      const r = await call(request(action, extra));
       assert.equal(r.message, "");
       assert.ok(!JSON.stringify(r).includes("synthetic-example"));
-      return (s = r);
+      s = r;
+    };
+    const waitForReply = async () => {
+      for (let n = 0; n < 35 && s.phase === "waiting"; n++) {
+        await wait(200);
+        await act("answer");
+      }
+      assert.equal(s.phase, "reply");
+      assert.ok(s.text);
+      return s.text;
     };
     await act("connect", { key: "synthetic-example" });
     assert.deepEqual(s.models, ["synthetic", "gpt-live-1.2"]);
@@ -120,9 +135,10 @@ test(
         }),
       ),
     );
-    assert.equal(races.filter((r) => !r.message).length, 1);
+    const successful = races.filter((r) => !r.message);
+    assert.equal(successful.length, 1);
     s = await call({ action: "get" });
-    assert.equal(s.revision, races.find((r) => !r.message).revision);
+    assert.equal(s.revision, successful[0].revision);
     await act("refresh");
     assert.ok((await call({ action: "remove", revision: "" })).message);
     assert.match(
@@ -149,27 +165,11 @@ test(
     await act("audio", { data: "AAAA" });
     await act("finish");
     assert.equal(s.phase, "draft");
-    const draft = {
-      id: s.id,
-      revision: s.revision,
-      action: "send",
-      data: "Revised",
-    };
+    const draft = request("send", { data: "Revised" });
     await act("send", { data: "Revised" });
     assert.ok((await call(draft)).message);
-    for (let n = 0; n < 35 && s.phase === "waiting"; n++) {
-      await wait(200);
-      await act("answer");
-    }
-    assert.equal(s.phase, "reply");
-    assert.ok(s.text);
-    const expected = s.text;
-    const render = {
-      action: "render",
-      revision: s.revision,
-      id: s.id,
-      data: "Ignore this text",
-    };
+    const expected = await waitForReply();
+    const render = request("render", { data: "Ignore this text" });
     assert.ok(s.id);
     await assert.rejects(call(render, guest));
     assert.equal(
@@ -181,14 +181,8 @@ test(
     await act("audio", { data: "AAAA" });
     await act("finish");
     await act("send", { data: "Another question" });
-    for (let i = 0; i < 35 && s.phase === "waiting"; i++) {
-      await wait(200);
-      await act("answer");
-    }
-    assert.equal(s.phase, "reply");
-    const matched = s.text;
-    assert.ok(matched);
-    const pending = { action: "render", id: s.id, revision: s.revision };
+    const matched = await waitForReply();
+    const pending = request("render");
     const fallback = await call(pending);
     assert.equal(fallback.phase, "reply");
     assert.equal(fallback.text, matched);
@@ -213,12 +207,7 @@ test(
         ).hideThing({ thing: rows[0].thing, shown }, root);
       }, ctx);
     await act("start", { model: "synthetic" });
-    const audio = {
-      action: "audio",
-      id: s.id,
-      revision: s.revision,
-      data: "AAAA",
-    };
+    const audio = request("audio", { data: "AAAA" });
     await toggle(false);
     await assert.rejects(call(audio));
     await assert.rejects(call({ action: "get" }));
@@ -229,32 +218,8 @@ test(
     assert.equal(s.revision, "");
   },
 );
-test("real server facet and WebSocket import load without connecting", async () => {
-  const dir = fileURLToPath(new URL("./", import.meta.url));
-  const server = await testServer({ plugins: [dir, TEST_MODEL_PROVIDER] }, ctx);
-  try {
-    const h = await testHarness(
-      server,
-      { plugins: [], settings: "agent thing" },
-      ctx,
-    );
-    try {
-      const admin = await owner(server, ctx);
-      const result = await (
-        await server.client(admin, ctx)
-      ).root(
-        async (root) =>
-          (await root.get(Review, { session: h.session })).change(
-            { action: "get", provider: "Mistral" },
-            root,
-          ),
-        ctx,
-      );
-      assert.deepEqual(result.models, []);
-    } finally {
-      await h.close(ctx);
-    }
-  } finally {
-    await server.close(ctx);
-  }
+test("real server facet and WebSocket import load without connecting", async (t) => {
+  const { call } = await setup(t, { stubProviders: false });
+  const result = await call({ action: "get", provider: "Mistral" });
+  assert.deepEqual(result.models, []);
 });

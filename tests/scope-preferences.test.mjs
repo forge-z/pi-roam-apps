@@ -48,8 +48,10 @@ const { display, useDisplay } = await facet(
 );
 
 test("each standalone web facet registers its own choices in Pi Preferences", async () => {
+  const picker = read("voice", "display.tsx");
   for (const name of names) {
-    assert.equal(read(name, "display.tsx"), read("voice", "display.tsx"));
+    if (name !== "voice") assert.equal(read(name, "display.tsx"), picker, name);
+    const source = read(name, "web.tsx");
     const web = await facet(new URL("web.tsx", plugin(name)));
     const registry = new Map();
     web.default.setup(
@@ -67,7 +69,7 @@ test("each standalone web facet registers its own choices in Pi Preferences", as
     const definitions = await import(new URL("plugin.ts", plugin(name)));
     for (const k of keys) {
       assert.ok(views.some((v) => v.preference === definitions["pref" + k]));
-      assert.ok(read(name, "web.tsx").includes("useDisplay(pref" + k + ")"));
+      assert.ok(source.includes("useDisplay(pref" + k + ")"), name);
     }
   }
 });
@@ -148,28 +150,22 @@ test(
         const pref = module["pref" + id],
           key = pref.name;
         assert.equal(key, `forge.${name}.display-${id.toLowerCase()}`);
-        const initial = { version: 1, value: { base, overrides: [] } };
+        const choice = (overrides = [], value = base) => ({
+          version: 1,
+          value: { base: value, overrides },
+        });
+        const initial = choice();
         await admin.root(async (root) => {
           const row = await root.get(MyPreferences, { key });
           assert.deepEqual(row.current.value, initial, key);
-          await assert.rejects(
-            row.set(
-              { version: 1, value: { base: "unknown", overrides: [] } },
-              root,
-            ),
-          );
-          const next = {
-            version: 1,
-            value: {
-              base,
-              overrides: [{ workspace: crypto.randomUUID(), value: base }],
-            },
-          };
-          const setOverrides = (overrides) =>
-            row.set({ version: 1, value: { base, overrides } }, root);
-          const valid = next.value.overrides[0];
-          await assert.rejects(setOverrides([{ ...valid, value: "unknown" }]));
-          await assert.rejects(setOverrides(Array(257).fill(valid)));
+          const valid = { workspace: crypto.randomUUID(), value: base };
+          for (const invalid of [
+            choice([], "unknown"),
+            choice([{ ...valid, value: "unknown" }]),
+            choice(Array(257).fill(valid)),
+          ])
+            await assert.rejects(row.set(invalid, root), key);
+          const next = choice([valid]);
           await row.set(next, root);
           await until(
             row.current,

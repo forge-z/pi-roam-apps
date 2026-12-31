@@ -75,6 +75,12 @@ test("reject invalid or overlapping plans without replacing the current task", (
     p,
   );
 });
+function reader(name) {
+  const offers = [];
+  channel(`forge.tasks.${name}.v1`).publish({ offers });
+  assert.equal(offers.length, 1, name);
+  return offers[0];
+}
 const path = fileURLToPath(new URL("./", import.meta.url));
 test(
   "native session: create, read live, refuse competing changes, survive restart and isolate sessions",
@@ -93,11 +99,9 @@ test(
         await server.close(ctx);
       }
     });
-    h = await testHarness(
-      server,
-      { plugins: [path], settings: "agent thing" },
-      ctx,
-    );
+    const open = () =>
+      testHarness(server, { plugins: [path], settings: "agent thing" }, ctx);
+    h = await open();
     const ask = async (input, agent = h) => {
       const code = `return await tools.forge__tasks__board__plan(${JSON.stringify(input)})`;
       agent.respond([
@@ -121,11 +125,9 @@ test(
       guest = await person(server, { name: "Guest" }, ctx);
     const client = async (who, fn) =>
       (await server.client(who, ctx)).root(fn, ctx);
-    const query = { offers: [] };
-    channel("forge.tasks.attention.v1").publish(query);
-    assert.equal(query.offers.length, 1);
+    const readAttention = reader("attention");
     const attention = await server.host.root(
-      (root) => query.offers[0](h.session, root),
+      (root) => readAttention(h.session, root),
       ctx,
       { principal: { kind: "person", person: admin.person, name: "Test" } },
     );
@@ -162,11 +164,7 @@ test(
     assert.equal(results.filter((r) => r.message === "Saved").length, 1);
     assert.equal((await write({ action: "resume", revision: 3 })).plan.done, 1);
     assert.match(await ask({ action: "get" }), /Review sample/);
-    other = await testHarness(
-      server,
-      { plugins: [path], settings: "agent thing" },
-      ctx,
-    );
+    other = await open();
     assert.match(await ask({ action: "get" }, other), /No session task/);
     assert.match(await ask({ action: "advance", revision: 4 }), /completed/);
 
@@ -239,10 +237,9 @@ test(
       assert.equal(withTicks(ref, "write"), undefined);
     });
     await grant("editor");
-    const goals = { offers: [] };
-    channel("forge.tasks.checklist.v1").publish(goals);
+    const checklist = reader("checklist");
     const sample = () =>
-      server.host.root((root) => goals.offers[0](h.session, root), ctx, {
+      server.host.root((root) => checklist(h.session, root), ctx, {
         principal: admin,
       });
     const before = await sample();
@@ -267,9 +264,7 @@ test("ambiguous boards are unavailable to attention, not a confirmed empty sessi
   const { offerTasks } = await import("./attention.ts");
   const stop = offerTasks();
   t.after(stop);
-  const query = { offers: [] };
-  channel("forge.tasks.attention.v1").publish(query);
-  const [read] = query.offers;
+  const read = reader("attention");
   const rows = [];
   const context = {
     principal: { kind: "person" },
@@ -280,7 +275,6 @@ test("ambiguous boards are unavailable to attention, not a confirmed empty sessi
   assert.equal(await read("session", context), null);
   rows.push({ thing: "a" }, { thing: "b" });
   await assert.rejects(read("session", context), /Unavailable/);
-  const goals = { offers: [] };
-  channel("forge.tasks.checklist.v1").publish(goals);
-  assert.equal(await goals.offers[0]("session", context), null);
+  const checklist = reader("checklist");
+  assert.equal(await checklist("session", context), null);
 });

@@ -61,13 +61,9 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
     });
   const click = async (
     id,
-    key = 0,
-    from = 42,
-    topic = 7,
-    at = Date.now(),
-    source = id,
+    { button = 0, from = 42, topic = 7, at = Date.now(), source = id } = {},
   ) => {
-    const data = cards[source - 1].rows[0][key].callback_data;
+    const data = cards[source - 1].rows[0][button].callback_data;
     await press(c, pi, api, { data, from, message: id, topic }, () => at);
   };
   const rows = () => ask(c, { op: "rows" });
@@ -84,16 +80,16 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   );
   await propose({ language: "en" });
   assert.match(cards[1].text, /Activate/);
-  await click(1, 0, 43);
-  await click(1, 0, 42, 8);
-  await click(1, 0, 42, 7, Date.now(), 2);
+  await click(1, { from: 43 });
+  await click(1, { topic: 8 });
+  await click(1, { source: 2 });
   assert.ok(item(1).paused);
-  await click(2, 1);
+  await click(2, { button: 1 });
   assert.equal(item(2), undefined);
   await click(1);
   assert.equal(item(1).target, main);
   assert.deepEqual(edits.at(-1).rows, []);
-  await click(1, 1);
+  await click(1, { button: 1 });
   assert.equal(item(1).paused, 0);
   await propose();
   main = "other";
@@ -101,7 +97,7 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   assert.ok(item(3).paused);
   main = "primary";
   await propose();
-  await click(4, 0, 42, 7, Date.now() + 901000);
+  await click(4, { at: Date.now() + 901000 });
   assert.ok(item(4).paused);
   await propose();
   live = false;

@@ -14,7 +14,8 @@ import {
 } from "./plugin.ts";
 
 const css = readFileSync(new URL("web.module.css", import.meta.url), "utf8");
-function pair(variable, block = css) {
+const rule = (suffix) => css.split(`:root.clean${suffix} {`)[1].split("}")[0];
+function pair(variable, block) {
   const colors = block.match(
     new RegExp(
       `--clean-${variable}: light-dark\\((#[a-f0-9]{6}), (#[a-f0-9]{6})\\)`,
@@ -24,78 +25,56 @@ function pair(variable, block = css) {
   assert.ok(colors, variable);
   return colors.slice(1);
 }
-function luminance(hex) {
-  return hex
-    .slice(1)
-    .match(/../g)
-    .reduce((sum, channel, i) => {
-      const value = parseInt(channel, 16) / 255;
-      const linear =
-        value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-      return sum + linear * [0.2126, 0.7152, 0.0722][i];
-    }, 0);
+function luminance(rgb) {
+  return rgb.reduce((sum, channel, i) => {
+    const value = channel / 255;
+    const linear =
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    return sum + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
 }
-test("both schemes preserve the requested accents and readable labels", () => {
-  assert.deepEqual(pair("accent"), ["#ff8800", "#6f5f96"]);
-  for (const [ink, fill] of [
-    ["on-accent", "accent"],
-    ["ink", "panel"],
-    ["muted", "canvas"],
-    ["text", "panel"],
-  ]) {
-    for (const mode of [0, 1]) {
-      const a = luminance(pair(ink)[mode]);
-      const b = luminance(pair(fill)[mode]);
-      assert.ok(
-        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
-        `${ink} on ${fill}, scheme ${mode}`,
-      );
-    }
-  }
-});
-
-test("preset labels, selection wash and send icon stay readable in both schemes", () => {
-  const rule = (suffix) => css.split(`:root.clean${suffix} {`)[1].split("}")[0];
+test("both schemes preserve the requested accents and contrast overrides", () => {
+  assert.ok(accents.includes("Classic"));
+  assert.deepEqual(pair("accent", rule("")), ["#ff8800", "#6f5f96"]);
   const high = rule(".high");
   assert.match(high, /--clean-accent: var\(--clean-ink\)/);
   assert.match(high, /--clean-panel: var\(--clean-canvas\)/);
   assert.match(css, /var\(--clean-accent\) 15%,/);
-  for (const name of accents) {
-    const suffix = name === "Classic" ? "" : "." + name.toLowerCase();
+});
+
+test("preset labels, selection wash and send icon stay readable in both schemes", () => {
+  for (const high of [false, true]) {
+    const minimum = high ? 7 : 4.5;
+    const prefix = high ? ".high" : "";
+    const common = rule(prefix);
     for (const mode of [0, 1]) {
-      for (const strong of [false, true]) {
-        const common = strong ? high : rule("");
-        const colors = rule((strong ? ".high" : "") + suffix);
-        const ink = pair("ink", colors)[mode];
-        const fill = strong ? ink : pair("accent", colors)[mode];
-        const panel = pair(strong ? "canvas" : "panel", common)[mode];
-        const wash =
-          "#" +
-          fill
-            .slice(1)
-            .match(/../g)
-            .map((c, i) => {
-              const bg = parseInt(panel.slice(1 + 2 * i, 3 + 2 * i), 16);
-              return Math.round(0.15 * parseInt(c, 16) + 0.85 * bg)
-                .toString(16)
-                .padStart(2, "0");
-            })
-            .join("");
-        for (const [label, background] of [
-          [ink, wash],
-          [ink, panel],
-          [pair("on-accent", common)[mode], fill],
-          [pair("muted", common)[mode], panel],
-          [pair("text", common)[mode], panel],
-        ]) {
-          const a = luminance(label),
-            b = luminance(background);
-          assert.ok(
-            (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >=
-              (strong ? 7 : 4.5),
-            `${name}: ${label} on ${background}`,
-          );
-        }
+      const rgb = (key, block = common) =>
+        pair(key, block)
+          [mode].slice(1)
+          .match(/../g)
+          .map((c) => parseInt(c, 16));
+      function readable(label, background, check) {
+        const a = luminance(label),
+          b = luminance(background);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        assert.ok(
+          ratio >= minimum,
+          `${check}, scheme ${mode}: ${ratio} < ${minimum}`,
+        );
+      }
+      const panel = rgb(high ? "canvas" : "panel");
+      readable(rgb("text"), panel, "text on panel");
+      readable(rgb("muted"), panel, "muted on panel");
+      if (!high) readable(rgb("muted"), rgb("canvas"), "muted on canvas");
+      for (const name of accents) {
+        const suffix = name === "Classic" ? "" : "." + name.toLowerCase();
+        const colors = rule(prefix + suffix);
+        const ink = rgb("ink", colors);
+        const fill = high ? ink : rgb("accent", colors);
+        const wash = fill.map((c, i) => Math.round(0.15 * c + 0.85 * panel[i]));
+        readable(ink, wash, `${name} ink on wash`);
+        readable(ink, panel, `${name} ink on panel`);
+        readable(rgb("on-accent"), fill, `${name} send icon`);
       }
     }
   }

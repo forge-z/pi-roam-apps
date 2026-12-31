@@ -21,9 +21,10 @@ test("only repeated phrases across distinct examples suggest a blank workflow", 
   assert.ok(validate(suggestion));
 });
 test("duplicate checks and literal phrase tests are local, normalized and word bounded", () => {
-  assert.equal(matcher(draft)("Please review: batch 2"), true);
-  assert.equal(matcher(draft)("Revisar Lóte"), true);
-  assert.equal(matcher(draft)("preview batches"), false);
+  const matches = matcher(draft);
+  assert.equal(matches("Please review: batch 2"), true);
+  assert.equal(matches("Revisar Lóte"), true);
+  assert.equal(matches("preview batches"), false);
   assert.equal(overlaps(draft, draft), "Name taken");
   const other = { ...draft, name: "sample" };
   assert.equal(overlaps(draft, other), "Same steps");
@@ -54,18 +55,13 @@ test("review is inert text with quoted metadata; rejects unsafe input", () => {
     assert.throws(() => review({ ...draft, ...edit }));
 });
 test("changed spans keep adjacent context out and show insertion and removal direction", () => {
+  const bodyDiff = (body) => diff(draft, { ...draft, body });
   assert.equal(
-    diff(draft, { ...draft, body: "Read\nCheck\nReport" }),
+    bodyDiff("Read\nCheck\nReport"),
     "body · line 2\n− Compare\n+ Check",
   );
-  assert.equal(
-    diff(draft, { ...draft, body: "Read\nReport" }),
-    "body · line 2\n− Compare",
-  );
-  assert.equal(
-    diff(draft, { ...draft, body: "Start\n" + draft.body }),
-    "body · line 1\n+ Start",
-  );
+  assert.equal(bodyDiff("Read\nReport"), "body · line 2\n− Compare");
+  assert.equal(bodyDiff("Start\n" + draft.body), "body · line 1\n+ Start");
 });
 test("history survives reopen, rejects stale and cross-owner writes, bounds and clears records", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "library-test-"));

@@ -1,5 +1,4 @@
 import { Availability } from "./plugin.ts";
-import { ThingsList, until } from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -8,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   BACKGROUND_CONTEXT as ctx,
+  ThingsList,
+  until,
   Workspace,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -78,8 +79,9 @@ test(
       ctx,
     );
     const args = { session, panel: "fixture" };
+    const visitor = await server.client(guest, ctx);
     await assert.rejects(
-      (await server.client(guest, ctx)).root(
+      visitor.root(
         async (root) =>
           (await root.get(Review, args)).sample({ begin: true }, root),
         ctx,
@@ -93,7 +95,6 @@ test(
           (await root.get(Continuous, { session })).control({ action }, root),
         ctx,
       );
-    const visitor = await server.client(guest, ctx);
     // The server is in-process. Read only synthetic counters, never test hardware.
     let probes = 0;
     t.mock.method(os, "cpus", () => [
@@ -120,8 +121,8 @@ test(
         ),
       );
     for (const action of ["start", "status", "stop"]) {
-      await assert.rejects(control(action, visitor));
-      await assert.rejects(control(action, server.host));
+      await assert.rejects(control(action, visitor), action);
+      await assert.rejects(control(action, server.host), action);
     }
     assert.equal((await control("status")).state, "off");
     const run = (requestId) =>
@@ -152,11 +153,9 @@ test(
     assert.equal(initial.state, "running");
     assert.equal(initial.data.observed, 0);
     assert.deepEqual(initial.data.signals, {});
-    await (
-      await server.client(admin, ctx)
-    ).root(async (root) => {
-      await assert.rejects(
-        (async () => (await root.get(Gate, { session })).scan({}, root))(),
+    await client.root(async (root) => {
+      await assert.rejects(async () =>
+        (await root.get(Gate, { session })).scan({}, root),
       );
       const review = await root.get(Review, args);
       const meter = await root.get(Resources, { session });
@@ -215,11 +214,10 @@ test(
         await root.get(Workspace, { workspace: session }),
         "share",
       );
-      const toggle = async (shown) =>
-        (await server.client(admin, ctx)).root(async (root) => {
-          const workspace = session;
+      const toggle = (shown) =>
+        client.root(async (root) => {
           const marker = await root.get(ThingsList, {
-            workspace,
+            workspace: session,
             kind: Availability.name,
             from: "",
           });
@@ -229,7 +227,7 @@ test(
             root,
           );
           await withTicks(
-            await root.get(Workspace, { workspace }),
+            await root.get(Workspace, { workspace: session }),
             "hide",
           ).hideThing({ thing: rows[0].thing, shown }, root);
         }, ctx);

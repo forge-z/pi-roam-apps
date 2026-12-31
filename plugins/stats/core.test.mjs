@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { aggregate } from "./core.ts";
-function summarize(entries, more, period, at) {
+
+const at = Date.UTC(2031, 0, 10),
+  hour = 3600000;
+function snapshot(entries, period = "sample", more = false) {
   const report = aggregate(period, at);
   entries.forEach(report.record);
   return report.finish(1, more);
 }
-const at = Date.UTC(2031, 0, 10),
-  hour = 3600000;
 function assistant(fields = {}) {
   return {
     kind: "pi.assistant",
@@ -24,27 +25,24 @@ function assistant(fields = {}) {
     ],
   };
 }
-const snapshot = (entries, period = "sample") =>
-  summarize(entries, false, period, at);
+const measured = (usage, fields) => assistant({ usage, ...fields });
 
 test("coverage per counter; no double counting output and cache subsets or mixing cost sources", () => {
   const d = snapshot([
-    assistant({
-      usage: {
-        totalTokens: 100,
-        input: 25,
-        output: 30,
-        cacheRead: 20,
-        cacheWrite: 25,
-        reasoning: 15,
-        imageOutput: 5,
-        cacheWrite1h: 10,
-        cost: { total: 0.125, totalFromProvider: true },
-      },
+    measured({
+      totalTokens: 100,
+      input: 25,
+      output: 30,
+      cacheRead: 20,
+      cacheWrite: 25,
+      reasoning: 15,
+      imageOutput: 5,
+      cacheWrite1h: 10,
+      cost: { total: 0.125, totalFromProvider: true },
     }),
-    assistant({ usage: { input: 0, output: 4, cost: { total: 0.25 } } }),
-    assistant({ usage: { cost: { total: 0, totalFromProvider: true } } }),
-    assistant({ usage: { cost: { total: 0 }, reasoning: 0 } }),
+    measured({ input: 0, output: 4, cost: { total: 0.25 } }),
+    measured({ cost: { total: 0, totalFromProvider: true } }),
+    measured({ cost: { total: 0 }, reasoning: 0 }),
     assistant(),
   ]);
   assert.equal(d.requests, 5);
@@ -104,10 +102,8 @@ test("timings use midpoint median and nearest-rank p90, never invalid samples", 
     estimated: { count: 0, value: 0 },
   });
   assert.deepEqual(d.models[1].time, { samples: 0 });
-  assert.equal(
-    d.total.count + d.input.count + d.output.count + d.estimated.count,
-    0,
-  );
+  for (const key of ["total", "input", "output", "estimated"])
+    assert.equal(d[key].count, 0, key);
 });
 
 test("rolling boundaries, invalid timestamps, limited page and replay exclusion", () => {
@@ -121,8 +117,8 @@ test("rolling boundaries, invalid timestamps, limited page and replay exclusion"
     ["week", 6],
     ["sample", 7],
   ]) {
-    const d = summarize(entries, true, period, at);
-    assert.equal(d.requests, requests);
+    const d = snapshot(entries, period, true);
+    assert.equal(d.requests, requests, period);
     assert.equal(d.excluded, 2);
     assert.equal(d.more, true);
     assert.equal(d.scanned, 10);
@@ -173,7 +169,6 @@ test("only top-level results and plugin input counts; no arguments, content, err
   assert.ok(!JSON.stringify(d).includes(marker));
 });
 
-const measured = (usage, fields) => assistant({ usage, ...fields });
 const base = { input: 5, cacheRead: 60, cacheWrite: 20, cacheWrite1h: 15 };
 
 test("cache read share uses complete prompt buckets; possible repeats count each later request once", () => {

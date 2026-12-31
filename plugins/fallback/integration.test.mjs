@@ -53,14 +53,15 @@ test(
       revision: 0,
     };
     const code = `return await tools.forge__tasks__board__plan(${JSON.stringify(data)})`;
-    h.respond([
+    const attempt = () =>
       fauxAssistantMessage([fauxToolCall("codemode", { code })], {
         stopReason: "toolUse",
-      }),
-      fauxAssistantMessage([], {
-        stopReason: "error",
-        errorMessage: "Monthly usage limit reached",
-      }),
+      });
+    const failure = (errorMessage) =>
+      fauxAssistantMessage([], { stopReason: "error", errorMessage });
+    h.respond([
+      attempt(),
+      failure("Monthly usage limit reached"),
       fauxAssistantMessage([fauxText("OK")]),
     ]);
     assert.equal(
@@ -96,34 +97,42 @@ test(
         ctx,
         { principal: { kind: "server" } },
       );
-    const get = () => check();
+    async function selectModel(model) {
+      const client = await server.client(admin, ctx);
+      await client.root(async (root) => {
+        const workspace = h.session;
+        const list = await root.get(ThingsList, {
+          workspace,
+          kind: AgentKind.name,
+          from: "",
+        });
+        const { rows } = await until(list.list, Boolean, root);
+        const agent = await root.get(AgentKind.contract, {
+          workspace,
+          thing: rows[0].thing,
+        });
+        const conversation = await until(agent.main, Boolean, root);
+        assert.equal(conversation, "1");
+        await agent.setModel(
+          { conversation, model: { provider, model, thinking: "off" } },
+          root,
+        );
+      }, ctx);
+      await wait(200);
+    }
+    const messages = () =>
+      conv.commit(async (tx) => {
+        const { items } = await tx.scanEntries(
+          { conversationId: conv.id, order: "descending" },
+          20,
+        );
+        return items.map((e) => e.model?.[0]);
+      }, ctx);
     const guest = await person(server, { name: "Guest" }, ctx);
     await assert.rejects(call({ action: "get" }, guest));
-    assert.equal((await get()).status, "switch");
-    await (
-      await server.client(admin, ctx)
-    ).root(async (root) => {
-      const list = await root.get(ThingsList, {
-        workspace: h.session,
-        kind: AgentKind.name,
-        from: "",
-      });
-      const { rows } = await until(list.list, (v) => !!v, root);
-      const agent = await root.get(AgentKind.contract, {
-        workspace: h.session,
-        thing: rows[0].thing,
-      });
-      const conversation = await until(agent.main, (v) => !!v, root);
-      await agent.setModel(
-        {
-          conversation,
-          model: { provider, model: "faux-thinking", thinking: "off" },
-        },
-        root,
-      );
-    }, ctx);
-    await wait(200);
-    const view = await get();
+    assert.equal((await check()).status, "switch");
+    await selectModel("faux-thinking");
+    const view = await check();
     assert.equal(view.status, "ready");
     const resume = view.revision;
     assert.equal((await check("stale")).status, "unavailable");
@@ -134,75 +143,33 @@ test(
     );
     await wait(600);
     assert.equal((await check(resume)).status, "unavailable");
-    await conv.commit(async (tx) => {
-      const ms = (
-        await tx.scanEntries(
-          { conversationId: conv.id, order: "descending" },
-          20,
-        )
-      ).items.map((e) => e.model?.[0]);
-      assert.equal(ms[0].model, "faux-thinking");
-      assert.equal(ms[0].stopReason, "stop");
-      assert.equal(ms.filter((m) => m?.role === "user").length, 1);
-      assert.equal(ms.filter((m) => m?.role === "toolResult").length, 1);
-    }, ctx);
+    const recovered = await messages();
+    assert.equal(recovered[0].model, "faux-thinking");
+    assert.equal(recovered[0].stopReason, "stop");
+    assert.equal(recovered.filter((m) => m?.role === "user").length, 1);
+    assert.equal(recovered.filter((m) => m?.role === "toolResult").length, 1);
     assert.equal(h.results().length, 1);
     assert.match(h.results()[0].text, /Saved/);
-    const quota = fauxAssistantMessage([], {
-      stopReason: "error",
-      errorMessage: "usage_limit_reached",
-    });
-    const attempt = fauxAssistantMessage([fauxToolCall("codemode", { code })], {
-      stopReason: "toolUse",
-    });
-    h.respond([quota, attempt, fauxAssistantMessage([fauxText("Unexpected")])]);
-    await h.ask("Second synthetic request", ctx);
-    await (
-      await server.client(admin, ctx)
-    ).root(async (root) => {
-      const list = await root.get(ThingsList, {
-        workspace: h.session,
-        kind: AgentKind.name,
-        from: "",
-      });
-      const { rows } = await until(list.list, (v) => !!v, root);
-      const agent = await root.get(AgentKind.contract, {
-        workspace: h.session,
-        thing: rows[0].thing,
-      });
-      await agent.setModel(
-        {
-          conversation: "1",
-          model: { provider, model: "faux-1", thinking: "off" },
-        },
-        root,
-      );
-    }, ctx);
-    await wait(200);
-    assert.equal((await check((await get()).revision)).status, "started");
-    await wait(600);
-    await conv.commit(async (tx) => {
-      const ms = (
-        await tx.scanEntries(
-          { conversationId: conv.id, order: "descending" },
-          20,
-        )
-      ).items.map((e) => e.model?.[0]);
-      assert.equal(ms[0].role, "toolResult");
-      assert.equal(ms[0].isError, true);
-      assert.match(
-        JSON.stringify(ms[0].content),
-        /Answer-only recovery|not offered/,
-      );
-    }, ctx);
     h.respond([
-      fauxAssistantMessage([], {
-        stopReason: "error",
-        errorMessage: "invalid key",
-      }),
+      failure("usage_limit_reached"),
+      attempt(),
+      fauxAssistantMessage([fauxText("Unexpected")]),
     ]);
+    await h.ask("Second synthetic request", ctx);
+    await selectModel("faux-1");
+    const retry = await check();
+    assert.equal((await check(retry.revision)).status, "started");
+    await wait(600);
+    const [blocked] = await messages();
+    assert.equal(blocked.role, "toolResult");
+    assert.equal(blocked.isError, true);
+    assert.match(
+      JSON.stringify(blocked.content),
+      /Answer-only recovery|not offered/,
+    );
+    h.respond([failure("invalid key")]);
     await h.ask("Other error", ctx);
-    assert.equal((await get()).status, "unavailable");
+    assert.equal((await check()).status, "unavailable");
     assert.equal((await call({ action: "get" })).status, "unavailable");
     await assert.rejects(call({ action: "resume", revision: resume }));
   },

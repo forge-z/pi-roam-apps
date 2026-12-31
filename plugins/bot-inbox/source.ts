@@ -8,7 +8,13 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
-import { ThingBlocks } from "@earendil-works/pi-roam/v1/server";
+import {
+  McpConnectionClosedError,
+  McpHttpError,
+  McpSessionExpiredError,
+  McpTimeoutError,
+  ThingBlocks,
+} from "@earendil-works/pi-roam/v1/server";
 import {
   TemporaryRead,
   type Cursor,
@@ -20,6 +26,56 @@ import {
   requireValid as check,
   fingerprint,
 } from "./inbox.ts";
+// Check transport failures only. Neither an MCP tool result nor provider text
+// can opt into recovery. No extra call: the next authorized slot owns the read.
+const temporaryHttp = (status: unknown) =>
+  status === 408 || status === 502 || status === 503 || status === 504;
+function interrupted(error: unknown) {
+  if (error instanceof McpHttpError)
+    return (
+      error instanceof McpSessionExpiredError || temporaryHttp(error.status)
+    );
+  if (
+    error instanceof McpTimeoutError ||
+    error instanceof McpConnectionClosedError
+  )
+    return true;
+  if (!record(error)) return false;
+  const code =
+    error.code ?? (record(error.cause) ? error.cause.code : undefined);
+  return (
+    typeof code === "string" &&
+    [
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "ETIMEDOUT",
+      "EAI_AGAIN",
+      "ENETUNREACH",
+      "EHOSTUNREACH",
+      "EPIPE",
+      "UND_ERR_SOCKET",
+      "UND_ERR_CONNECT_TIMEOUT",
+      "UND_ERR_HEADERS_TIMEOUT",
+      "UND_ERR_BODY_TIMEOUT",
+    ].includes(code)
+  );
+}
+
+// After a disconnect the native MCP host may still be reconnecting at the
+// next tick. Do not classify arbitrary error strings as HTTP responses.
+function reconnecting(problem: { message?: unknown; details: string }) {
+  const m = problem.message;
+  if (record(m) && m.namespace === "pi.mcp") {
+    if (m.key === "timedOut" || m.key === "closed") return true;
+    if (m.key === "httpStatus")
+      return Array.isArray(m.params) && temporaryHttp(m.params[0]);
+    if (m.key !== "unreachable") return false;
+  }
+  return /^(fetch failed|ECONNRESET|ETIMEDOUT|socket hang up)$/.test(
+    problem.details,
+  );
+}
+
 const tool = "bot_inbox";
 const builtins = ["skills", "search", "describe", "call", "execute", "resume"];
 const endpoint =
@@ -226,10 +282,7 @@ export async function inboxSource(
         const status = server.status.value;
         if (
           status.kind === "connecting" ||
-          (status.kind === "failed" &&
-            /^(fetch failed|ECONNRESET|ETIMEDOUT|socket hang up)$/.test(
-              status.problem.details,
-            ))
+          (status.kind === "failed" && reconnecting(status.problem))
         )
           throw new TemporaryRead();
         check(status.kind === "connected");
@@ -267,22 +320,10 @@ export async function inboxSource(
           ctx,
         )
         .catch((error: unknown) => {
-          if (record(error)) {
-            const code = record(error.cause) ? error.cause.code : error.code;
-            if (
-              typeof code === "string" &&
-              [
-                "ECONNRESET",
-                "ECONNREFUSED",
-                "ETIMEDOUT",
-                "EAI_AGAIN",
-                "ENETUNREACH",
-                "UND_ERR_SOCKET",
-                "UND_ERR_CONNECT_TIMEOUT",
-                "UND_ERR_HEADERS_TIMEOUT",
-              ].includes(code)
-            )
-              throw new TemporaryRead();
+          if (interrupted(error)) {
+            // Don't mask loss of the approved login while a call was in flight.
+            wrapper();
+            throw new TemporaryRead();
           }
           throw error;
         });

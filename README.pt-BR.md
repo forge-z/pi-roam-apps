@@ -6,7 +6,7 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 
 | Plugin | Função | Versão | Testado com | Instalar com agente |
 | --- | --- | --- | --- | --- |
-| [Pi Ask](plugins/ask/README.pt-BR.md) | Escolhas de esclarecimento na conversa principal privada e no Pi Telegram opcional. | 0.1.4 | Pi Roam 1.12.0 (isolado) | [Instalação](plugins/ask/SKILL.md) |
+| [Pi Ask](plugins/ask/README.pt-BR.md) | Perguntas privadas com rascunhos e respostas parciais na web. Perguntas individuais também no Telegram. | 0.2.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/ask/SKILL.md) |
 | [Pi Backups](plugins/backups/README.pt-BR.md) | Verificação pelo dono e cópias criptografadas offline de Scheduler, Proactive, Telegram e, se houver, dos rascunhos do Pi Skills. | 0.3.1 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/backups/SKILL.md) |
 | [Pi Bot Inbox](plugins/bot-inbox/README.pt-BR.md) | **Exige o app Bot Inbox do Executor via MCP e Pi Telegram.** Monitoramento privado, respostas diretas opcionais e histórico por lote. | 0.4.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/bot-inbox/SKILL.md) |
 | [Pi Browser](plugins/browser/README.pt-BR.md) | Aba ao vivo com controle manual em sessões privadas. Instalador opcional do Chromium. | 0.5.10 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/browser/SKILL.md) |
@@ -15,11 +15,11 @@ Plugins independentes para o [Pi Roam](https://pi.dev). Instale só a pasta do p
 | [Pi Logins](plugins/logins/README.pt-BR.md) | Logins de sites no cofre nativo, exclusivos do proprietário. | 0.5.7 | Pi Roam 1.12.0 | [Guia de instalação](plugins/logins/SKILL.md) |
 | [Pi Health](plugins/health/README.pt-BR.md) | Erros de ferramentas em sessão privada, com monitoramento local contínuo opcional, exclusivo do proprietário. | 0.2.7 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/health/SKILL.md) |
 | [Token Speed](plugins/token-speed/README.pt-BR.md) | Tokens de saída por segundo da última requisição ao lado do custo. | 0.1.6 | Pi Roam 1.12.0 | [Guia de instalação](plugins/token-speed/SKILL.md) |
-| [Pi Memory](plugins/memory/README.pt-BR.md) | Cadernos independentes, vínculo explícito com projetos, busca local, decisões e revisões Dream opcionais. | 1.7.7 | Pi Roam 1.12.0 | [Guia de instalação](plugins/memory/SKILL.md) |
+| [Pi Memory](plugins/memory/README.pt-BR.md) | Cadernos independentes, busca com citações da revisão da nota, decisões privadas e revisão opcional no Dream. | 1.8.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/memory/SKILL.md) |
 | [Pi Telegram](plugins/telegram/README.pt-BR.md) | Chat privado, exceções por bot e sinais de início e resposta para os históricos de Crons e Inbox. | 0.32.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/telegram/SKILL.md) |
 | [Pi Usage](plugins/usage/README.pt-BR.md) | Consumo das assinaturas no painel de custos e no Status privado do Telegram via CLIs oficiais opcionais. | 0.1.9 | Pi Roam 1.12.0 | [Guia de instalação](plugins/usage/SKILL.md) |
 | [Pi Scheduler](plugins/scheduler/README.pt-BR.md) | Lembretes no Telegram, tarefas de IA aprovadas, verificação de entrega e histórico privado com execuções isoladas. | 0.14.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/scheduler/SKILL.md) |
-| [Pi Tasks](plugins/tasks/README.pt-BR.md) | Lista local do chat, próxima etapa e cartão de progresso opcional. | 0.1.9 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
+| [Pi Tasks](plugins/tasks/README.pt-BR.md) | Lista da sessão e quadro Kanban interativo com uma etapa em andamento, sem execução em segundo plano. | 0.2.0 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/tasks/SKILL.md) |
 | [Pi Fallback](plugins/fallback/README.pt-BR.md) | Troca automática opcional após limites de uso explícitos na conversa privada e recuperação manual da resposta. | 0.2.5 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/fallback/SKILL.md) |
 | [Pi Goals](plugins/goals/README.pt-BR.md) | Execução limitada de listas. Revisões privadas, evidências e prazos sobrevivem ao reinício; a autorização não. | 0.4.8 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/goals/SKILL.md) |
 | [Pi Proactive](plugins/proactive/README.pt-BR.md) | Padrões de Tasks e Goals por projeto e chat, exceções por bot do Telegram e acompanhamento privado. | 0.7.7 | Pi Roam 1.12.0 (isolado) | [Guia de instalação](plugins/proactive/SKILL.md) |

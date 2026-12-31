@@ -1,7 +1,7 @@
 {
   "name": "forge.tasks",
   "title": "Tasks",
-  "description": "Track a goal and its current step in a session, without running a background agent.",
-  "version": "0.1.9",
+  "description": "Track a session checklist and move steps on its Kanban board without running a background agent.",
+  "version": "0.2.0",
   "requires": ["pi.transcript", "pi.harness"]
 }

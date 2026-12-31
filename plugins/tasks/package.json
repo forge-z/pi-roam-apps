@@ -1,9 +1,9 @@
 {
   "name": "forge-tasks",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
-  "description": "Track a goal and its current step in a session, without running a background agent.",
+  "description": "Track a session checklist and move steps on its Kanban board without running a background agent.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

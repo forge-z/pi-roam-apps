@@ -1,9 +1,9 @@
 {
   "name": "forge-memory",
   "type": "module",
-  "version": "1.7.7",
+  "version": "1.8.0",
   "private": true,
-  "description": "Searchable notebooks, private owner decisions, revision history and optional AI review.",
+  "description": "Notebooks with revision-aware search and citations, private decisions, history and optional AI review.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": { "./contract.ts": "./contract.ts" },

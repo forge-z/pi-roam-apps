@@ -91,3 +91,113 @@
   margin: 0.4rem 0.4rem 0 0;
   border-radius: 0.55rem;
 }
+
+.page[data-board="true"] {
+  max-width: 68rem;
+  width: 100%;
+  container-type: inline-size;
+}
+.page button:enabled:is(:hover, :focus-visible),
+.page button[aria-pressed="true"] {
+  border-color: #269580;
+  background: color-mix(in srgb, #269580 16%, transparent);
+}
+.page button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.layouts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.layouts button[aria-pressed="true"] {
+  font-weight: 650;
+}
+.hint {
+  font-size: 0.88rem;
+  margin: 0.7rem 0;
+}
+.board {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0.9rem 0;
+}
+.lane {
+  --tone: #8595ac;
+  border-radius: 0.8rem;
+  border-top: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  padding: 0.75rem;
+}
+.lane[data-lane="doing"] {
+  --tone: #5e8fe4;
+}
+.lane[data-lane="done"] {
+  --tone: #269580;
+}
+.lane[data-drop="true"] {
+  outline: 2px dashed var(--tone);
+}
+.lane[data-drop="true"]:hover {
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+}
+.lane h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.lane h3 span {
+  font-size: 0.82rem;
+  padding: 0.12rem 0.55rem;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  border-radius: 1rem;
+}
+.lane > p {
+  font-size: 0.86rem;
+  text-align: center;
+}
+.step {
+  border: 1px solid color-mix(in srgb, var(--tone) 42%, transparent);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  border-radius: 0.6rem;
+  padding: 0.7rem;
+  margin-top: 0.65rem;
+}
+.step:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.step[draggable="true"] {
+  cursor: grab;
+}
+.step small {
+  font-size: 0.72rem;
+}
+.destinations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+.destinations button {
+  font-size: 0.85rem;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  min-height: 2.25rem;
+}
+@container (max-width: 40rem) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .page button {
+    min-height: 2.75rem;
+  }
+}

@@ -1,4 +1,13 @@
 import { DecisionPanel } from "./decision-panel.tsx";
+import { Citation, CitedText } from "./citation-view.tsx";
+import {
+  citationLimit,
+  citedSearch,
+  noteKind,
+  noteKinds,
+  resolveCitation,
+  type NoteKind,
+} from "./citations.ts";
 import { DreamPanel, pairKey, type Decision } from "./dream-panel.tsx";
 import { TelegramDefaults } from "./bot-controls.tsx";
 import type { Report } from "./dream.ts";
@@ -9,7 +18,6 @@ import {
   history,
   manualKey,
   parse,
-  recall,
   stamp,
   stored,
   textLimit,
@@ -52,6 +60,22 @@ export default defineFacet((_, self) => {
   self.contribute(Translations, labels.translations);
 });
 
+const kindLabels = {
+  all: "All notes",
+  manual: "Manual",
+  auto: "Automatic",
+  episode: "Episode",
+  procedure: "Procedure",
+};
+const checkLabels = {
+  current: "Current citation · Revision matches this note.",
+  invalid: "Invalid citation. Paste the full citation, including the range.",
+  "wrong-book":
+    "This citation belongs to another notebook. Open that notebook to check it.",
+  missing: "The cited note is no longer available in this notebook.",
+  stale:
+    "Stale citation · This note has changed. Search again before citing it.",
+};
 type Props = ThingViewProps<typeof Book, ["data", "dream"]>;
 function Notes(props: Props) {
   const access = useThings(props.workspace, { kind: Availability });
@@ -64,6 +88,8 @@ function Notebook({ held, workspace, thing }: Props) {
     write = held.can.write,
     action = useAction(write);
   const [q, query] = useState(""),
+    [kind, setKind] = useState<NoteKind>("all"),
+    [related, setRelated] = useState(true),
     [page, go] = useState(0),
     [status, report] = useState(""),
     [json, setJson] = useState("");
@@ -77,7 +103,17 @@ function Notebook({ held, workspace, thing }: Props) {
   const settings = notes.filter((n) => n.key.startsWith("memory."));
   const person = me?.kind === "person" ? me.person : undefined;
   const [tab, switchTab] = useState("Notes");
-  const results = tab === "Notes" && recall(entries, q, page, true);
+  const check =
+    tab === "Notes" && q.trim().startsWith("pm1:")
+      ? resolveCitation(data, thing, q.trim())
+      : undefined;
+  const results =
+    tab === "Notes" &&
+    (check
+      ? check.status === "current"
+        ? { total: 1, hits: [{ ...check.hit, match: "citation" }] }
+        : { total: 0, hits: [] }
+      : citedSearch(notes, thing, q, page, related, kind));
   const decisions = me?.kind === "person" && me.owner && write;
   const tabs = [
     "Notes",
@@ -212,6 +248,7 @@ function Notebook({ held, workspace, thing }: Props) {
 }
 .pm1 button,
 .pm1 input,
+.pm1 select,
 .pm1 textarea {
   font: inherit;
   color: inherit;
@@ -506,8 +543,9 @@ function Notebook({ held, workspace, thing }: Props) {
                 type="search"
                 style={{ flex: 1, minWidth: 0 }}
                 value={q}
-                placeholder="Search notes"
-                aria-label="Search notes"
+                placeholder="Search notes or paste a citation"
+                aria-label="Search notes or paste a citation"
+                maxLength={citationLimit}
                 onChange={(e) => {
                   query(e.target.value);
                   go(0);
@@ -521,6 +559,46 @@ function Notebook({ held, workspace, thing }: Props) {
                 </button>
               )}
             </div>
+            {check ? (
+              <div className="line">
+                <p role="status">{checkLabels[check.status]}</p>
+                <button
+                  onClick={() => {
+                    query("");
+                    go(0);
+                  }}
+                >
+                  Back to notes
+                </button>
+              </div>
+            ) : (
+              <div className="line" style={{ marginTop: 8 }}>
+                <select
+                  aria-label="Note type"
+                  value={kind}
+                  onChange={(e) => {
+                    setKind(e.target.value as NoteKind);
+                    go(0);
+                  }}
+                >
+                  {noteKinds.map((k) => (
+                    <option key={k} value={k}>
+                      {kindLabels[k]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  aria-pressed={related}
+                  onClick={() => {
+                    setRelated(!related);
+                    go(0);
+                  }}
+                >
+                  Related: {related ? "on" : "off"}
+                </button>
+                <small role="status">{results.total} in this notebook</small>
+              </div>
+            )}
             {write && draft && (
               <section>
                 <input
@@ -555,33 +633,46 @@ function Notebook({ held, workspace, thing }: Props) {
                 <button onClick={() => edit(null)}>Cancel</button>
               </section>
             )}
-            {!results.total && <p>{q ? "No matches." : "No notes yet."}</p>}{" "}
-            {results.notes.map((n) => (
-              <article key={n.key}>
-                <div className="line">
-                  <b>{n.key}</b>
-                  {write && manualKey(n.key) && (
-                    <button onClick={() => startEdit(n)}>Edit</button>
-                  )}
-                </div>
-                <p>{n.text}</p>
-                <small>
-                  {n.date.slice(0, 10)} ·{" "}
-                  {manualKey(n.key) ? "Manual" : "Saved"}
-                </small>{" "}
-                <details>
-                  <summary>Details</summary>
-                  <small>Source · {n.source}</small>{" "}
-                  {confirmChange(
-                    "Delete",
-                    "Delete note and history permanently?",
-                    () => void save(n.key, "", n.revision),
-                  )}
-                  {previous(n)}
-                </details>{" "}
-              </article>
-            ))}
-            {results.total > 10 && (
+            {!check && !results.total && (
+              <p>{entries.length ? "No matches." : "No notes yet."}</p>
+            )}
+            {results.hits.map((hit) => {
+              const n = get(hit.key)!;
+              return (
+                <article key={n.key}>
+                  <div className="line">
+                    <b>{n.key}</b>
+                    {write && manualKey(n.key) && (
+                      <button onClick={() => startEdit(n)}>Edit</button>
+                    )}
+                  </div>
+                  <CitedText hit={hit} />
+                  <small>
+                    {n.date.slice(0, 10)} · {kindLabels[noteKind(n.key)!]}
+                    {hit.match === "related" && " · Related match"}
+                    {hit.match === "metadata" && " · Matched by key or source"}
+                  </small>
+                  <Citation key={hit.citation} hit={hit} />
+                  <details>
+                    <summary>Details</summary>
+                    <small>Source · {n.source}</small>{" "}
+                    {confirmChange(
+                      "Delete",
+                      "Delete note and history permanently?",
+                      () => void save(n.key, "", n.revision),
+                    )}
+                    {previous(n)}
+                  </details>{" "}
+                </article>
+              );
+            })}
+            {!check &&
+              page > 0 &&
+              !results.hits.length &&
+              results.total > 0 && (
+                <button onClick={() => go(0)}>Back to first page</button>
+              )}
+            {results.total > 10 && results.hits.length > 0 && (
               <div>
                 <button disabled={!page} onClick={() => go(page - 10)}>
                   ←

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   defineFacet,
   type SessionId,
@@ -18,7 +18,15 @@ import {
   type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ask } from "./plugin.ts";
-import { available, names, Panel, Tools } from "./contract.ts";
+import { items } from "./core.ts";
+import {
+  available,
+  names,
+  Panel,
+  Tools,
+  type Card,
+  type Change,
+} from "./contract.ts";
 import css from "./web.module.css";
 
 const labels = ask.messages({
@@ -71,14 +79,32 @@ function Owner({ session, main }: { session: SessionId; main: string }) {
   const [busy, set] = useState("");
   const [error, warn] = useState("");
   const card = hold.kind === "ready" ? hold.held.data.card : null;
-  if (!enabled || !api || !card || card.main !== main) return null;
-  const { id, question, choices, language } = card;
+  const expires = card?.expires;
+  const [expired, expire] = useState<number>();
+  useEffect(() => {
+    if (!expires) return;
+    const timer = setTimeout(
+      () => expire(expires),
+      Math.max(0, expires - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [expires]);
+  if (!enabled || !api || !card || card.main !== main || expired === expires)
+    return null;
+  const { id, question, choices, language, progress } = card;
   const pt = language === "pt-BR";
-  const pick = async (index: number) => {
-    if (busy === id) return;
+  const waiting = busy === id;
+  const send = async (change: number | Change) => {
+    if (waiting) return;
     set(id);
-    const r = await action.overlap((ctx) => api.pick({ id, index }, ctx));
+    warn("");
+    const r = await action.overlap((ctx) =>
+      typeof change === "number"
+        ? api.pick({ id, index: change }, ctx)
+        : api.edit(change, ctx),
+    );
     if (r.kind !== "done" || !r.value) warn(id);
+    set((value) => (value === id ? "" : value));
   };
   return (
     <section className={css.card} aria-live="polite" aria-label="Pi Ask">
@@ -88,35 +114,144 @@ function Owner({ session, main }: { session: SessionId; main: string }) {
           ? "Escolha uma opção · Não autoriza ações · 2 min"
           : "Clarification only, not approval · 2 min"}
       </small>
-      <strong>
-        <bdi>{question}</bdi>
-      </strong>
-      <div>
-        {choices.map((label, i) => (
+      {progress ? (
+        <Group card={card} progress={progress} waiting={waiting} send={send} />
+      ) : (
+        <>
+          <strong>
+            <bdi>{question}</bdi>
+          </strong>
+          <div>
+            {choices.map((label, i) => (
+              <button
+                type="button"
+                disabled={waiting}
+                key={i}
+                onClick={() => void send(i)}
+              >
+                <bdi>{label}</bdi>
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            disabled={busy === id}
-            key={i}
-            onClick={() => void pick(i)}
+            disabled={waiting}
+            onClick={() => void send(-1)}
           >
-            <bdi>{label}</bdi>
+            {pt ? "Pular" : "Skip"}
           </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        disabled={busy === id}
-        onClick={() => void pick(-1)}
-      >
-        {pt ? "Pular" : "Skip"}
-      </button>
+        </>
+      )}
       {error === id && (
         <small role="alert">
           {pt
-            ? "Escolha não confirmada. Confira a conversa."
-            : "Choice not confirmed. Check the conversation."}
+            ? "Alteração não confirmada. Confira as escolhas atuais."
+            : "Change not confirmed. Check the current choices."}
         </small>
       )}
     </section>
+  );
+}
+
+function Group({
+  card,
+  progress,
+  waiting,
+  send,
+}: {
+  card: Card;
+  progress: NonNullable<Card["progress"]>;
+  waiting: boolean;
+  send: (change: Change) => Promise<void>;
+}) {
+  const pt = card.language === "pt-BR";
+  const { rows, revision } = progress;
+  const key = { id: card.id, revision };
+  const drafts = rows.flatMap((r, i) =>
+    !r.submitted && r.index >= 0 ? [i] : [],
+  );
+  const count = rows.filter((r) => !r.submitted).length;
+  const submit = (items: number[]) => send({ ...key, action: "submit", items });
+  return (
+    <>
+      <strong>
+        {pt
+          ? `Pendentes: ${count} de ${rows.length}`
+          : `Pending: ${count} of ${rows.length}`}
+      </strong>
+      <small>
+        {pt
+          ? "Toque para salvar um rascunho privado; toque de novo para limpar. Respostas enviadas ficam fixas. O agente só recebe o conjunto completo."
+          : "Choose to save a private draft. Tap again to clear it. Submitted answers are locked. The agent receives only a complete set."}
+      </small>
+      {items(card).map(({ question, choices }, item) => {
+        const row = rows[item]!;
+        return (
+          <section key={item} className={css.item}>
+            <strong>
+              {item + 1}. <bdi>{question}</bdi>
+            </strong>
+            {row.submitted ? (
+              <small>
+                {pt ? "Enviada" : "Submitted"}: <bdi>{choices[row.index]}</bdi>
+              </small>
+            ) : (
+              <>
+                <div role="group" aria-label={question}>
+                  {choices.map((label, index) => (
+                    <button
+                      type="button"
+                      key={index}
+                      disabled={waiting}
+                      aria-pressed={row.index === index}
+                      onClick={() =>
+                        void send({
+                          ...key,
+                          action: "save",
+                          item,
+                          index: row.index === index ? -1 : index,
+                        })
+                      }
+                    >
+                      <bdi>{label}</bdi>
+                    </button>
+                  ))}
+                </div>
+                {row.index >= 0 && (
+                  <div className={css.draft}>
+                    <small>{pt ? "Rascunho privado" : "Private draft"}</small>
+                    <button
+                      type="button"
+                      disabled={waiting}
+                      onClick={() => void submit([item])}
+                    >
+                      {pt ? "Enviar resposta" : "Submit answer"}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        );
+      })}
+      <div>
+        {drafts.length > 1 && (
+          <button
+            type="button"
+            disabled={waiting}
+            onClick={() => void submit(drafts)}
+          >
+            {pt ? "Enviar rascunhos" : "Submit drafts"} ({drafts.length})
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={waiting}
+          onClick={() => void send({ ...key, action: "skip" })}
+        >
+          {pt ? "Pular e descartar tudo" : "Skip and discard all"}
+        </button>
+      </div>
+    </>
   );
 }

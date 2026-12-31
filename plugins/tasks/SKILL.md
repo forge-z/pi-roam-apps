@@ -1,11 +1,13 @@
 ---
 name: install-pi-tasks
-description: Install and check the session checklist on Pi Roam 1.12.0.
+description: Install and check Tasks 0.2.0, the session checklist and Kanban board for Pi Roam 1.12.0.
 ---
 
 1. Confirm the person wants Tasks. Review only `plugins/tasks` at a trusted revision and check for an existing `forge.tasks`. Explain that session agents share a checklist, its readers can see it and tracking controls do not interrupt work.
 2. With matching Pi Roam 1.12.0 and its Node runtime, run `node --test *.test.mjs` and `pi-roam plugin check . --json` inside the folder. Stop on failure.
 3. Ask before installation or restart. Install only this plugin directory. Verify loaded state and errors. With permission, use a new test session to track two synthetic steps. Check the count below the composer, advance once, check the note and ask for progress. Never replace a real task to test. Report isolated and live results separately.
+
+**0.2.0 · Kanban verification (Pi Roam 1.12.0).** Run `tsc --noEmit` and `node --test --test-concurrency=1 *.test.mjs` in this folder. In an isolated session with three synthetic steps, expand the progress card → **Open Kanban**. As an editor, drag the third card to **In progress**, move a different card to **Done** by keyboard and return it to **To do** by touch. Confirm the default **Checklist** and the progress card show the same order and count. A move updates tracking only, never dispatches work, and skips one revision so Goals cannot mistake it for agent progress. Do not enable Goals to test this. Verify that readers have no move controls, paused or blocked tasks require explicit **Resume tracking**, stale writes fail, and **Tasks access → Disable here** hides the board and prevents writes. Restore access and verify the steps remain. Do not change live permissions or interrupt approved work for testing.
 
 For 0.1.1 verify the optional Proactive read adapter with synthetic tasks. Do not turn on tracking or alerts.
 

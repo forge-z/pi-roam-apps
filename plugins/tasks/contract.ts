@@ -95,7 +95,7 @@ export const Availability = tasks.thing("availability", {
 export function visible(row: ThingListRow) {
   return row.available && row.letIn && !row.hidden && !row.blocked;
 }
-export const Board = tasks.thing("board", {
+const BoardV1 = tasks.thing("board", {
   version: 1,
   make: { atLeast: editor },
   input: obj({}),
@@ -110,3 +110,19 @@ export const Board = tasks.thing("board", {
     },
   },
 });
+
+// A card is identified by its position *at this revision*, even with duplicate
+// step names. Moves are not part of the agent tool's input.
+export const lanes = ["todo", "doing", "done"] as const;
+export type Lane = (typeof lanes)[number];
+const moveInput = obj({
+  revision: int({ min: 0 }),
+  index: int({ min: 0, max: 19 }),
+  to: oneOf(...lanes),
+});
+export type Move = Static<typeof moveInput>;
+export const Board = BoardV1.evolve((e) =>
+  e
+    .addMethod("move", moveInput, result)
+    .changeTick("write", { gives: ["read", "change", "move"] }),
+);

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import {
   BACKGROUND_CONTEXT as ctx,
   ThingsList,
+  until,
+  Workspace,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -13,13 +15,14 @@ import {
   TEST_MODEL_PROVIDER,
   owner,
   person,
+  within,
 } from "@earendil-works/pi-roam/v1/testing";
 import {
   fauxAssistantMessage,
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-roam/v1/worker";
-import { empty, Board } from "./contract.ts";
+import { Availability, empty, Board } from "./contract.ts";
 import { change } from "./core.ts";
 const start = {
   action: "start",
@@ -166,6 +169,98 @@ test(
     );
     assert.match(await ask({ action: "get" }, other), /No session task/);
     assert.match(await ask({ action: "advance", revision: 4 }), /completed/);
+
+    // The board page and the agent see one checkpoint. A person with write
+    // can move cards, but even a worker holding write cannot use that method.
+    const fresh = await write({ ...start, revision: 5, note: "Synthetic" });
+    const card = { revision: fresh.plan.revision, index: 1, to: "doing" };
+    const held = await h.held(
+      id,
+      (t) => t.granted.has("write"),
+      within("board", ctx),
+    );
+    await assert.rejects(withTicks(held.ref, "write").move(card, ctx));
+    const move = (input) =>
+      page(admin, (ref, root) => withTicks(ref, "write").move(input, root));
+    const toggle = (shown) =>
+      client(admin, async (root) => {
+        const workspace = h.workspace;
+        const list = await root.get(ThingsList, {
+          workspace,
+          kind: Availability.name,
+          from: "",
+        });
+        const { rows } = await until(
+          list.list,
+          (v) => v.rows.length === 1,
+          within("marker", root),
+        );
+        const place = withTicks(
+          await root.get(Workspace, { workspace }),
+          "hide",
+        );
+        await place.hideThing({ thing: rows[0].thing, shown }, root);
+      });
+    await toggle(false);
+    await assert.rejects(move(card));
+    await toggle(true);
+    const edits = await Promise.all([move(card), move(card)]);
+    assert.equal(edits.filter((x) => x.message === "Saved").length, 1);
+    assert.equal(edits.filter((x) => x.message.startsWith("Stale")).length, 1);
+    const moved = edits[0].plan;
+    assert.deepEqual(moved.steps, ["Check", "Read"]);
+    assert.equal(moved.note, "Synthetic");
+    await h.restart(ctx);
+    assert.match(await ask({ action: "get" }), /Check[\s\S]*Read/);
+    assert.match(
+      await ask({ action: "advance", revision: card.revision }),
+      /Stale revision/,
+    );
+    assert.match(
+      await ask({ action: "advance", revision: moved.revision }),
+      /Saved/,
+    );
+    const grant = (role) =>
+      client(admin, async (root) => {
+        const place = withTicks(
+          await root.get(Workspace, { workspace: h.workspace }),
+          "share",
+        );
+        await place.setRole(
+          { party: { kind: "person", person: guest.person }, role },
+          root,
+        );
+      });
+    await grant("viewer");
+    await page(guest, (ref) => {
+      const plan = withTicks(ref, "read").plan.value;
+      assert.deepEqual(plan.steps, moved.steps);
+      assert.equal(plan.done, 1);
+      assert.equal(withTicks(ref, "write"), undefined);
+    });
+    await grant("editor");
+    const goals = { offers: [] };
+    channel("forge.tasks.checklist.v1").publish(goals);
+    const sample = () =>
+      server.host.root((root) => goals.offers[0](h.session, root), ctx, {
+        principal: admin,
+      });
+    const before = await sample();
+    await page(guest, (ref, root) =>
+      withTicks(ref, "write").move(
+        {
+          index: before.done,
+          revision: before.revision,
+          to: "done",
+        },
+        root,
+      ),
+    );
+    const after = await sample();
+    assert.equal(after.status, "completed");
+    assert.deepEqual(after.steps, before.steps);
+    assert.equal(after.revision, before.revision + 2);
+    assert.equal(after.note, undefined);
   },
 );
 test("ambiguous boards are unavailable to attention, not a confirmed empty session", async (t) => {

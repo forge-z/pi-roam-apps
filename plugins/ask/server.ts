@@ -15,23 +15,17 @@ import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { admitOwner, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ask } from "./plugin.ts";
-import {
-  available,
-  Panel,
-  Request,
-  Tools,
-  names,
-  type Card,
-} from "./contract.ts";
-import { requirePrivate, toolList } from "./private.ts";
-import { valid, pending, telegram } from "./core.ts";
+import { Panel, Request, Tools, names, type Card } from "./contract.ts";
+import { requirePrivate, type WatchScope } from "./private.ts";
+import { items, valid, pending, telegram } from "./core.ts";
 const switches = ask.thingValue(Tools, "switches", switchesValue(names));
 async function verify(
   session: SessionId,
   main: string,
   ctx: Ctx<PiRoamPrincipal>,
+  live?: WatchScope,
 ) {
-  const access = await requirePrivate(session, ctx);
+  const access = await requirePrivate(session, ctx, live);
   if (ctx.principal?.kind === "person" && !access.ticks.includes("send"))
     throw Error("Send required");
   const agent = await ctx.get(AgentKind.contract, {
@@ -40,11 +34,21 @@ async function verify(
   });
   if ((await until(agent.main, (v) => v !== undefined, ctx)) !== main)
     throw Error("Main changed");
+  if (live) {
+    const watch = await agent.main.watch(ctx);
+    live.stops.push(() => watch.stop());
+    if (watch.value !== main) throw Error("Main changed");
+    watch.start(async () => live.revoke());
+    void watch.closed.then(live.revoke);
+  }
   return (await ctx.get(Things, {})).owner({}, ctx);
 }
 export default defineFacet((host) => {
   serveToolSwitches(host, Tools, names, switches);
-  const active = new Map<SessionId, ReturnType<typeof pending>>();
+  const active = new Map<
+    SessionId,
+    { owner: string; q: ReturnType<typeof pending> }
+  >();
   const watchers = new Set<(session: SessionId) => void>();
   const notify = (s: SessionId) => {
     for (const watch of watchers) watch(s);
@@ -52,12 +56,28 @@ export default defineFacet((host) => {
   host.serve(
     Panel,
     ({ session }, who, _, self) => {
-      const card = self.writable<Card | null>(
-        active.get(session)?.card ?? null,
-      );
+      // admitOwner admits every Pi owner, not just the person who was asked.
+      const current = () => {
+        const entry = active.get(session);
+        return who.kind === "person" && entry?.owner === who.person
+          ? entry.q
+          : undefined;
+      };
+      const card = self.writable<Card | null>(current()?.snapshot() ?? null);
+      const checked = async (id: string, ctx: Ctx<PiRoamPrincipal>) => {
+        const q = current();
+        if (!q || !q.open() || q.card.id !== id || who.kind !== "person")
+          return;
+        if (
+          (await verify(session, q.card.main, ctx)) !== who.person ||
+          current() !== q
+        )
+          return;
+        return q;
+      };
       self.onLive(async (ctx) => {
         const update = (s: SessionId) => {
-          if (s === session) card.set(active.get(s)?.card ?? null);
+          if (s === session) card.set(current()?.snapshot() ?? null);
         };
         watchers.add(update);
         try {
@@ -70,33 +90,31 @@ export default defineFacet((host) => {
       return {
         card: self.derive([card], ([value]) => value),
         pick: async ({ id, index }, ctx) => {
-          const q = active.get(session);
-          if (!q || q.card.id !== id || who.kind !== "person") return false;
-          if ((await verify(session, q.card.main, ctx)) !== who.person)
-            return false;
-          return q.finish(index);
+          const q = await checked(id, ctx);
+          return q && !q.card.more ? q.finish(index) : false;
+        },
+        edit: async (change, ctx) => {
+          const q = await checked(change.id, ctx);
+          if (!q?.edit(change)) return false;
+          notify(session);
+          return true;
         },
       };
     },
-    { admit: admitOwner, untraced: true },
+    {
+      admit: admitOwner,
+      untraced: true,
+      accepts: {
+        1: { state: { card: (value) => (value?.more ? null : value) } },
+      },
+    },
   );
   host.serve(
     Request,
     (_, __, { session }) => ({
       choose: async ({ input, main, author, request }, ctx) => {
         const none = { status: "Unanswered. No permission granted." };
-        if (!valid(input)) return none;
-        const owner = await verify(session, main, ctx);
-        const source = telegram(author, request, owner);
-        if (!owner || (!source && author !== owner) || active.has(session))
-          return none;
-        // A live question can also be waiting on Telegram, with no panel open.
-        const tools = await toolList(session, ctx);
-        const watch = await tools.list.watch(ctx);
-        if (!watch.value.rows.some(available) || active.has(session)) {
-          await watch.stop();
-          return none;
-        }
+        if (!valid(input) || active.has(session)) return none;
         const q = pending(
           {
             ...input,
@@ -106,56 +124,91 @@ export default defineFacet((host) => {
           },
           ctx.abortSignal,
         );
-        active.set(session, q);
-        const bus = channel("forge.ask.telegram.v1");
-        let offered = false;
-        const offer = (data: unknown) => {
-          const d = data as {
-            session: string;
-            person: string;
-            main: string;
-            bot: string;
-            update: number;
-            user: string;
-            offers: unknown[];
-          };
-          if (
-            source &&
-            q.open() &&
-            !offered &&
-            d?.session === session &&
-            d.person === owner &&
-            d.main === main &&
-            d.bot === source.bot &&
-            d.update === source.update &&
-            (!source.user || source.user === d.user) &&
-            Array.isArray(d.offers)
-          ) {
-            offered = true;
-            d.offers.push({ card: q.card, open: q.open, finish: q.finish });
-          }
-        };
-        if (source) bus.subscribe(offer);
+        const stops: WatchScope["stops"] = [];
+        // Remember a revocation even if it races the final access check.
+        let revoked = false;
         try {
-          watch.start(async (call) => {
-            if (call.kind === "failed" || !call.value.rows.some(available))
+          const owner = await verify(session, main, ctx, {
+            revoke: () => {
+              revoked = true;
               q.finish(-1);
+            },
+            stops,
           });
-          void watch.closed.then(() => q.finish(-1));
-          notify(session);
-          const index = await q.promise;
-          if (index < 0 || (await verify(session, main, ctx)) !== owner)
+          const source = telegram(author, request, owner);
+          // The v1 Telegram bridge is strictly single-choice. Never truncate a group.
+          if (
+            !owner ||
+            (source ? !!input.more : author !== owner) ||
+            active.has(session) ||
+            !q.open()
+          )
             return none;
-          return {
-            status: "Selected for clarification only. Not authorization.",
-            choice: index + 1,
-            label: input.choices[index]!,
+          active.set(session, { owner, q });
+          const bus = channel("forge.ask.telegram.v1");
+          let offered = false;
+          const offer = (data: unknown) => {
+            const d = data as {
+              session: string;
+              person: string;
+              main: string;
+              bot: string;
+              update: number;
+              user: string;
+              offers: unknown[];
+            };
+            if (
+              source &&
+              q.open() &&
+              !offered &&
+              d?.session === session &&
+              d.person === owner &&
+              d.main === main &&
+              d.bot === source.bot &&
+              d.update === source.update &&
+              (!source.user || source.user === d.user) &&
+              Array.isArray(d.offers)
+            ) {
+              offered = true;
+              d.offers.push({ card: q.card, open: q.open, finish: q.finish });
+            }
           };
+          try {
+            if (source) bus.subscribe(offer);
+            notify(session);
+            const index = await q.promise;
+            if (
+              index === -1 ||
+              (await verify(session, main, ctx)) !== owner ||
+              revoked
+            )
+              return none;
+            const status =
+              "Selected for clarification only. Not authorization.";
+            if (Array.isArray(index)) {
+              const list = items(input);
+              return {
+                status,
+                answers: index.map((choice, i) => ({
+                  item: i + 1,
+                  choice: choice + 1,
+                  label: list[i]!.choices[choice]!,
+                })),
+              };
+            }
+            return {
+              status,
+              choice: index + 1,
+              label: input.choices[index]!,
+            };
+          } finally {
+            if (source) bus.unsubscribe(offer);
+            active.delete(session);
+            notify(session);
+          }
         } finally {
-          if (source) bus.unsubscribe(offer);
-          active.delete(session);
-          notify(session);
-          await watch.stop();
+          q.finish(-1);
+          await Promise.all(stops.map((stop) => stop()));
         }
       },
     }),
@@ -167,6 +220,16 @@ export default defineFacet((host) => {
             : deny("Worker only"),
         ),
       untraced: true,
+      accepts: {
+        1: {
+          methods: {
+            choose: {
+              args: (old) => old,
+              result: ({ answers, ...single }) => single,
+            },
+          },
+        },
+      },
     },
   );
 });

@@ -1,0 +1,7 @@
+{
+  "name": "forge.clean-ui",
+  "title": "Pi Clean UI",
+  "version": "0.1.0",
+  "description": "A lightweight web theme with orange and purple accents that keeps Pi Roam’s native controls.",
+  "requires": ["pi.preferences", "pi.chrome"]
+}

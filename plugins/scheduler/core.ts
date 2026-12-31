@@ -1,5 +1,6 @@
 import type { Static } from "@earendil-works/pi-roam/v1";
-import type { args } from "./contract.ts";
+import type { args, Entry } from "./contract.ts";
+import { history } from "./history.ts";
 import { deliveryGate, predicate, watchScope, watchText } from "./delivery.ts";
 import { grid, nextSlot, advance } from "./window.ts";
 import { DatabaseSync } from "node:sqlite";
@@ -81,6 +82,7 @@ export function openAgenda(
   // SQLite binds each tagged expression as a parameter and reuses the statement.
   const sql = db.createTagStore();
   const claimWatch = deliveryGate(db, sql);
+  const log = history(db, sql);
   function first(scope: string, now: number, isolatedOnly = false) {
     return sql.get`SELECT * FROM reminders WHERE scope=${scope} AND paused=0 AND due<=${now}
       AND (${isolatedOnly ? 0 : 1} OR target LIKE 'isolated:%') ORDER BY due,id LIMIT 1` as
@@ -296,8 +298,15 @@ export function openAgenda(
       describe(rowsFor(scope).find((r) => r.id === key)!)
     );
   }
-  function record(scope: string, id: number, now: number, status: string) {
+  function record(
+    scope: string,
+    id: number,
+    now: number,
+    status: string,
+    kind: Entry["kind"],
+  ) {
     const result = sql.run`INSERT INTO history VALUES(${scope}, ${id}, ${now}, ${status})`;
+    log.track(Number(result.lastInsertRowid), id, now, kind);
     // Telegram tracks at most one AI turn per binding. Its ticket must
     // survive a burst of reminders, or finish() cannot confirm the report.
     sql.run`DELETE FROM history WHERE scope=${scope} AND rowid NOT IN (
@@ -424,10 +433,18 @@ export function openAgenda(
         const r = first(taskScope(scope), now, q.busy);
         if (!r && watches && q.isolation === true) {
           const watch = first(watchScope(scope), now);
-          if (watch)
-            return claimWatch(watch, q.target, now, (status) =>
-              record(scope, watch.id, now, status),
+          if (watch) {
+            const claim = claimWatch(watch, q.target, now, (status) =>
+              record(
+                scope,
+                watch.id,
+                now,
+                status,
+                status === "diagnostic claimed" ? "diagnostic" : "watch",
+              ),
             );
+            return claim && log.observe(claim, scope);
+          }
         }
         if (!r?.remaining || !r.target) return null;
         const isolated = r.target.startsWith("isolated:");
@@ -452,8 +469,15 @@ export function openAgenda(
           sql.run`UPDATE reminders SET remaining=${window?.remaining ?? r.remaining - 1},
             due=${due} WHERE id=${r.id}`;
         }
-        const ticket = record(scope, r.id, now, skip ? "skipped" : "claimed");
-        return { ticket, id: r.id, prompt: r.body, skip, isolated };
+        const ticket = record(
+          scope,
+          r.id,
+          now,
+          skip ? "skipped" : "claimed",
+          isolated ? "isolated" : "main",
+        );
+        const claim = { ticket, id: r.id, prompt: r.body, skip, isolated };
+        return skip ? claim : log.observe(claim, scope);
       }
       if (q.op !== "claim") throw Error("Unknown operation");
       const r = first(scope, now);
@@ -461,7 +485,7 @@ export function openAgenda(
       if (r.mode === "em") sql.run`DELETE FROM reminders WHERE id=${r.id}`;
       else
         sql.run`UPDATE reminders SET due=${next(now, r.mode, r.clock, r.zone)} WHERE id=${r.id}`;
-      const ticket = record(scope, r.id, now, "unknown");
+      const ticket = record(scope, r.id, now, "unknown", "reminder");
       return { ticket, text: `⏰ Reminder #${r.id}\n${r.body}` };
     } catch (e) {
       db.exec("ROLLBACK");
@@ -482,6 +506,7 @@ export function openAgenda(
   bus.subscribe(receive);
   return {
     handle,
+    recent: log.recent,
     close() {
       bus.unsubscribe(receive);
       db.close();

@@ -1,5 +1,6 @@
 import { hash, randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import type { Batch } from "./plugin.ts";
 
 // Legacy offline adapter. The host must supply both a live private owner
 // grant and a reader scoped to ONE stream.
@@ -280,6 +281,7 @@ export type Hit = {
   current: (dispatch?: boolean) => Promise<boolean>;
   claim?: () => boolean;
   ack?: () => void;
+  settle?: (status: "answered" | "unconfirmed") => void;
 };
 type Mode = "notice" | "agent";
 export type Cursor = { source: string; after: number };
@@ -347,9 +349,34 @@ const nextPoll = (ms: number, interval = 15000) =>
 const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
 const present = (s: unknown): s is string =>
   typeof s === "string" && !!s.trim();
-function scopeOf({ session, owner, target }: Link) {
+type Destination = Pick<Link, "session" | "owner" | "target">;
+function scopeOf({ session, owner, target }: Destination) {
   if (!present(session) || !present(owner) || !sha(target)) return "";
   return fingerprint(session, owner, target);
+}
+// A web snapshot can only describe the current, unexpired pairing. The ACK
+// counts from older versions have no timestamps; never invent a dispatch time.
+export function recentBatches(
+  db: DatabaseSync,
+  link: Destination,
+  at: number,
+): Batch[] {
+  idle(db);
+  const scope = scopeOf(link);
+  if (!scope) return [];
+  return db
+    .prepare(
+      `SELECT h.at,
+      CASE WHEN w.mode='notice' THEN 'alert' WHEN h.reply=1 THEN 'reply' ELSE 'summary' END AS kind,
+      CASE WHEN d.acked<>1 THEN 'dispatched' WHEN w.mode='notice' THEN 'accepted'
+        WHEN h.outcome='answered' THEN 'completed' WHEN h.outcome='unconfirmed' THEN 'unconfirmed'
+        ELSE 'started' END AS status
+    FROM inbox_watch w JOIN inbox_dispatch d USING(grant)
+    JOIN inbox_history h ON h.grant=d.grant AND h.cursor=d.cursor
+    WHERE w.scope=? AND w.expires>? AND h.at BETWEEN 0 AND ?
+    ORDER BY h.at DESC, d.cursor DESC LIMIT 100`,
+    )
+    .all(scope, at, at) as Batch[];
 }
 const event =
   /^([tr])_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:_([1-9]\d*))?$/;
@@ -776,7 +803,13 @@ export function inboxWatch(
   db.exec(`CREATE TABLE IF NOT EXISTS inbox_dispatch(
     grant TEXT REFERENCES inbox_watch(grant) ON DELETE CASCADE,
     cursor INTEGER NOT NULL, acked INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY(grant,cursor)) STRICT`);
+    PRIMARY KEY(grant,cursor)) STRICT;
+    CREATE TABLE IF NOT EXISTS inbox_history(
+      grant TEXT NOT NULL, cursor INTEGER NOT NULL, at INTEGER NOT NULL,
+      reply INTEGER NOT NULL CHECK(reply IN (0,1)),
+      outcome TEXT CHECK(outcome IN ('answered','unconfirmed')),
+      PRIMARY KEY(grant,cursor),
+      FOREIGN KEY(grant,cursor) REFERENCES inbox_dispatch(grant,cursor) ON DELETE CASCADE) STRICT`);
   function delivery(link: Link) {
     idle(db);
     const row =
@@ -792,6 +825,7 @@ export function inboxWatch(
     head: number,
     action: "skip" | "dispatch",
     respond = false,
+    reply = false,
   ) {
     idle(db);
     db.exec("BEGIN IMMEDIATE");
@@ -802,8 +836,11 @@ export function inboxWatch(
       if (saved.changes) {
         for (const id of ids)
           sql.run`INSERT INTO inbox_seen VALUES(${r.grant},${digest(id)})`;
-        if (action === "dispatch")
+        if (action === "dispatch") {
           sql.run`INSERT INTO inbox_dispatch(grant,cursor) VALUES(${r.grant},${r.cursor})`;
+          sql.run`INSERT INTO inbox_history(grant,cursor,at,reply)
+            VALUES(${r.grant},${r.cursor},${now()},${Number(reply)})`;
+        }
       }
       db.exec("COMMIT");
       return !!saved.changes;
@@ -879,6 +916,7 @@ export function inboxWatch(
         !!who.shared &&
         !!who.canReply &&
         replies(r.grant);
+      const reply = respond && selected.some((id) => id.startsWith("t_"));
       const batch = hit(selected, respond);
       batch.claim = () => {
         if (
@@ -889,7 +927,7 @@ export function inboxWatch(
         )
           return false;
         authorized = false;
-        dispatched = commit(r, ids, head, "dispatch", respond);
+        dispatched = commit(r, ids, head, "dispatch", respond, reply);
         return dispatched;
       };
       batch.ack = () => {
@@ -897,6 +935,24 @@ export function inboxWatch(
         idle(db);
         sql.run`UPDATE inbox_dispatch SET acked=1 WHERE grant=${r.grant} AND cursor=${r.cursor}`;
       };
+      // Only the isolated turn's matched result is evidence of completion.
+      // Neither this signal nor launch ACK implies an external reply was sent.
+      if (r.mode === "agent")
+        batch.settle = (status) => {
+          if (
+            !dispatched ||
+            (status !== "answered" && status !== "unconfirmed")
+          )
+            return;
+          try {
+            idle(db);
+            sql.run`UPDATE inbox_history SET outcome=${status}
+              WHERE grant=${r.grant} AND cursor=${r.cursor} AND outcome IS NULL
+              AND EXISTS (SELECT 1 FROM inbox_dispatch WHERE grant=${r.grant} AND cursor=${r.cursor} AND acked=1)`;
+          } catch {
+            // Best-effort after launch. Never interrupt delivery or retry a claim.
+          }
+        };
       return batch;
     }
     // Preserve revocability for one generic warning, never poll or retry.

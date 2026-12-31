@@ -1,10 +1,10 @@
 [English](README.md) · Português
 
-# Pi Telegram 0.31.0
+# Pi Telegram 0.32.0
 
 Continue a conversa principal de uma sessão do Pi Roam pelo Telegram. Um bot exclusivo por sessão e um usuário autorizado por bot. Texto por padrão em chat privado. Não exige domínio público: usa long polling, sem remover webhooks existentes.
 
-Com Pi Scheduler 0.13.0 instalado, peça lembretes em linguagem natural.
+Com Pi Scheduler 0.14.0 instalado, peça lembretes em linguagem natural.
 
 ## Configurar no Linux (Pi Roam 1.12.0)
 
@@ -183,9 +183,9 @@ Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram nov
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.31.0. Use **Tools → Bot Inbox**, fora de Crons.
+[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.32.0. Use **Tools → Bot Inbox**, fora de Crons.
 
-**Tools → Bot Inbox → Availability** mostra monitores privados do mesmo titular e da mesma conta do Telegram. `idle` e `busy` descrevem o último ciclo de trabalho agendado, não a disponibilidade do modelo. O menu do monitor mostra quantos inícios de agente ou avisos foram confirmados. Use Pi Bot Inbox 0.3.0.
+**Tools → Bot Inbox → Availability** mostra monitores privados do mesmo titular e da mesma conta do Telegram. `idle` e `busy` descrevem o último ciclo de trabalho agendado, não a disponibilidade do modelo. O menu do monitor mostra quantos inícios de agente ou avisos foram confirmados. Use Pi Bot Inbox 0.4.0.
 
 ### Retorno opcional de subagente · 0.25.2
 
@@ -222,3 +222,7 @@ A primeira verificação ocorre a partir de três segundos e as seguintes a cada
 **0.25.2** · Para o Pi Proactive 0.6.0, um vínculo verificado fornece um identificador estável do dono e da conta para **Universal settings**. Ele não autoriza alertas. Bot, pessoa, usuário, tópico e sessão ainda precisam corresponder ao destino autorizado separadamente. A atualização não ativa fontes nem alertas.
 
 Com Usage 0.1.9 e Scheduler 0.13.0, as exclusões do chat também bloqueiam as cotas no Status e novos comandos, menus e ativações de Crons. Pause agendamentos separadamente antes de bloquear.
+
+### Histórico no Pi Roam
+
+Com a versão 0.32.0, o Scheduler 0.14.0 e o Bot Inbox 0.4.0 podem consultar o vínculo privado ativo para exibir seus históricos. Os sinais de início e resposta não contêm mensagens. Uma resposta do agente não confirma a entrega ao destinatário. O histórico não ativa monitoramento, não repete ações e não depende de Memory.

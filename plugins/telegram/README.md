@@ -2,7 +2,7 @@
 
 Continue the main conversation of an existing Pi Roam session from one private Telegram bot chat. Text by default, one bot per session, one allowlisted user per bot. No public endpoint or webhook: the Pi server long-polls the Telegram Bot API. Use a dedicated bot. The plugin will not remove an existing webhook.
 
-[Português](README.pt-BR.md) · 0.31.0 — Optional Pi Scheduler 0.13.0: ask for private reminders in natural language.
+[Português](README.pt-BR.md) · 0.32.0 — Optional Pi Scheduler 0.14.0: ask for private reminders in natural language.
 
 ## Setup (Linux, Pi Roam 1.12.0)
 
@@ -187,9 +187,9 @@ Empty checks cost a slot but send nothing and use no AI. Only new failed reminde
 
 ### Pi Bot Inbox
 
-[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.31.0. Open **Tools → Bot Inbox**, not Crons.
+[Pi Bot Inbox](../bot-inbox/) is a separate plugin. It requires the Bot Inbox app in Executor via MCP and Pi Telegram 0.32.0. Open **Tools → Bot Inbox**, not Crons.
 
-**Tools → Bot Inbox → Availability** lists private watches for the same owner and Telegram user. `idle` and `busy` describe the last scheduled-work tick, not model reachability. The watch menu counts confirmed agent starts or alerts. Use Pi Bot Inbox 0.3.0.
+**Tools → Bot Inbox → Availability** lists private watches for the same owner and Telegram user. `idle` and `busy` describe the last scheduled-work tick, not model reachability. The watch menu counts confirmed agent starts or alerts. Use Pi Bot Inbox 0.4.0.
 
 ### Optional subagent follow-ups · 0.25.2
 
@@ -226,3 +226,7 @@ The first sample is due after three seconds, then every 12 seconds while the tur
 **0.25.2** · With Pi Proactive 0.6.0, a verified offer includes a stable owner/account fingerprint for **Universal settings**. The fingerprint is not an alert grant. The exact bot, person, user, topic and session still have to match the separately approved delivery target. No source or alert is enabled on upgrade.
 
 With Usage 0.1.9 and Scheduler 0.13.0, chat exclusions also block Status quota reads and new Cron commands, menus and activations. Pause schedules separately before excluding Scheduler.
+
+### History in Pi Roam
+
+With Telegram 0.32.0, Scheduler 0.14.0 and Bot Inbox 0.4.0 can verify the active private binding for their history panes. Dispatch and answer signals carry no message text. A matched agent answer does not prove recipient delivery. History does not start monitoring, replay actions or require Memory.

@@ -1,0 +1,56 @@
+.panel {
+  --rule: color-mix(in srgb, currentColor 20%, transparent);
+  box-sizing: border-box;
+  max-height: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.panel :is(header, nav, li) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.panel h2 {
+  font-size: 1.15em;
+  margin: 0;
+}
+.panel :is(p, time) {
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.panel ol {
+  margin: 12px 0 0;
+  padding: 0;
+}
+.panel li {
+  border-top: 1px solid var(--rule);
+  padding-block: 12px;
+}
+.panel li span {
+  flex-basis: 100%;
+}
+.panel button {
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.panel button:hover:not(:disabled) {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

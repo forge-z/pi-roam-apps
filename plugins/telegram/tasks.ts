@@ -42,6 +42,7 @@ export function taskTick(
   type Summary = {
     request: Request;
     send: typeof notify;
+    settle?: (status: "answered" | "unconfirmed") => void;
     current: () => Promise<boolean>;
   };
   let running: Cron | Summary | undefined;
@@ -60,6 +61,11 @@ export function taskTick(
     const job = running!;
     running = undefined;
     if ("send" in job) {
+      try {
+        job.settle?.(status === "answered" ? "answered" : "unconfirmed");
+      } catch {
+        /* An optional history write must not affect delivery. */
+      }
       if (message && live())
         await job.send(
           status === "answered"
@@ -147,7 +153,12 @@ export function taskTick(
       const request = task(hit.main, "Bot Inbox", now);
       // Never await between the durable claim and the external effect.
       if (!pi.launch || !hit.claim()) return;
-      running = { request, send: hit.send, current: hit.current };
+      running = {
+        request,
+        send: hit.send,
+        current: hit.current,
+        settle: hit.settle,
+      };
       try {
         await launch(request, hit.text);
       } catch {
@@ -199,6 +210,12 @@ export function taskTick(
         "unconfirmed",
         "Start not confirmed. Check Pi Roam before retrying.",
       );
+      return;
+    }
+    try {
+      item.dispatched?.();
+    } catch {
+      // A launch already succeeded. Keep tracking it even if history is unavailable.
     }
   }
 }

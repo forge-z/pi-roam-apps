@@ -1,6 +1,6 @@
 # Pi Scheduler
 
-Lembretes locais persistentes para Pi Telegram 0.30.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
+Lembretes locais persistentes para Pi Telegram 0.32.0 no Pi Roam 1.12.0, Linux e Node 26.15. A entrega de lembretes não usa IA nem exige outro token. Instale as duas pastas separadamente.
 
 Na conversa do Telegram ou na sessão vinculada, peça “Me lembre de fazer uma pausa em 15 minutos” ou “Toda segunda às 9h, me lembre de revisar o plano”. O modelo usa `forge__scheduler__tools__reminders` para criar, consultar, editar, pausar, retomar e excluir lembretes de texto. Agentes com essa ferramenta na sessão vinculada podem gerenciar os lembretes desse chat. Use apenas sessões de confiança. Em `/menu` → Tools → Crons, consulte detalhes, pause, retome, confirme a exclusão ou veja History. Comandos antigos de `/agenda` continuam disponíveis.
 
@@ -8,7 +8,15 @@ Aceita intervalo relativo, data local, horário diário, dias úteis (segunda a 
 
 O Telegram consulta a agenda a cada cinco segundos pelo canal interno forge.scheduler.telegram.v1, com vínculo verificado e acesso à sessão. Pausar um vínculo no Telegram impede novas reservas de entrega para aquele bot após a releitura, sem cancelar autorizações. Isso é diferente de desativar uma ferramenta do agente. Ao retornar, disparos atrasados do mesmo lembrete são agrupados em um só. A reserva antes do envio evita repetição, mas falhas não têm reenvio automático e cancelar não recolhe um envio iniciado. `/quiet` silencia. `server/forge-scheduler/agenda.sqlite` guarda em texto claro os lembretes, a última resposta de comando e 50 estados de entrega por vínculo. Proteja backups. Desvincular não apaga os dados. Gerencie a agenda no Telegram, não nas configurações da web.
 
-## Ferramentas do agente · 0.13.0
+## Histórico de Crons · Scheduler 0.14.0 + Telegram 0.32.0
+
+Na sessão privada do proprietário no Pi Roam 1.12.0, abra **+ → Cron history**. Filtre por tipo, use **Show more** para ver registros mais antigos ou **Refresh** para atualizar. O painel se atualiza a cada 15 segundos enquanto estiver visível. Mostra até 50 registros do vínculo verificado atual, do mais novo para o mais antigo, com o horário da reserva ou verificação no fuso do navegador. O painel não recebe mensagens, instruções, resultados, detalhes de erros nem identificadores.
+
+- **Claimed** indica que o Scheduler reservou a execução. **Dispatched** confirma o envio da tarefa para a conversa principal ou uma conversa isolada, não a conclusão. A falta de confirmação não prova que a execução não começou. **Final answer received** e **Silent final answer** registram que houve resposta final correspondente, sem garantir sucesso ou entrega. Registros antigos podem não ter o modo nem a confirmação de envio.
+- O painel é só para consulta. A agenda local guarda o modo e a confirmação de envio até o registro sair do histórico. Não há novas tentativas, links para conversas isoladas nem cópias do conteúdo delas. Gerencie os agendamentos pelo Telegram.
+- É preciso ter um único vínculo ativo e verificado, acesso exclusivo do proprietário à sessão e ao agente e os dois plugins disponíveis nesse local. Uma versão anterior da ponte, compartilhar a sessão ou usar **Disable here** no Scheduler ou no Telegram impede novas consultas. Desligar só a ferramenta do agente não desativa o painel do proprietário nem cancela trabalhos autorizados.
+
+## Ferramentas do agente · 0.14.0
 
 Mantenha o padrão em **Global → Settings → Agent tools → Scheduler**. Para excluir um chat ou projeto, abra **Settings → Agent tools → Scheduler** nesse local e escolha **Disable here** na opção herdada. Para voltar a usar, acesse **Settings → Disabled here → Scheduler → Enable** no mesmo local. A partir do próximo pedido, `reminders` sai ou volta naquele chat ou nos chats atuais e futuros que herdam do projeto. Outros projetos e configurações locais mais próximas não mudam.
 
@@ -77,6 +85,6 @@ No Telegram privado do proprietário, abra **Tools → Crons → Pending → esc
 - No máximo uma grade diária de consultas (até 48), três diagnósticos e 24 horas a partir da proposta. Vale o primeiro limite atingido. Tarefas de IA já vencidas têm prioridade. Atrasos consomem horários sem repetição. Eventos pendentes podem entrar na próxima consulta válida. O diagnóstico ocupa a vaga de execução e pode atrasar outras tarefas.
 - Horário, eventos consumidos, saldo e histórico são gravados juntos **antes** do despacho. Uma interrupção pode deixar `diagnostic claimed` com resultado desconhecido. Sem nova tentativa ou devolução. Revogar não cancela uma reserva já feita. Mantenha o relógio correto e não restaure autorizações ou cursores antigos de cópias de segurança. Remova os monitoramentos antes de voltar de versão.
 
-[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.30.0. Use **Tools → Bot Inbox**, fora de Crons.
+[Pi Bot Inbox](../bot-inbox/README.pt-BR.md) é um plugin separado. Exige o app Bot Inbox do Executor via MCP e Pi Telegram 0.32.0. Use **Tools → Bot Inbox**, fora de Crons.
 
 **0.8.2** · Retomar um lembrete recorrente já ativo não altera a próxima entrega.

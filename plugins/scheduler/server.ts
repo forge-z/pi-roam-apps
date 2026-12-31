@@ -1,6 +1,11 @@
 import {
   BACKGROUND_CONTEXT,
+  callerKeyOf,
+  NO_THING,
+  ShareList,
   ThingsList,
+  type PersonId,
+  type Watchable,
   until,
   type Ctx,
   type SessionId,
@@ -11,9 +16,13 @@ import {
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { channel } from "node:diagnostics_channel";
-import { Agenda, Tools, names } from "./contract.ts";
+import { Agenda, History, Tools, names } from "./contract.ts";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import {
+  admitOwner,
+  ServerRuntime,
+  SessionAccess,
+} from "@earendil-works/pi-roam/v1/server";
 import { mkdir, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { scheduler } from "./plugin.ts";
@@ -31,8 +40,134 @@ async function available(session: SessionId, ctx: Ctx) {
     rows.some((r) => r.available && r.letIn && !r.blocked && !r.hidden)
   );
 }
+
+// Never accept a scope from a browser, resolve it from the live private bridge.
+// An older listener's generic q.call is not a history capability.
+function pairing(session: SessionId, person: PersonId) {
+  const offers: { scope: string; check(): Promise<boolean> }[] = [];
+  channel("forge.telegram.scheduler.v1").publish({
+    op: "history",
+    session,
+    person,
+    offers,
+  });
+  if (offers.length !== 1) return;
+  const [offer] = offers;
+  const tuple = JSON.parse(offer.scope);
+  if (
+    Array.isArray(tuple) &&
+    tuple.length === 5 &&
+    tuple[0] === session &&
+    tuple[1] === person &&
+    JSON.stringify(tuple) === offer.scope
+  )
+    return offer;
+}
+async function privateAccess(
+  session: SessionId,
+  person: PersonId,
+  ctx: Ctx,
+  release: (() => void)[],
+) {
+  let changed = false;
+  const invalidate = () => {
+    changed = true;
+  };
+  async function hold<T>(source: Watchable<T>) {
+    const watch = await source.watch(ctx);
+    release.push(() => {
+      void watch.stop();
+    });
+    watch.start(async () => invalidate());
+    void watch.closed.then(invalidate);
+    return watch.value;
+  }
+  const callerKey = callerKeyOf({ kind: "person", person });
+  const marker = await ctx.get(ThingsList, {
+    workspace: session,
+    kind: Tools.name,
+    from: "",
+  });
+  const access = await ctx.get(SessionAccess, { session, callerKey });
+  await hold(marker.list);
+  const answer = await hold(access.answer);
+  if (!answer?.ticks.includes("read")) return;
+  const shares = await Promise.all(
+    [NO_THING, answer.agentThing].map((thing) =>
+      ctx.get(ShareList, { workspace: session, thing }),
+    ),
+  );
+  for (const share of shares) await hold(share.list);
+  // Inspect the live references together, including after the bridge call.
+  return () => {
+    const current = access.answer.value;
+    const tools = marker.list.value;
+    return (
+      !ctx.abortSignal?.aborted &&
+      !changed &&
+      marker.state.value.kind === "live" &&
+      !tools.moreAfter &&
+      tools.rows.some(
+        (r) => r.available && r.letIn && !r.hidden && !r.blocked,
+      ) &&
+      access.state.value.kind === "live" &&
+      current?.agentThing === answer.agentThing &&
+      current.ticks.includes("read") &&
+      shares.every((share) => {
+        const list = share.list.value;
+        if (share.state.value.kind !== "live" || !list || list.moreAfter)
+          return false;
+        return (
+          list.rows.some(
+            (r) =>
+              r.owner && r.party.kind === "person" && r.party.person === person,
+          ) &&
+          list.rows.every(({ party }) =>
+            party.kind === "agent"
+              ? party.session === session
+              : party.kind === "person" && party.person === person,
+          )
+        );
+      })
+    );
+  };
+}
 export default defineFacet((host) => {
   serveToolSwitches(host, Tools, names, switches);
+  let recent: ReturnType<typeof openAgenda>["recent"] | undefined;
+  host.serve(
+    History,
+    ({ session }, principal) => ({
+      recent: async (_, ctx) => {
+        const unavailable = { available: false, events: [] };
+        const release: (() => void)[] = [];
+        try {
+          if (principal.kind !== "person" || !(await available(session, ctx)))
+            return unavailable;
+          const { person } = principal;
+          const current = await privateAccess(session, person, ctx, release);
+          if (!current?.()) return unavailable;
+          const link = pairing(session, person);
+          // The bridge checks Telegram availability, privateMain and listener
+          // liveness. Recheck Scheduler and the exact binding after awaiting it.
+          if (
+            !link ||
+            (await link.check()) !== true ||
+            !current() ||
+            !recent ||
+            pairing(session, person)?.scope !== link.scope
+          )
+            return unavailable;
+          return { available: true, events: recent(link.scope) };
+        } catch {
+          return unavailable;
+        } finally {
+          for (const stop of release) stop();
+        }
+      },
+    }),
+    { admit: admitOwner, untraced: true },
+  );
   host.serve(
     Agenda,
     (_, __, { session }) => ({
@@ -75,6 +210,7 @@ export default defineFacet((host) => {
             BACKGROUND_CONTEXT,
           ),
         );
+        recent = agenda.recent;
         // A data-free local clock for optional maintenance, independent of Telegram and model turns.
         const clock = channel("forge.scheduler.maintenance.v1");
         const timer = setInterval(() => {
@@ -84,6 +220,7 @@ export default defineFacet((host) => {
         return {
           close() {
             clearInterval(timer);
+            recent = undefined;
             agenda.close();
           },
         };

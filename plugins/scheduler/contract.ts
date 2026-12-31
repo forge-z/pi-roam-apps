@@ -1,5 +1,9 @@
 import {
   SessionId,
+  type Static,
+  arr,
+  bool,
+  oneOf,
   Server,
   method,
   obj,
@@ -28,4 +32,47 @@ export const Agenda = scheduler.remote("agenda-api", {
   admission: obj({ session: SessionId }),
   state: {},
   methods: { manage: method(args, result) },
+});
+
+// The browser never receives a pairing, a ticket, schedule text or an open-ended status.
+export const kinds = [
+  "reminder",
+  "main",
+  "isolated",
+  "watch",
+  "diagnostic",
+  "legacy",
+] as const;
+const entry = obj({
+  at: int({ min: 0, max: 8640000000000000 }),
+  kind: oneOf(...kinds),
+  dispatched: bool(),
+  status: oneOf(
+    "unknown",
+    "sent",
+    "failed",
+    "claimed",
+    "skipped",
+    "answered",
+    "silent",
+    "changed",
+    "unconfirmed",
+    "uncertain",
+    "paused",
+    "expired",
+    "clear",
+  ),
+});
+export type Entry = Static<typeof entry>;
+export const History = scheduler.remote("history", {
+  version: 1,
+  params: { session: SessionId },
+  hostAddress: () => Server(),
+  admission: obj({}),
+  methods: {
+    recent: method(
+      obj({}),
+      obj({ available: bool(), events: arr(entry, { max: 50 }) }),
+    ),
+  },
 });

@@ -1,6 +1,6 @@
 ---
 name: install-pi-telegram
-description: Install the Pi Telegram 0.31.0 private text bridge on Pi Roam 1.12.0 and verify continuity.
+description: Install the Pi Telegram 0.32.0 private text bridge on Pi Roam 1.12.0 and verify continuity.
 ---
 
 1. Confirm the person wants a Telegram bridge and select a trusted revision. Review the `plugins/telegram` folder. Check the running version, plugin status and duplicate installations. Do not replace existing bindings.
@@ -26,7 +26,7 @@ Leave existing arrays unchanged. Only if requested, refer the owner to the local
 
 ## Optional integrations and checks
 
-- Use Telegram 0.31.0 with Scheduler 0.13.0 from the same revision. Run `node --test tests/*.test.mjs` at repository root. Verify pending cards, menu filters, history and stale edits in isolation. Check header-free results, silent checks and unchanged literal delivery. Explain possible charges, retained Pi history, 30-minute tracking (not a hard stop), 24-hour report references and **Clear report context → Clear context**.
+- Use Telegram 0.32.0 with Scheduler 0.14.0 from the same revision. Run `node --test tests/*.test.mjs` at repository root. Verify pending cards, menu filters, history and stale edits in isolation. Check header-free results, silent checks and unchanged literal delivery. Explain possible charges, retained Pi history, 30-minute tracking (not a hard stop), 24-hour report references and **Clear report context → Clear context**.
 - Use the person's language for approvals (`pt-BR` or `en`). Only the owner approves. If a review was sent, wait; don't request another confirmation or redirect them to the menu. **Activate** approves the task and mode on that card. Buttons last up to 15 minutes and expire on reload. Card activation also requires a future start time. After a missed start, menu activation recalculates the next recurring slot. An overdue one-time task needs a new proposal.
 - For a separate run, the menu equivalent is **Tools → Crons → Pending → select the task → Enable separate + context**. Each run starts fresh without chat history but shares the session model, workspace and authorized tools. **Enable AI task** uses the main conversation and its context instead.
 - Test Reply, selected UTF-16 excerpts, invalid origins, quoted commands and checkpoint privacy with synthetic updates. A pending 👀 reaction is not a delivery guarantee. Use `"receipts":false` to opt out.
@@ -62,4 +62,6 @@ With Usage 0.1.9 and Scheduler 0.13.0, chat exclusions also block Status quota r
 
 Bot Inbox is separate. It requires the Bot Inbox app in Executor via MCP and Pi Telegram. See the Pi Bot Inbox installation skill. Stop any legacy watch before upgrading; never migrate approvals.
 
-Pair Pi Bot Inbox 0.3.0 with Pi Telegram 0.31.0. Upgrade Executor Bot Inbox first: new agent watches require `changes({attention:true})` support. Existing watches keep their approved settings. Verify **Tools → Bot Inbox → Availability** and confirmed start/notice counts. Unclaimed events recover; never retry ambiguous dispatches.
+Pair Pi Bot Inbox 0.4.0 with Pi Telegram 0.32.0. Upgrade Executor Bot Inbox first: new agent watches require `changes({attention:true})` support. Existing watches keep their approved settings. Verify **Tools → Bot Inbox → Availability** and confirmed start/notice counts. Unclaimed events recover; never retry ambiguous dispatches.
+
+To check private history, pair 0.32.0 with Scheduler 0.14.0 and/or Bot Inbox 0.4.0 in an isolated fixture. Confirm a mismatched pairing, stopped listener or revoked access returns no rows. Never activate a live schedule or watch to test the UI.

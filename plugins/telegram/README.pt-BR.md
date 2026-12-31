@@ -48,20 +48,19 @@ Em **Settings → Telegram access → Disable here** na sessão do bot ou no pro
   "menu": "complete",
   "progress": false,
   "usage": false,
-  "receipts": false,
   "quiet": {"start": 22, "end": 7, "zone": "America/Sao_Paulo"}
 }
 ```
 
-- Escolha apenas as preferências desejadas entre as cinco acima. `"usage":false` dispensa a consulta ao Usage e oculta as cotas no Status. Não muda a interface web nem autentica fontes. **A pessoa no Pi e a conta do Telegram** precisam coincidir, em qualquer sessão ou projeto. O `configure.sh` preserva os dois formatos. Novos bots herdam os valores sem gravá-los no vínculo.
-- Cada campo do bot prevalece, inclusive `false`. Exemplo: `"menu":"essential", "receipts":true, "quiet":false` em um bot mostra só `/menu`, permite a reação de recebimento e dispensa o horário herdado, sem mudar a regra de progresso. Um horário local substitui o intervalo inteiro. O comando `/quiet` continua valendo. Remova o campo do bot para voltar a herdar ou a entrada de `defaults` para deixar de compartilhar. Sem as duas opções, o menu é essencial, o progresso e as reações de recebimento ficam ativos e não há horário de silêncio.
+- Escolha apenas as preferências desejadas entre as quatro acima. `"usage":false` dispensa a consulta ao Usage e oculta as cotas no Status. Não muda a interface web nem autentica fontes. **A pessoa no Pi e a conta do Telegram** precisam coincidir, em qualquer sessão ou projeto. O `configure.sh` preserva os dois formatos. Novos bots herdam os valores sem gravá-los no vínculo.
+- Cada campo do bot prevalece, inclusive `false`. Exemplo: `"menu":"essential", "quiet":false` em um bot mostra só `/menu` e dispensa o horário herdado, sem mudar a regra de progresso. Um horário local substitui o intervalo inteiro. O comando `/quiet` continua valendo. Remova o campo do bot para voltar a herdar ou a entrada de `defaults` para deixar de compartilhar. Sem as duas opções, o menu é essencial, o progresso fica ativo e não há horário de silêncio.
 - `defaults` não aceita credenciais, sessão, tópico, anexos, memória, retornos de subagentes, atualizações públicas ou permissões. As regras e autorizações continuam separadas. Valores inválidos, campos desconhecidos no formato de objeto ou entradas repetidas para o mesmo par pausam todos os bots. Limites: 32 contas, 32 bots e 64 KiB no total. Salve de forma atômica. Use o Pi Backups 0.3.0 ou mais recente com esse formato. Antes de voltar a uma versão antiga, revise as preferências e retome a lista sem `quiet:false`.
 
 ## Digitando e reações
 
-👀 significa que o Pi recebeu a mensagem, não que a tarefa deu certo. O bot tenta uma vez na primeira verificação pendente, na última mensagem de um lote. Uma reação final pode substituí-la. Não envia esse sinal no mudo, em horário silencioso, para reações, em retomadas de envios já registrados nem em respostas imediatas. Use `"receipts":false` para desligar apenas esse indicador. Se a reação falhar, a resposta segue normalmente.
+O Pi não reage ao receber mensagens. A opção antiga `receipts` ainda é aceita por compatibilidade, mas não tem efeito. Não é preciso mudar a configuração.
 
-O indicador de digitação é renovado a cada quatro segundos enquanto o agente trabalha. Respostas curtas como `ok`, `entendi`, `beleza` e emojis isolados podem virar uma reação nativa. Um emoji sozinho na primeira linha também pode acompanhar texto. Perguntas e pedidos explícitos comuns de resposta literal mantêm o texto. Se a reação falhar, a mensagem original é enviada.
+O indicador de digitação é renovado a cada quatro segundos enquanto o agente trabalha. A reação só aparece quando substitui a resposta inteira. `OK`, `entendi`, `beleza` e `combinado` viram 👍. Se a resposta for um único emoji, ele próprio vira a reação. Respostas com explicação seguem completas, mesmo que comecem com um emoji em uma linha separada. Perguntas e pedidos explícitos comuns de resposta literal mantêm o texto. Se a reação falhar, a mensagem original é enviada.
 
 Quando a API do Telegram entregar eventos de reação, um emoji novo da pessoa autorizada em uma resposta recente pode iniciar um turno. O plugin guarda em memória até 512 referências por bot, com trechos de até 160 caracteres, até o reinício. Ignora remoções, outras pessoas e mensagens desconhecidas. O recebimento de reações em chats privados depende do Telegram.
 
@@ -191,7 +190,7 @@ Consultas sem novidade consomem um horário, sem mensagem nem IA. Só entram nov
 
 **Desativado por padrão.** Com autorização do dono, defina `"followups":true` no vínculo do bot privado escolhido. Confira **Status → Subagent follow-ups** antes de começar. A opção só muda a entrega. Não inicia agentes, não altera ferramentas nem autoriza ações. Para tarefas curtas, prefira `wait: true` na chamada nativa para receber o resultado no turno original.
 
-Se você espera um retorno, peça uma primeira resposta em texto. Se o Telegram aceitar **apenas uma reação** como primeira resposta, sem texto, o acompanhamento termina. Uma reação acompanhada de texto não interrompe o acompanhamento.
+Se você espera um retorno, peça uma primeira resposta em texto. Se o Telegram aceitar **apenas uma reação** como primeira resposta, sem texto, o acompanhamento termina.
 
 Uma mensagem de texto nova, individual e sem citação pode iniciar um acompanhamento em uma sessão ociosa e exclusiva do dono. Se o agente principal iniciar **de um a dezesseis subagentes nativos com contexto novo nesse turno**, inclusive em paralelo no mesmo script, a primeira resposta pode encerrar o turno normalmente. A ponte pode enviar mais uma mensagem: a última resposta concluída do agente principal depois dos relatórios de **todos** os subagentes. As respostas intermediárias ficam no Pi Roam, mesmo se os relatórios chegarem fora de ordem ou se o agente responder a vários de uma vez. Se os relatórios chegarem antes da primeira consulta, pode chegar só a conclusão verificada. A ponte não encaminha mensagens do subagente, saídas de ferramentas, raciocínio ou conversas da web. Uma cópia literal da resposta inteira de qualquer subagente é descartada; isso não filtra o conteúdo que o agente principal escrever.
 

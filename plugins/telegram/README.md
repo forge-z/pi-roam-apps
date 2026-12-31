@@ -46,13 +46,12 @@ In the bot session or project, choose **Settings → Telegram access → Disable
   "menu": "complete",
   "progress": false,
   "usage": false,
-  "receipts": false,
   "quiet": {"start": 22, "end": 7, "zone": "America/Sao_Paulo"}
 }
 ```
 
-- Only the five preferences shown are eligible. `"usage":false` skips the optional Usage query and counters in Status. It does not change web preferences or sign in to a source. Include just the ones you want. **Both** Pi person and Telegram user must match, across sessions and projects. `configure.sh` preserves either format; new bots inherit without copying values.
-- A bot's own field wins independently, including `false`. For example, add `"menu":"essential", "receipts":true, "quiet":false` to one bot to keep just `/menu`, allow receipts and skip the inherited schedule while still inheriting progress. A local schedule replaces the entire interval. `/quiet` still mutes. Remove a bot field to resume inheritance or remove the defaults entry to stop sharing. Without either setting, menu is essential, progress and receipts are on, and there is no schedule.
+- Use the four preferences shown above. `"usage":false` skips the optional Usage query and counters in Status. It does not change web preferences or sign in to a source. Include just the ones you want. **Both** Pi person and Telegram user must match, across sessions and projects. `configure.sh` preserves either format; new bots inherit without copying values.
+- A bot's own field wins independently, including `false`. For example, add `"menu":"essential", "quiet":false` to one bot to keep just `/menu` and skip the inherited schedule while still inheriting progress. A local schedule replaces the entire interval. `/quiet` still mutes. Remove a bot field to resume inheritance or remove the defaults entry to stop sharing. Without either setting, menu is essential, progress is on, and there is no schedule.
 - Never put credentials, session or topic, attachments, memory, follow-ups, public updates or permissions in `defaults`. Their separate rules and approvals do not change. Invalid settings, unknown fields in the object format or duplicate account entries pause all bots. Limit: 32 accounts, 32 bots, 64 KiB total. Save atomically. Use Pi Backups 0.3.0 or newer with this format. Before downgrading, review each bot's preferences and return to the array without `quiet:false`.
 
 ## Verification
@@ -61,11 +60,11 @@ Run `node --test *.test.mjs` with the matching Pi Roam package resolvable. Tests
 
 ## Typing and reactions
 
-👀 means Pi received the message, not that the task succeeded. The bot tries once on the first pending check, on the last message of a batch. A final reaction can replace it. No receipt for muted chats, quiet hours, reactions, already submitted turns restored after restart, or immediate replies. Set `"receipts":false` to disable just this indicator. Failed receipts do not replace or suppress the reply.
+Pi no longer reacts when a message arrives. Old `receipts` settings are accepted for compatibility but have no effect. No configuration change is needed.
 
 For authorized turns the bot sends `typing` immediately and every four seconds while Pi works. It stops on completion, timeout or shutdown. Only mute (`/quiet` or the menu) and configured quiet hours silence normal replies. Open web tabs do not affect sound. Web-originated turns remain in Pi.
 
-For ordinary acknowledgements (`ok`, `entendi`, `beleza`) or a single emoji the bridge tries one native reaction on the triggering message. A standalone emoji on the first line can accompany a longer text reply. Questions and common requests for literal output stay text. A failed reaction falls back to the original text. This is a delivery rule, not Fio's separate MCP tool.
+The bridge tries one native reaction only when it replaces the entire final reply: 👍 for `ok`, `entendi`, `beleza` or `combinado`, or the emoji itself for a single emoji. A longer reply stays intact, even with an emoji on its own first line. Questions and common requests for literal output stay text. If the reaction fails, the bridge sends the original reply.
 
 Where the Bot API delivers `message_reaction` updates, an added emoji from the paired user on a recent bot reply may start a new turn. The bridge remembers only the latest 512 reply targets and 160-character excerpts in RAM per binding. It ignores unknown messages, removals, other senders and previous conversations. Telegram may restrict incoming reaction updates; private-chat delivery is not guaranteed.
 
@@ -195,7 +194,7 @@ Empty checks cost a slot but send nothing and use no AI. Only new failed reminde
 
 **Off by default.** With owner approval, set `"followups":true` on the intended private bot binding. Check **Status → Subagent follow-ups** before starting work. This switch only changes delivery. It does not start an agent, change tools or authorize actions. For short tasks prefer native `wait: true` so the result stays in the original turn.
 
-If you expect a follow-up, ask for an initial text reply. A successful **reaction-only** first reply ends tracking. A reaction accompanied by text does not.
+If you expect a follow-up, ask for an initial text reply. A successful **reaction-only** first reply ends tracking.
 
 A new, single, unquoted text can start one watch in an idle owner-only session. If the main agent starts **one to sixteen fresh native subagents in that turn**, including parallel spawns in one script, the original reply can close normally. The bridge can send one more message: the main agent's last settled answer after **every** child reports. Intermediate main answers stay in Pi Roam, even when reports arrive out of order or several settle together. If reports overtake the initial poll, only the verified completion may arrive. No forwarding of child messages, tools, thinking or web turns. A verbatim copy of any whole child answer is suppressed; this is not a content filter for what the main agent writes.
 

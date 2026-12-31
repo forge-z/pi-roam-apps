@@ -25,7 +25,7 @@ const hooks = registerHooks({
     return { format: "module", shortCircuit: true, source };
   },
 });
-const { PanelView } = await import("./editor.tsx");
+const { PanelView, ResourceView } = await import("./editor.tsx");
 hooks.deregister();
 
 const now = 1_000_000;
@@ -45,6 +45,9 @@ function panel(view, options = {}) {
     request: (action) => actions.push(action),
     ...options,
   });
+  return { actions, ...render(tree) };
+}
+function render(tree) {
   const buttons = new Map();
   function walk(node) {
     if (Array.isArray(node)) return node.forEach(walk);
@@ -54,8 +57,42 @@ function panel(view, options = {}) {
     walk(node.props.children);
   }
   walk(tree);
-  return { html: renderToStaticMarkup(tree), actions, buttons };
+  return { html: renderToStaticMarkup(tree), buttons };
 }
+
+test("resource checks are manual, independent, and display partial results as text", () => {
+  const calls = [];
+  const resources = () => calls.push("check");
+  for (const view of [running, { state: "off", now }]) {
+    const { html, buttons } = panel(view, { resources });
+    assert.match(html, /Check resources/);
+    buttons.get("Refresh")();
+  }
+  assert.doesNotMatch(
+    panel(undefined, { resources, error: true }).html,
+    /Check resources/,
+  );
+  assert.deepEqual(calls, []);
+  const check = (result) =>
+    render(
+      ResourceView({
+        result,
+        check: resources,
+        clear: () => calls.push("clear"),
+      }),
+    );
+  assert.equal(check("pending").buttons.size, 0);
+  assert.match(check("failed").html, /Snapshot unavailable/);
+  check().buttons.get("Check resources")();
+  const { html, buttons } = check({ at: now, cpu: 0, ram: 83 });
+  assert.match(
+    html,
+    /CPU busy.*0%.*RAM in use.*83%.*System disk used.*Unavailable/,
+  );
+  assert.equal(html.match(/<meter/g).length, 2);
+  buttons.get("Clear snapshot")();
+  assert.deepEqual(calls, ["check", "clear"]);
+});
 
 test("distinct consent, panel and snapshot controls; rendering alone sends no action", () => {
   const off = panel({ state: "off", now });

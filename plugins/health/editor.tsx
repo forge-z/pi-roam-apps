@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { sources, type Action, type Batch, type Snapshot } from "./contract.ts";
+import {
+  sources,
+  type Action,
+  type Batch,
+  type Reading,
+  type Snapshot,
+} from "./contract.ts";
 import {
   delayed,
   empty,
@@ -28,6 +34,7 @@ type Request = Action | "begin" | "sample";
 type View = Snapshot | { state: "panel"; now: number; data: Monitor };
 type Api = {
   rows: number;
+  resources?: () => Promise<Reading>;
   sample: (begin: boolean) => Promise<Batch>;
   control: (action: Action) => Promise<Snapshot>;
 };
@@ -97,6 +104,7 @@ export function Panel(api: Api) {
   return (
     <PanelView
       rows={api.rows}
+      resources={api.resources}
       view={view}
       busy={busy}
       error={error}
@@ -106,8 +114,85 @@ export function Panel(api: Api) {
   );
 }
 
+type Check = Reading | "pending" | "failed" | undefined;
+function ResourceCheck({ read }: { read: () => Promise<Reading> }) {
+  const [result, show] = useState<Check>();
+  async function check() {
+    show("pending");
+    try {
+      show(await read());
+    } catch {
+      show("failed");
+    }
+  }
+  return (
+    <ResourceView result={result} check={check} clear={() => show(undefined)} />
+  );
+}
+
+export function ResourceView({
+  result,
+  check,
+  clear,
+}: {
+  result: Check;
+  check: () => void;
+  clear: () => void;
+}) {
+  const reading = typeof result === "object" ? result : undefined;
+  return (
+    <article>
+      <h2>Pi server</h2>
+      <p>
+        Check CPU, RAM and disk once. Tool monitoring never refreshes this
+        snapshot.
+      </p>
+      <div className={css.controls}>
+        <button onClick={check} disabled={result === "pending"}>
+          {result === "pending" ? "Checking resources…" : "Check resources"}
+        </button>
+        {reading && <button onClick={clear}>Clear snapshot</button>}
+      </div>
+      <div role="status">
+        {result === "failed" && (
+          <p>Snapshot unavailable. Check the connection and session privacy.</p>
+        )}
+        {reading && (
+          <>
+            <p>Snapshot taken {time(reading.at)}</p>
+            {(
+              [
+                ["CPU busy", reading.cpu],
+                ["RAM in use", reading.ram],
+                ["System disk used", reading.disk],
+              ] as const
+            ).map(([label, value]) => (
+              <div className={css.row} key={label}>
+                <span>{label}</span>
+                {value === undefined ? (
+                  <span>Unavailable</span>
+                ) : (
+                  <span>
+                    <meter aria-hidden="true" min={0} max={100} value={value} />{" "}
+                    {value}%
+                  </span>
+                )}
+              </div>
+            ))}
+            <small>
+              CPU over a short sample. RAM includes cache. Closing the panel
+              clears this snapshot.
+            </small>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
 export function PanelView({
   rows = historyLimit,
+  resources,
   view,
   busy,
   error,
@@ -115,6 +200,7 @@ export function PanelView({
   request,
 }: {
   rows?: number;
+  resources?: Api["resources"];
   view: View | undefined;
   busy: Request | undefined;
   error: boolean;
@@ -143,6 +229,7 @@ export function PanelView({
   const stale = age < 0 || !data || delayed(data.now, now);
   return (
     <section className={css.panel} aria-label="Health">
+      {view && resources && <ResourceCheck read={resources} />}
       <h2>Tool results</h2>
       <p>
         Two consecutive errors from the same tool within 15 minutes count as an

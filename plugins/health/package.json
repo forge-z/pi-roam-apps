@@ -1,9 +1,9 @@
 {
   "name": "forge-health",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
-  "description": "Owner-only tool error tracking in a private session, with optional continuous local checks.",
+  "description": "Owner-only tool error tracking and on-demand Pi server CPU, RAM and disk snapshots in a private session.",
   "keywords": ["pi-roam-plugin"],
   "license": "UNLICENSED",
   "exports": {

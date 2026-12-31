@@ -26,6 +26,8 @@ import {
 } from "./plugin.ts";
 import { Quotas } from "./contract.ts";
 import type { Group } from "./source.ts";
+import type { Window } from "./official.ts";
+import { pace } from "./pace.ts";
 const none = [] as const;
 function VisibleMonitor({ session }: { session: SessionId }) {
   // Wait for the stored choice before mounting the reader, including on reload.
@@ -43,6 +45,38 @@ function VisibleMonitor({ session }: { session: SessionId }) {
     access.rows.some(visible) ? (
     <Monitor key={session} session={session} />
   ) : null;
+}
+const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+  .format;
+function Forecast({
+  row,
+  at,
+  fmt,
+}: {
+  row: Window;
+  at: number;
+  fmt: Intl.DateTimeFormat;
+}) {
+  const p = pace(row, at);
+  return (
+    <div style={{ marginTop: 3, opacity: 0.8 }}>
+      {decimal(100 - row.used)}% left ·{" "}
+      {row.used === 100 ? (
+        "Limit reached"
+      ) : p ? (
+        <>
+          {decimal(p.elapsedPercent)}% of window elapsed
+          <br />
+          {decimal(p.pointsPerHour)} pts/h ·{" "}
+          {p.limitAt !== undefined
+            ? `Est. limit ${fmt.format(p.limitAt)}`
+            : `Est. ${decimal(p.atReset)}% used at reset`}
+        </>
+      ) : (
+        "Pace unavailable · needs a timed window with ≥1 min elapsed"
+      )}
+    </div>
+  );
 }
 function Details({ session }: { session: SessionId }) {
   const hold = useHeld(Quotas, { session }, none);
@@ -99,7 +133,11 @@ function Details({ session }: { session: SessionId }) {
                 }}
               >
                 <span>
-                  {r.label} · {r.used}%
+                  {r.label}
+                  {r.minutes && r.minutes !== 300 && r.minutes !== 10080
+                    ? ` (${r.minutes} min)`
+                    : ""}{" "}
+                  · {r.used}%
                 </span>
                 {r.reset && (
                   <span title="Reset" style={{ opacity: 0.8 }}>
@@ -128,10 +166,15 @@ function Details({ session }: { session: SessionId }) {
                   }}
                 />
               </div>
+              <Forecast row={r} at={g.at} fmt={fmt} />
             </div>
           ))}
         </section>
       ))}
+      <div style={{ marginTop: 6, opacity: 0.7 }}>
+        Estimates use each reading’s timestamp and assume steady use from zero
+        at the start of a fixed window.
+      </div>
     </div>
   );
 }

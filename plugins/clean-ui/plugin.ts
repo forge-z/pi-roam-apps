@@ -15,6 +15,8 @@ export const labels = cleanUIPlugin.messages({
     unavailable: "Pi Clean UI is disabled here and below.",
     group: "Chat & project defaults",
     look: "Pi Clean UI · appearance",
+    accent: "Pi Clean UI · accent",
+    contrast: "Pi Clean UI · contrast",
   },
 });
 export const Availability = cleanUIPlugin.thing("availability", {
@@ -28,13 +30,24 @@ export const Availability = cleanUIPlugin.thing("availability", {
   },
 });
 
+function choice<T extends string>(
+  key: string,
+  options: readonly T[],
+  base: NoInfer<T>,
+) {
+  const value = oneOf(...options);
+  return cleanUIPlugin.preference(key, {
+    version: 1,
+    schema: obj({
+      base: value,
+      overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
+    }),
+    default: { base, overrides: [] },
+  });
+}
 export const looks = ["Clean", "Native"] as const;
-const value = oneOf(...looks);
-export const prefLook = cleanUIPlugin.preference("display-look", {
-  version: 1,
-  schema: obj({
-    base: value,
-    overrides: arr(obj({ workspace: WorkspaceId, value }), { max: 256 }),
-  }),
-  default: { base: "Clean", overrides: [] },
-});
+export const accents = ["Classic", "Blue", "Teal", "Rose"] as const;
+export const contrasts = ["Standard", "High"] as const;
+export const prefLook = choice("display-look", looks, "Clean");
+export const prefAccent = choice("display-accent", accents, "Classic");
+export const prefContrast = choice("display-contrast", contrasts, "Standard");

@@ -2,6 +2,7 @@ import { AssistantEntry, ToolResultEntry } from "@earendil-works/pi-roam/v1";
 import { inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 import type { Period, Snapshot } from "./contract.ts";
+import { emptyCache, recordCache, type Step } from "./cache.ts";
 
 function timing(values: number[]) {
   const samples = values.length;
@@ -73,6 +74,7 @@ function add(
 }
 
 const modelAmounts = () => ({
+  cache: emptyCache(),
   total: amount(),
   provider: amount(),
   estimated: amount(),
@@ -109,6 +111,7 @@ export function aggregate(period: Period, at: number) {
   let scanned = 0,
     excluded = 0;
   let earliest: number | undefined, latest: number | undefined;
+  let newer: Step | undefined;
 
   // Replayed context and compaction summaries are not requests.
   function record(entry: EntryRecord) {
@@ -119,6 +122,9 @@ export function aggregate(period: Period, at: number) {
     const assistant = m.role === "assistant" && AssistantEntry.is(entry);
     const tool = m.role === "toolResult" && ToolResultEntry.is(entry);
     if (!plugin && !assistant && !tool) return;
+    // Never bridge a skipped or incomplete request, even across page boundaries.
+    const later = newer;
+    if (assistant) newer = undefined;
     if (!valid(m.timestamp) || m.timestamp === 0 || m.timestamp > at) {
       excluded++;
       return;
@@ -140,14 +146,21 @@ export function aggregate(period: Period, at: number) {
       if (m.stopReason === "aborted") counts.aborted++;
       if (m.stopReason === "length") counts.limited++;
       if (m.stopReason === "deferred") counts.deferred++;
-      const model = models.add(
-        `${label(m.provider)} / ${label(m.model)}`,
-        m.stopReason === "error",
-        m.durationMs,
-      );
+      const name = `${label(m.provider)} / ${label(m.model)}`;
+      const model = models.add(name, m.stopReason === "error", m.durationMs);
       if (valid(m.durationMs)) times.push(m.durationMs);
       const u = m.usage;
       if (!u) return;
+      newer = recordCache(
+        sums.cache,
+        model.cache,
+        u,
+        name,
+        ["stop", "toolUse", "length"].includes(m.stopReason)
+          ? m.timestamp
+          : undefined,
+        later,
+      );
       add(sums.input, u.input);
       add(sums.output, u.output);
       add(sums.read, u.cacheRead);

@@ -12,10 +12,21 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect } from "react";
 import { display, useDisplay } from "./display.tsx";
-import { Availability, labels, looks, prefLook } from "./plugin.ts";
+import {
+  accents,
+  Availability,
+  contrasts,
+  labels,
+  looks,
+  prefAccent,
+  prefContrast,
+  prefLook,
+} from "./plugin.ts";
 import css from "./web.module.css";
 
-// One marker per page. Pi owns light/dark mode, the composer and every plugin slot.
+const palette = { Classic: "", Blue: css.blue, Teal: css.teal, Rose: css.rose };
+
+// One theme per page. Pi owns light/dark mode, the composer and every plugin slot.
 function Appearance() {
   const page = usePageView();
   const here =
@@ -23,6 +34,8 @@ function Appearance() {
       ? page.path.at(-1)
       : undefined;
   const look = useDisplay(prefLook);
+  const accent = useDisplay(prefAccent);
+  const contrast = useDisplay(prefContrast);
   const access = useHeld(
     ThingsList,
     here?.present && look === "Clean"
@@ -40,9 +53,12 @@ function Appearance() {
   useLayoutEffect(() => {
     if (!enabled) return;
     const classes = document.documentElement.classList;
-    classes.add(css.clean);
-    return () => classes.remove(css.clean);
-  }, [enabled]);
+    const styles = [css.clean];
+    if (palette[accent]) styles.push(palette[accent]);
+    if (contrast === "High") styles.push(css.high);
+    classes.add(...styles);
+    return () => classes.remove(...styles);
+  }, [enabled, accent, contrast]);
   return null;
 }
 
@@ -55,12 +71,9 @@ export default defineFacet((_host, self) => {
     views: [],
     hiddenLine: labels.message("unavailable"),
   });
-  display(
-    self,
-    prefLook,
-    labels.message("group"),
-    labels.message("look"),
-    looks,
-  );
+  const group = labels.message("group");
+  display(self, prefLook, group, labels.message("look"), looks);
+  display(self, prefAccent, group, labels.message("accent"), accents);
+  display(self, prefContrast, group, labels.message("contrast"), contrasts);
   pageHold(self, Appearance);
 });

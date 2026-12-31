@@ -17,9 +17,17 @@ import {
   admitOwner,
   ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
-import { action, Continuous, Gate, Review, snapshot } from "./contract.ts";
+import {
+  action,
+  Continuous,
+  Gate,
+  Resources,
+  Review,
+  snapshot,
+} from "./contract.ts";
 import { Availability, health, prefRows } from "./plugin.ts";
 import { requirePrivate } from "./private.ts";
+import { readResources } from "./resources.ts";
 import { type Cursor, watches } from "./watch.ts";
 
 // Both modes use exactly the same server-only worker projection and checks.
@@ -87,6 +95,19 @@ const Store = health.local("watches", {
 export default defineFacet((host, facet) => {
   thingServer(host, Availability, { implement: () => ({}) });
   facet.contribute(Preferences, [prefRows]);
+  host.serve(
+    Resources,
+    ({ session }) => ({
+      read: async (_, ctx) => {
+        const { agentThing } = await requirePrivate(session, ctx);
+        const result = await readResources(ctx.abortSignal);
+        if ((await requirePrivate(session, ctx)).agentThing !== agentThing)
+          throw Error("Session changed");
+        return result;
+      },
+    }),
+    { admit: admitOwner, untraced: true },
+  );
   host.serve(
     Store,
     (_, self) => {

@@ -11,14 +11,14 @@ export const periods: Record<Period, string> = {
   sample: "All sampled",
 };
 const count = new Intl.NumberFormat("en-US").format;
-const latency = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 })
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 })
   .format;
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
   maximumFractionDigits: 6,
 }).format;
-const ms = (n?: number) => (n === undefined ? "—" : `${latency(n)} ms`);
+const ms = (n?: number) => (n === undefined ? "—" : `${decimal(n)} ms`);
 const money = (n: number) => (n > 0 && n < 0.000001 ? "< $0.000001" : usd(n));
 type Group = Snapshot["models"][number] | Snapshot["tools"][number];
 function Groups({ rows, title }: { rows: Group[]; title: string }) {
@@ -46,6 +46,9 @@ function Groups({ rows, title }: { rows: Group[]; title: string }) {
             {"total" in row && (
               <>
                 {amount("Reported tokens", row.total, count)}
+                {row.cache.samples > 0 && (
+                  <CacheSummary cache={row.cache} requests={count} compact />
+                )}
                 {amount("Provider USD", row.provider, count, money)}
                 {amount("Estimated USD", row.estimated, count, money)}
               </>
@@ -72,6 +75,65 @@ function amount(
         </small>
       </span>
     </div>
+  );
+}
+function CacheSummary({
+  cache: c,
+  requests,
+  compact = false,
+}: {
+  cache: Snapshot["cache"];
+  requests: number;
+  compact?: boolean;
+}) {
+  if (!c.samples)
+    return <p>Unknown · no complete, nonempty prompt counters.</p>;
+  return (
+    <>
+      <div className={s.line}>
+        <span>Cache read share</span>
+        <strong>{decimal((100 * c.read) / c.prompt)}%</strong>
+      </div>
+      <small>
+        {count(c.read)} read / {count(c.prompt)} prompt tokens · {c.samples}/
+        {requests} requests covered
+      </small>
+      {!compact && (
+        <p>
+          {count(c.prompt - c.read)} not read from cache, including{" "}
+          {count(c.write)} written. New input is not necessarily waste.
+        </p>
+      )}
+      {c.pairs ? (
+        <>
+          <div className={s.line}>
+            <span>Possible repeat · est. tokens</span>
+            <strong>{count(c.reprocessed)}</strong>
+          </div>
+          <small>
+            {c.drops}/{c.pairs} comparable pairs lost cache coverage
+          </small>
+          {c.drops > 0 &&
+            amount("Repeat share · est. USD", c.exposure, c.drops, money)}
+          {!compact && c.drops > 0 && (
+            <p>
+              Assumes the cached prefix stayed the same between consecutive
+              requests to the same model. Check for changes in instructions,
+              tools or context after compaction. USD prorates catalog input and
+              write costs (priced drops / drops). Do not add it to totals or
+              treat it as proven waste.
+            </p>
+          )}
+        </>
+      ) : (
+        !compact && (
+          <p>
+            Possible repeat unknown · no comparable pair with earlier reads or
+            writes. Zero counters may be placeholders.
+          </p>
+        )
+      )}
+    </>
   );
 }
 function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
@@ -156,6 +218,10 @@ function Report({ data: d, limit }: { data: Snapshot; limit: Limit }) {
               a placeholder. — means unavailable.
             </small>
             {tokens.map(([name, data]) => amount(name, data, d.requests))}
+          </section>
+          <section>
+            <h3>Prompt cache</h3>
+            <CacheSummary cache={d.cache} requests={d.requests} />
           </section>
           <section>
             <h3>Model costs · USD</h3>

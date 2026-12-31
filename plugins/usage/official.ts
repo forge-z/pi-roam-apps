@@ -1,4 +1,9 @@
-export type Window = { label: string; used: number; reset?: number };
+export type Window = {
+  label: string;
+  used: number;
+  reset?: number;
+  minutes?: number;
+};
 function obj(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -22,7 +27,7 @@ export function windows(
     const w = obj(rate[key]);
     const [minutes, used, seconds] = codex
       ? [w.windowDurationMins, w.usedPercent, w.resetsAt]
-      : [undefined, w.used_percentage, w.resets_at];
+      : [key === "five_hour" ? 300 : 10080, w.used_percentage, w.resets_at];
     const label =
       minutes === 300 ? "5h" : minutes === 10080 ? "Weekly" : fallback;
     if (
@@ -38,8 +43,18 @@ export function windows(
     }
     if (typeof seconds !== "number" || !Number.isSafeInteger(seconds)) continue;
     const reset = seconds * 1000;
-    if (reset > now && reset < now + 366 * 86400000)
-      rows.push({ label, used, reset });
+    if (reset > now && reset < now + 366 * 86400000) {
+      const row: Window = { label, used, reset };
+      // Never infer Codex duration from primary/secondary or the time left.
+      if (
+        typeof minutes === "number" &&
+        Number.isSafeInteger(minutes) &&
+        minutes > 0 &&
+        minutes <= 366 * 1440
+      )
+        row.minutes = minutes;
+      rows.push(row);
+    }
   }
   return rows;
 }

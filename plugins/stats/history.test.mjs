@@ -145,3 +145,19 @@ test("cancellation and main changes discard an in-flight page without another re
     assert.equal(calls, 2);
   }
 });
+
+test("cache pairs cross pages but never cross the fork boundary", async () => {
+  const main = fixture(150, (i) => {
+    if (i < 124) return {};
+    const message = assistant({
+      model: "demo",
+      stopReason: "stop",
+      usage: { input: 10, cacheRead: 0, cacheWrite: 30 },
+    });
+    return i === 126 ? { ...message, conversationId: 2 } : message;
+  });
+  const d = await scanHistory(main, "day", 250, ctx, active, at);
+  assert.equal(d.inherited, true);
+  assert.equal(d.cache.pairs, 1);
+  assert.equal(d.cache.reprocessed, 30);
+});

@@ -1,7 +1,7 @@
 {
   "name": "forge.health",
   "title": "Pi Health",
-  "version": "0.2.7",
-  "description": "Owner-only tool error tracking in a private session, with optional continuous local checks.",
+  "version": "0.3.0",
+  "description": "Owner-only tool error tracking and on-demand Pi server CPU, RAM and disk snapshots in a private session.",
   "requires": ["pi.coding", "pi.transcript", "pi.harness"]
 }

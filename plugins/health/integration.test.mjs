@@ -2,6 +2,8 @@ import { Availability } from "./plugin.ts";
 import { ThingsList, until } from "@earendil-works/pi-roam/v1";
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -28,7 +30,7 @@ import {
   SessionWorkspace,
   SessionControl,
 } from "@earendil-works/pi-roam/v1/sessions";
-import { Continuous, Gate, Review } from "./contract.ts";
+import { Continuous, Gate, Resources, Review } from "./contract.ts";
 import { empty, update } from "./core.ts";
 
 test(
@@ -92,6 +94,31 @@ test(
         ctx,
       );
     const visitor = await server.client(guest, ctx);
+    // The server is in-process. Read only synthetic counters, never test hardware.
+    let probes = 0;
+    t.mock.method(os, "cpus", () => [
+      {
+        model: "private",
+        times: {
+          user: ++probes * 10,
+          nice: 0,
+          sys: 0,
+          irq: 0,
+          idle: probes * 30,
+        },
+      },
+    ]);
+    t.mock.method(os, "totalmem", () => 1024);
+    t.mock.method(os, "freemem", () => 512);
+    t.mock.method(fs, "statfs", async () => ({ blocks: 400, bfree: 100 }));
+    for (const as of [visitor, server.host])
+      await assert.rejects(
+        as.root(
+          async (root) =>
+            (await root.get(Resources, { session })).read({}, root),
+          ctx,
+        ),
+      );
     for (const action of ["start", "status", "stop"]) {
       await assert.rejects(control(action, visitor));
       await assert.rejects(control(action, server.host));
@@ -132,9 +159,15 @@ test(
         (async () => (await root.get(Gate, { session })).scan({}, root))(),
       );
       const review = await root.get(Review, args);
+      const meter = await root.get(Resources, { session });
+      const check = () => meter.read({}, root);
       const sample = (begin = false) => review.sample({ begin }, root);
       await assert.rejects(sample());
       assert.deepEqual((await sample(true)).events, []);
+      assert.equal(probes, 0);
+      const { at, ...reading } = await check();
+      assert.ok(Number.isSafeInteger(at));
+      assert.deepEqual(reading, { cpu: 25, ram: 50, disk: 75 });
       await run("After");
       // Leave the watch entirely alone for its first interval, then read only
       // the server snapshot. Allow a slow test worker time to answer.
@@ -144,6 +177,7 @@ test(
         await delay(100);
         watched = await control("status");
       }
+      assert.equal(probes, 2); // Even a continuous watch never reads resources.
       assert.equal(watched.data.observed, 3);
       assert.deepEqual(
         watched.data.history.map((e) => e.state),
@@ -200,6 +234,7 @@ test(
           ).hideThing({ thing: rows[0].thing, shown }, root);
         }, ctx);
       await toggle(false);
+      await assert.rejects(check());
       await assert.rejects(sample(true));
       await assert.rejects(control("status"));
       await assert.rejects(control("start"));
@@ -220,11 +255,14 @@ test(
       });
       const thing = access.answer.value.agentThing;
       await place.setRole({ party, thing, role: "viewer" }, root);
+      await assert.rejects(check());
       await assert.rejects(control("status"));
       await assert.rejects(control("start"));
       await place.unsetRole({ party, thing }, root);
       assert.equal((await control("status")).state, "off");
       await place.setRole({ party, role: "viewer" }, root);
+      await assert.rejects(check());
+      assert.equal(probes, 2);
       await assert.rejects(control("start"));
       await assert.rejects(control("status"));
       await assert.rejects(sample());

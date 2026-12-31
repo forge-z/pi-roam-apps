@@ -1,8 +1,14 @@
 # Pi Usage
 
-[Português](README.pt-BR.md) · 0.1.9 · Pi Roam 1.12.0, Linux, single trusted server account. Disabled until configured. Shows provider-reported **percent used**, not estimated token cost. No Pi OAuth credential access. Each CLI uses its own subscription login, which can differ from Pi's.
+[Português](README.pt-BR.md) · 0.2.0 · Pi Roam 1.12.0, Linux, single trusted server account. Disabled until configured. Shows provider-reported **percent used**, not estimated token cost. No Pi OAuth credential access. Each CLI uses its own subscription login, which can differ from Pi's.
 
 Open the existing cost figure for monochrome bars, sample time and reset times (browser time). Integration targets Pi 1.12's cost popup DOM, not a supported detail slot. It disappears if the markup changes. Only the Pi owner can read the web remote. With Pi Telegram 0.26.1, Status (`/status` or menu) includes the same available quotas in verified private owner sessions, with resets in São Paulo time. Enabling a source also shares those counters with all such linked Telegram chats unless hidden in Telegram 0.26.1+. Telegram retains sent messages. No extra buttons or agent tools.
+
+## Quota pace · 0.2.0
+
+The web popup shows the percentage left for each reported window. Where the source provides a reset and duration (Codex `windowDurationMins` or Claude `five_hour` / `seven_day`), it also compares use with the fraction of the window elapsed. **pts/h** means percentage points used per hour. At this average rate the popup estimates when you would reach the limit, or how much you would use by reset. For example, 50% used two hours into a five-hour window means 25 points/hour and an estimated two hours to the limit.
+
+These are **linear estimates**, not provider forecasts: they assume a fixed window starting at zero and steady use. Rolling limits, bursts or delayed counters may not follow that pattern. Calculations use the displayed sample time, not the time you reopen a cached reading. Missing or inconsistent timing, or less than one minute elapsed, means no projection. No token costs, saved history, extra requests or new Telegram fields are involved. Existing refresh and opt-in rules still apply.
 
 ## Optional setup
 

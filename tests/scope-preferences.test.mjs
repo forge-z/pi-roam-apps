@@ -15,7 +15,7 @@ import {
 
 // Baselines are intentional. An upgrade must not change an existing form or turn on work.
 const defaults = {
-  "clean-ui": { Look: "Clean" },
+  "clean-ui": { Look: "Clean", Accent: "Classic", Contrast: "Standard" },
   crm: { First: "Pipeline" },
   goals: { Turns: "3", Minutes: "10", Tokens: "60000" },
   health: { Rows: "30" },

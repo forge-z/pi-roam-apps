@@ -1,6 +1,6 @@
 # Pi Stats
 
-[English](README.md) · [Instalação](SKILL.md) · 0.2.8 · Pi Roam 1.12.0
+[English](README.md) · [Instalação](SKILL.md) · 0.3.0 · Pi Roam 1.12.0
 
 Em uma sessão exclusiva do proprietário, abra **Stats** na barra lateral ou no menu do celular (em **Tools** quando agrupado). Também há o comando **Open Stats**. Por padrão, **Read stats** consulta as últimas 24 horas entre os 250 registros mais recentes. Escolher um período ou um limite (**Entry limit**) inicia uma nova leitura, assim como **Refresh**. Para consultar mais registros, escolha **2,500** ou **10,000**. **Cancel** interrompe a leitura e descarta o resultado. Não há coleta em segundo plano.
 
@@ -12,6 +12,14 @@ Em uma sessão exclusiva do proprietário, abra **Stats** na barra lateral ou no
 - A latência usa os valores disponíveis de `durationMs`, inclusive de falhas: tempo da resposta completa ou da ferramenta, não até o primeiro token nem do turno inteiro. Com amostra par, a mediana é a média dos dois valores centrais. O p90 usa a posição de 90% arredondada para cima. Os cálculos usam todas as amostras válidas das páginas lidas, e não a média dos percentis de cada página. As barras comparam as contagens com a maior do grupo. Cada lista mantém os primeiros 64 nomes distintos e agrupa os demais em **(additional labels)**.
 - Cada contador de tokens do modelo tem cobertura própria. O total informado não é recalculado. Raciocínio e imagens fazem parte da saída; gravações de 1h fazem parte das gravações de cache. Zero pode ser o padrão do provedor. O consumo das ferramentas fica de fora. **—** indica ausência de dados válidos.
 - Em dólares, `usage.cost.total` com `totalFromProvider: true` é informado pelo provedor. Nos demais casos, só valores positivos entram como estimativa de catálogo. Zero estimado pode indicar preço desconhecido. O painel também detalha o total informado de tokens e as duas fontes de custo por provedor e modelo. Não use a soma como fatura nem como consumo da assinatura.
+
+## Cache de prompts · 0.3.0
+
+**Cache read share** divide os tokens lidos do cache pelo total de tokens de prompt (`input + cacheRead + cacheWrite`). Só entram requisições com os três contadores válidos e soma positiva. As gravações de 1h não entram duas vezes. Confira a cobertura: os totais independentes acima podem incluir registros parciais. Zero leituras não comprova falha nem suporte a cache.
+
+**Possible repeat** sinaliza queda no reaproveitamento entre requisições consecutivas na ordem dos registros, com o mesmo provedor e modelo. A hipótese é que o prefixo anterior em cache (leituras + gravações) continuou no prompt. Conta-se a diferença positiva entre esse prefixo e a leitura seguinte, limitada à entrada mais as gravações da segunda requisição. Cada requisição só pode contribuir uma vez como a segunda do par. A comparação exige prefixo anterior em cache, horários em ordem, contadores completos, nomes identificáveis e respostas normais (inclusive chamadas de ferramenta e limites de tamanho). Sem par comparável, o valor é desconhecido. Veja as quedas por modelo em **Models**.
+
+**Repeat share · est. USD** aplica essa proporção dos tokens não lidos do cache ao custo de catálogo da entrada e das gravações da segunda requisição. A cobertura mostra quantas quedas têm preços válidos. Preço ausente ou zero para um componente com tokens indica custo desconhecido. Não some a estimativa ao custo total. Compactação, expiração ou mudanças intencionais no prefixo podem explicar a queda. Confira se as instruções ou ferramentas variam entre requisições. O Stats não analisa o conteúdo do prompt, não comprova cobrança em duplicidade nem prevê economia.
 
 ## Acesso e retenção
 

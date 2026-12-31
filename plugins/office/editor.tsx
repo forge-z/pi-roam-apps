@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import type { PanelInput, PanelState, Request } from "./contract.ts";
 import { fileFormat } from "./format.ts";
+import { Sheet } from "./sheet.tsx";
 import { cellAt, paragraphAt, slideAt, type Position } from "./shortcuts.ts";
 import css from "./web.module.css";
 type Format = Request["format"];
@@ -97,6 +98,7 @@ export function Editor({
     pages: number;
     warning: string;
   }>();
+  const [table, display] = useState<PanelState["grid"]>();
   const [nativeWidth, size] = useState(0);
   const [zoom, magnify] = useState(0);
   const form = useRef<HTMLFieldSetElement>(null);
@@ -145,6 +147,7 @@ export function Editor({
   function clearDocument() {
     reset();
     show(undefined);
+    display(undefined);
     picture(undefined);
     magnify(0);
   }
@@ -188,9 +191,14 @@ export function Editor({
         prev?.revision !== r.revision || prev?.active !== r.active;
       if (changed || (refresh && r.active && r.content === undefined))
         clearDocument();
-      const { download, content, field, image, pages, ...meta } = r;
+      const { download, content, field, image, pages, grid, ...meta } = r;
       const warning = r.warning ?? "";
+      if (input.action === "grid" && !changed) {
+        picture(undefined);
+        display(grid);
+      }
       if (input.action === "visual" && !changed) {
+        display(undefined);
         if (image && pages) {
           const page = input.page ?? 1;
           picture({ data: image.data, page, pages, warning });
@@ -202,7 +210,9 @@ export function Editor({
       say(
         input.action === "visual" && !image
           ? "Visual preview unavailable. Showing text instead."
-          : r.status,
+          : input.action === "grid" && !grid
+            ? "Table preview unavailable. Refresh or use the text preview."
+            : r.status,
       );
       if (content !== undefined) show({ content, warning });
       if (!changed && field !== undefined && input.target && r.taken) {
@@ -465,6 +475,15 @@ export function Editor({
       {creating ? null : active && format ? (
         <>
           <div className={css.actions}>
+            {format === "xlsx" && (
+              <button
+                disabled={busy}
+                aria-pressed={!!table}
+                onClick={() => (table ? display(undefined) : act("grid"))}
+              >
+                {table ? "Show text" : "Table preview"}
+              </button>
+            )}
             <button
               disabled={busy}
               aria-pressed={!!visual}
@@ -519,10 +538,17 @@ export function Editor({
                 )}
               </>
             ) : (
-              <strong>Text preview</strong>
+              <strong>{table ? "Table preview" : "Text preview"}</strong>
             )}
           </div>
-          {visual ? (
+          {table ? (
+            <Sheet
+              key={table.sheet}
+              grid={table}
+              busy={busy}
+              select={(sheet) => act("grid", { sheet })}
+            />
+          ) : visual ? (
             <div className={css.picture} key={visual.page}>
               <img
                 onLoad={(e) => size(e.currentTarget.naturalWidth)}

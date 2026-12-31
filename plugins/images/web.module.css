@@ -1,0 +1,127 @@
+.editor {
+  box-sizing: border-box;
+  margin-inline: auto;
+  max-height: 100%;
+  width: min(100%, 40rem);
+  overflow: auto;
+  padding: 16px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  --edge: color-mix(in srgb, currentColor 26%, transparent);
+  --surface: color-mix(in srgb, currentColor 8%, transparent);
+}
+.editor,
+.editor fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.editor fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+.editor :is(h2, h3, p) {
+  margin: 0;
+  font-size: 1em;
+}
+.editor h2 {
+  font-size: 1.2em;
+}
+.editor p {
+  font-size: 0.925em;
+  opacity: 0.85;
+}
+.editor [role="alert"] {
+  font-weight: 600;
+  opacity: 1;
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.row :is(h2, h3) {
+  margin-inline-end: auto;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+  gap: 10px;
+}
+.fields label {
+  min-width: 0;
+}
+.editor :is(input[type="number"], input[type="range"], select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 0;
+}
+.editor :is(input[type="number"], select, button, a) {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 8px;
+  background-color: transparent;
+  min-height: 42px;
+}
+.editor option {
+  color: CanvasText;
+  background-color: Canvas;
+}
+.editor :is(button, a) {
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.editor .primary {
+  background-color: var(--surface);
+  font-weight: 600;
+}
+.editor :is(button, a):hover,
+.editor input:invalid {
+  border-color: currentColor;
+}
+.editor :disabled:not(fieldset) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.frame,
+.editor img {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  background: repeating-conic-gradient(var(--surface) 0 25%, transparent 0 50%)
+    0 / 16px 16px;
+}
+.editor img {
+  object-fit: contain;
+  max-height: 35vh;
+}
+.frame {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.frame span {
+  pointer-events: none;
+  position: absolute;
+  outline: 2px solid white;
+  outline-offset: -2px;
+  box-shadow:
+    0 0 0 100vmax #0008,
+    inset 0 0 0 3px #0008;
+}

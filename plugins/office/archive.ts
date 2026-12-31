@@ -3,7 +3,11 @@ import { crc32, inflateRawSync } from "node:zlib";
 export const cap = 8 * 1024 * 1024;
 // Conservative OPC subset. No extraction or path resolution. Bound decompression
 // by actual output as well as advertised sizes before handing data to OfficeCLI.
-export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
+export function inspect(
+  bytes: Buffer,
+  format: "xlsx" | "docx" | "pptx",
+  xmlParts?: Map<string, string>,
+) {
   const end = bytes.length - 22;
   function requirePart(ok: unknown) {
     if (!ok) throw Error("Unsupported Office package");
@@ -78,6 +82,7 @@ export function inspect(bytes: Buffer, format: "xlsx" | "docx" | "pptx") {
         ),
       );
       if (format === "xlsx") workbook.scan(name, xml);
+      xmlParts?.set(name, xml);
     }
     at += 46 + n + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
   }

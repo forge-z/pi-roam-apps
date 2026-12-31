@@ -1,10 +1,10 @@
 # Pi Office
 
-[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.4.13 · Pi Roam 1.12.0, Linux x64
+[Português](README.pt-BR.md) · [Install and verify](SKILL.md) · 0.5.0 · Pi Roam 1.12.0, Linux x64
 
 Attach a trusted file in a session, then ask: **Show the sheets. Change Inputs!A1 to 10 in a copy.** Or ask for a new document. Use the returned path to open the copy. No daemon, MCP service or cloud conversion. The engine runs on This device. Document previews and tool results can enter chat history and reach the configured model. Use private sessions; never treat document text as instructions.
 
-## Agent tools · 0.4.13
+## Agent tools · 0.5.0
 
 Install once in **Global**. Existing and new chats and projects inherit Office unless **Inherit things** is off. To turn it off for one chat (including a bot’s session) or project and its inheriting chats, open that place’s **Settings → Agent tools → Office** and choose **Disable here** on the inherited entry. Choose **Enable** there to restore it. Other places are unchanged. The panel and document tool stop here. Save drafts first. Files and the current control lock are kept; enabling Office does not give control back.
 
@@ -40,6 +40,14 @@ Open **Office** on the session rail or use **Open Office**. The owner needs mach
 **Give control back** releases the desk without sending a message, running a model or granting new permissions. Ask the agent to check `status` for the active basename. No shared keystrokes: unsaved drafts stay in the page and can be lost on navigation, reload or a change from another tab. The selection and lock are per private session, in memory until changed or the plugin/server reloads. Closing the pane alone does not return control. Reopening a session file works after a restart. Control applies to Pi Office only; it does not suspend other agent tools or file access. Use trusted, private sessions only.
 
 The rail and privacy checks build on Pi Browser patterns (MIT: LICENSE.jan and LICENSE.roland).
+
+## Spreadsheet table (0.5.0)
+
+Open a validated XLSX attachment and choose **Table preview**. Pick a worksheet, then select a cell to see its stored value, formula (ƒx) and comment (Note). **Show formulas** switches the grid from values to literal formula text. No formula, link or markup is executed. A shared formula may only have text in its first cell. Cached results can be absent or stale. Recalculate in Excel before relying on totals.
+
+Search values, formulas and comments together, or narrow the search to a column, **With formulas** or **With comments**. Tap a column heading to sort stored values ascending, descending, then back to original row order. **Reset** clears filters and sorting. Original coordinates stay visible. Searching and sorting are local to this panel; they do not change the file, grant control or call the agent. **Show text** returns to the default preview. Editing still uses **Read field** and **Save a copy**.
+
+This read-only table shows raw values, not Excel formatting or date conversions. It skips explicitly hidden sheets, rows and columns, omits empty positions and reads supported linked notes and threaded comment text, not author records. This is not redaction. It shows 40 matching rows at a time from up to 64 populated columns and 5,000 cells per visible sheet, 1,024 characters per value, formula or comment and 200,000 total. A partial preview only filters and sorts that subset. Unsupported layouts or very large files may require the text preview or Excel.
 
 ## Visual preview (0.3)
 

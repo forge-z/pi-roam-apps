@@ -1,0 +1,90 @@
+.box {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px;
+  min-width: 0;
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+.box p {
+  margin: 0;
+  border-inline-start: 3px solid #d97706;
+  padding-inline-start: 10px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.row span {
+  min-width: 4em;
+  text-align: center;
+}
+.row button {
+  font: inherit;
+  color: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  flex: 1 1 auto;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: transparent;
+  cursor: pointer;
+}
+.row .primary {
+  color: #fff;
+  background: #175c89;
+  font-weight: 600;
+}
+.row button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.row button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.box :focus-visible {
+  outline: 3px solid #3999db;
+  outline-offset: 2px;
+}
+.stage {
+  position: relative;
+  background: radial-gradient(ellipse at top, #233d52, #0e1924);
+  color: #e4f6ff;
+  border-radius: 14px;
+}
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: clamp(210px, 42dvh, 620px);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  border-radius: inherit;
+}
+.stage canvas:active {
+  cursor: grabbing;
+}
+.badge,
+.error {
+  position: absolute;
+  pointer-events: none;
+  background: #0c1a2bd9;
+  border-radius: 8px;
+  padding: 4px 8px;
+  left: 10px;
+  top: 10px;
+  font-size: 0.85em;
+}
+.error {
+  top: 40%;
+  right: 10px;
+}

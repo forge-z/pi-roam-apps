@@ -1,0 +1,20 @@
+{
+  "name": "forge-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rotate and zoom local STL, OBJ and simple faceted STEP models in the browser without uploading them.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}

@@ -1,10 +1,10 @@
 # Pi Office
 
-[English](README.md) · [Instalar e verificar](SKILL.md) · 0.4.13 · Pi Roam 1.12.0, Linux x64
+[English](README.md) · [Instalar e verificar](SKILL.md) · 0.5.0 · Pi Roam 1.12.0, Linux x64
 
 Anexe um arquivo confiável e peça: **Mostre as abas. Altere Inputs!A1 para 10 em uma cópia.** Também é possível criar um documento. Abra a cópia pelo caminho devolvido. Sem serviço permanente, MCP ou conversão na nuvem. O motor roda em This device. Prévias e resultados podem ir para o histórico e para o modelo configurado. Prefira sessões privadas. Texto do documento não é instrução.
 
-## Ferramentas do agente · 0.4.13
+## Ferramentas do agente · 0.5.0
 
 Instale uma vez em **Global**. Chats e projetos atuais e novos herdam Office, salvo quando **Inherit things** está desligado. Para desativar em um chat (inclusive na sessão de um bot) ou em um projeto e nos chats que herdam dele, abra **Settings → Agent tools → Office** nesse local e escolha **Disable here** na opção herdada. Use **Enable** no mesmo local para reativar. Nada muda nos demais locais. O painel e a ferramenta de documentos ficam indisponíveis. Salve os rascunhos antes. Os arquivos e o controle manual são mantidos. Reativar o Office não devolve o controle ao agente.
 
@@ -40,6 +40,14 @@ Abra **Office** na barra da sessão ou use **Open Office**. O dono precisa de Us
 **Give control back** devolve o controle sem enviar mensagem, acionar IA ou conceder permissões. Peça ao agente que consulte `status` para saber qual arquivo está ativo. Rascunhos não são compartilhados e podem ser perdidos ao navegar, recarregar ou alterar em outra aba. A seleção e o controle ficam na memória da sessão privada até uma mudança ou recarga do plugin ou servidor. Fechar o painel não devolve o controle. Os arquivos continuam disponíveis após reiniciar. A pausa só vale no Pi Office, não em outras ferramentas ou acessos aos arquivos. Use apenas em sessões privadas confiáveis.
 
 Atalho e verificações de privacidade seguem padrões do Pi Browser (MIT: LICENSE.jan e LICENSE.roland).
+
+## Planilha em tabela (0.5.0)
+
+Abra um XLSX validado e escolha **Table preview**. Selecione a aba e toque numa célula para ver o valor armazenado, a fórmula (ƒx) e o comentário (Note). **Show formulas** troca os valores pelo texto das fórmulas. O painel não executa fórmulas, links nem marcação. Em fórmulas compartilhadas, só a primeira célula pode ter o texto. Os resultados em cache podem faltar ou estar desatualizados. Recalcule no Excel antes de confiar nos totais.
+
+Busque em valores, fórmulas e comentários ou restrinja a busca a uma coluna, a células com fórmulas (**With formulas**) ou com comentários (**With comments**). Toque no cabeçalho da coluna para ordenar pelos valores armazenados: ordem crescente, decrescente e depois a ordem original das linhas. **Reset** limpa filtros e ordenação. A tabela mantém as coordenadas originais. A busca e a ordenação ficam no painel, sem alterar o arquivo, transferir o controle ou chamar o agente. **Show text** volta à prévia padrão. Para editar, continue usando **Read field** e **Save a copy**.
+
+A tabela é só para leitura e mostra os valores brutos, sem aplicar formatação ou converter datas. Omite posições vazias, abas, linhas e colunas marcadas como ocultas. Lê o texto das notas e conversas de comentários compatíveis vinculadas à aba, sem consultar o cadastro de autores. Isso não equivale a anonimizar o arquivo. Mostra 40 linhas por vez, até 64 colunas preenchidas e 5.000 células por aba visível, com até 1.024 caracteres por valor, fórmula ou comentário e 200 mil no total. Na prévia parcial, filtros e ordenação só consideram esse recorte. Para arquivos grandes ou estruturas incompatíveis, use a prévia textual ou o Excel.
 
 ## Prévia visual (0.3)
 

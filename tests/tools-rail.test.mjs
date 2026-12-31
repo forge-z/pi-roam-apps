@@ -19,6 +19,8 @@ const names = [
   "skills",
   "health",
   "crm",
+  "viewer",
+  "images",
 ];
 const fixture =
   "data:text/javascript," +

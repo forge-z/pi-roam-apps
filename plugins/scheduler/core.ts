@@ -261,7 +261,7 @@ export function openAgenda(
         return "A delivery watch requires a daily window.";
       const count = runs ?? 1;
       const limit = watch
-        ? grid(clock).slots
+        ? Math.min(48, grid(clock).slots)
         : mode === "window"
           ? Math.min(930, 30 * grid(clock).slots)
           : 30;

@@ -62,6 +62,9 @@ test("dedicated bounded proposals are inert; only exact private review can activ
     { when: "daily 07:00" },
   ])
     assert.doesNotMatch(manage({ ...input, ...patch }), /Pending/);
+  const dense = { ...input, when: "daily 07:00-09:00/1m" };
+  assert.doesNotMatch(manage({ ...dense, runs: 49 }), /Pending/);
+  assert.match(setup(db, "dense").manage({ ...dense, runs: 48 }), /Pending/);
   propose();
   assert.doesNotMatch(manage(input), /Pending/);
   const grant = approval();

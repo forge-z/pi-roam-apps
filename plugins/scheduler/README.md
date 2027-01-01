@@ -66,9 +66,9 @@ As in [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), only a matc
 
 **0.7.0** · Choose the first occurrence within 365 days. Details return the full body once. List previews use up to 90 Unicode code points.
 
-## Daily AI windows · 0.7.0
+## Daily AI windows · 0.15.0
 
-One proposal, one agenda slot. Example: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Both endpoints count. Starting at 07:00 this covers a full day; if approved mid-day it starts at the next slot and the remaining count carries into the following day. Choose 30, 60 or 120 minutes, aligned endpoints on the same day. Local clocks skip missing times and run a repeated time only once.
+Use one schedule for any positive whole-minute interval. For example, `when: "daily 08:00-09:00/20m"`, `runs: 4`, `zone: "America/Sao_Paulo"` covers 08:00, 08:20, 08:40 and 09:00 if approved before 08:00. Use the last aligned time on the same day as the inclusive end. Later approval starts at the next slot and carries the remaining count into the following day. Local clocks skip missing times and run a repeated time only once.
 
 `runs` is the explicit **total**, not a daily count. Maximum: 30 × slots per full day, capped at 930. No automatic renewal. Each slot can start a separate AI conversation and incur charges, even if no message is sent. Windows require Pi Telegram 0.21.0 or later and owner approval in separate mode. Never authorize via a clarification button. Fixed schedules keep the 30-run cap. Literal reminders do not accept windows.
 

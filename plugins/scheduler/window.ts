@@ -2,7 +2,7 @@
 // dispatch time: a late check must not shift the remaining appointments.
 export function grid(clock: string) {
   const m =
-    /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)\/(30|60|120)m$/.exec(
+    /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)\/([1-9]\d{0,3})m$/.exec(
       clock,
     );
   if (!m) throw Error("Bad window");
@@ -18,11 +18,14 @@ function* slotsAfter(
   zone: string,
 ): Generator<number, never> {
   const { start, end, step } = grid(clock);
-  let day = Temporal.Instant.fromEpochMilliseconds(now)
-    .toZonedDateTimeISO(zone)
-    .toPlainDate();
-  for (; ; day = day.add({ days: 1 })) {
+  const here =
+    Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(zone);
+  const today = here.toPlainDate();
+  const elapsed = here.hour * 60 + here.minute;
+  for (let day = today; ; day = day.add({ days: 1 })) {
     for (let min = start; min <= end; min += step) {
+      // Avoid converting up to 1,440 past minutes on every check.
+      if (day === today && min <= elapsed) continue;
       const local = day.toPlainDateTime({
         hour: Math.floor(min / 60),
         minute: min % 60,

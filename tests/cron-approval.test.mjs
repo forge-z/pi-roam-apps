@@ -134,4 +134,10 @@ test("paired Telegram inline approvals use real SQLite, one-shot buttons and exa
   await click(9);
   assert.equal(item(11).target, "isolated:" + main);
   assert.equal(item(11).remaining, 930);
+  await propose({ when: "daily 08:00-09:00/20m", runs: 4 });
+  assert.match(
+    cards[9].text,
+    /a cada 20 min · até 4\/dia.*4 execuções no total/s,
+  );
+  assert.equal(item(12).paused, 1);
 });

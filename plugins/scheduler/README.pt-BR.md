@@ -66,9 +66,9 @@ Como no [Fio](https://github.com/forge-z/fio/blob/main/docs/crons.md), só a res
 
 **0.7.0** · Escolha a primeira ocorrência em até 365 dias. Os detalhes mostram o texto completo uma vez. As prévias usam até 90 pontos de código Unicode. Durante os 30 minutos de acompanhamento, uma das 50 vagas do histórico protege a reserva de IA pendente mais recente.
 
-## Faixas diárias de IA · 0.7.0
+## Faixas diárias de IA · 0.15.0
 
-Uma proposta ocupa uma vaga. Exemplo: `when: "daily 07:00-22:00/30m"`, `runs: 31`, `zone: "America/Sao_Paulo"`. Inclui as duas pontas. Começando às 7h são 31 horários no dia. Se a aprovação ocorrer no meio do dia, começa no próximo horário e o saldo continua no dia seguinte. Intervalos de 30, 60 ou 120 minutos com as pontas alinhadas no mesmo dia. Na mudança do relógio, pula horários inexistentes e usa apenas a primeira ocorrência dos repetidos.
+Um único Cron aceita qualquer intervalo em minutos inteiros positivos. Por exemplo, `when: "daily 08:00-09:00/20m"`, `runs: 4`, `zone: "America/Sao_Paulo"` cobre 08:00, 08:20, 08:40 e 09:00 se aprovado antes das 8h. Use como fim da faixa o último horário que coincide com o intervalo no mesmo dia. Se a aprovação vier depois, a tarefa começa no próximo horário e o saldo passa para o dia seguinte. Na mudança do relógio, pula horários inexistentes e usa apenas a primeira ocorrência dos repetidos.
 
 `runs` indica o **total**, não a quantidade diária. Máximo: 30 vezes os horários de um dia completo, limitado a 930. Sem renovação automática. Cada horário pode iniciar uma conversa separada e gerar custos, inclusive quando não houver mensagem. Exige Pi Telegram 0.21.0 ou superior e aprovação do dono no modo separado. Uma escolha de esclarecimento não autoriza a tarefa. Os horários tradicionais mantêm o limite de 30 execuções. Lembretes literais não aceitam faixas.
 

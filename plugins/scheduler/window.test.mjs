@@ -79,7 +79,11 @@ test("window totals explicit and bounded, endpoints aligned, no literal or fixed
       "07:00-07:00/30m",
       "07:00-22:01/30m",
       "07:00-24:00/30m",
-      "07:00-22:00/5m",
+      "07:00-22:00/-5m",
+      "07:00-22:00/1.5m",
+      "07:00-22:00/20s",
+      "07:00-22:00/020m",
+      "07:00-07:10/20m",
       "07:00-22:00/0m",
     ].map((x) => ({ when: "daily " + x })),
   ]) {
@@ -87,6 +91,30 @@ test("window totals explicit and bounded, endpoints aligned, no literal or fixed
     assert.equal(row(), undefined);
   }
   assert.equal(grid("08:15-16:15/120m").slots, 5);
+});
+test("one approved window runs every 20 minutes across hours and resets the next day", (t) => {
+  const { propose, row, run, claim, approval } = fixture(t);
+  assert.match(propose({ when: "daily 08:00-09:00/20m", runs: 5 }), /Pending/);
+  assert.equal(run("enableTask", approval()), true);
+  for (const offset of [60, 80, 100, 120, 1500]) {
+    const due = first + offset * minute;
+    assert.equal(row().due, due);
+    assert.equal(claim(due - 1), null);
+    assert.equal(claim(due + 4000).skip, false);
+  }
+  assert.equal(row(), undefined);
+});
+test("minute steps need not divide an hour; dense windows still respect the run cap", (t) => {
+  const { propose } = fixture(t);
+  const dense = "daily 00:00-23:59/1m";
+  assert.doesNotMatch(propose({ when: dense, runs: 931 }), /Pending/);
+  assert.match(propose({ when: dense }), /Pending/);
+  assert.equal(grid("00:00-23:59/1439m").slots, 2);
+  assert.equal(grid("07:00-22:00/5m").slots, 181);
+  assert.equal(
+    next(first + 16 * minute, "window", "07:03-08:13/7m", zone),
+    first + 17 * minute,
+  );
 });
 test("downtime consumes missed slots, never catches up outside the scheduled minute", (t) => {
   const { propose, claim, row, approval, run } = fixture(t);
